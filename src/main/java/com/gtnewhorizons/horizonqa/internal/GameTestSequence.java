@@ -116,6 +116,7 @@ public class GameTestSequence {
         ASYNC_WAIT(ExecutionSide.SERVER),
         USE_ITEM(ExecutionSide.CLIENT),
         SCREEN_WAIT(ExecutionSide.CLIENT),
+        HOVER(ExecutionSide.CLIENT),
         CLICK(ExecutionSide.CLIENT),
         RIGHT_CLICK(ExecutionSide.CLIENT),
         SHIFT_CLICK(ExecutionSide.CLIENT),

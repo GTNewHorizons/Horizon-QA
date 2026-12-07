@@ -75,6 +75,15 @@ public final class ClientScenario {
             c -> c.run(client -> client.screen(type)));
     }
 
+    /** Moves the main window's virtual pointer to the live target without clicking */
+    public ClientScenario hover(ClientTarget target) {
+        return async(
+            StepOperation.HOVER,
+            "hover " + target.description,
+            c -> c.mainWindow()
+                .hover(target));
+    }
+
     /** Left-clicks the live target after a rendered frame and its actual hit-test readiness */
     public ClientScenario click(ClientTarget target) {
         return async(
