@@ -34,6 +34,14 @@ Use `pos("label")` when a position must be stored or passed to another API. Use 
 | `TickCallbackHandle onEachTickDisabled(String, Runnable)` | Register a named callback for a later sequence window |
 | `startSequence()` | Build one ordered sequence of START/END actions and waits |
 | `afterTest(Runnable)` | Register cleanup that runs on pass, skip, failure, timeout, or error |
+| `afterTestAsync(int, Supplier<? extends CompletionStage<?>>)` | Register bounded asynchronous teardown before ordinary cleanup |
+| `hasFailed()` | Check on the server thread if execution or a previous cleanup has failed or timed out |
+| `getTestId()` | Obtain the selected test id including its parameter case suffix |
+| `recordDiagnostic(String)` | Append a report line from the server test thread |
+
+For [client scenarios](../guide/client-tests.md), `ClientTest.scenario(helper)` creates the sequence and attaches one session. Register client-thread cleanup with `scenario.afterTest(c -> ...)`. Independent `helper.afterTestAsync(...)` callbacks can coexist with that session.
+
+Asynchronous callbacks run one at a time in reverse registration order. Each budget starts when its callback is invoked. Failure or timeout marks the case as an infrastructure error and the runner still attempts the remaining callbacks, then ordinary cleanup. A timeout ends only the wait, leaving the stage's lifetime to its owner. During shutdown the runner invokes remaining callbacks but cannot wait for new ticks.
 
 See [Sequences and timing](../guide/sequences.md) for phase ordering and bounded waits.
 
@@ -44,6 +52,11 @@ position while reports identify the named callback. Call `disable()` to pause th
 resume it, or `remove()` to unregister it permanently. These operations are idempotent; enabling or
 disabling a removed handle has no effect. Actual registration and state changes appear in the test event
 log. See [Scoped sequence windows](../guide/negative-tests.md#scoped-sequence-windows).
+
+## Client scenarios
+
+Use `ClientTest.scenario(helper)` for an ordered client scenario backed by this helper's sequence and cleanup lifecycle.
+See the [client API reference](client-api.md) for methods and observation contexts, and the [client test guide](../guide/client-tests.md) for authoring, input, windows and runnable examples.
 
 ## General assertions
 
@@ -119,6 +132,8 @@ Entity positions and bounding boxes are test-local. Spawned fake players should 
 When using `getWorld()`, convert a local position exactly once with `helper.absolute(...)`.
 
 ## Diagnostics and GTNH
+
+Elapsed time is measured automatically by the runner and sequence. No per-test stopwatch is needed. `GameTestInstance.timing()` returns immutable total/execution/cleanup observations, and `stepResults()` returns structured step measurements. The same data reaches JSON and JUnit through `CaseResult` and `RunResult`. The client scenario records each operation and execution side automatically. See [timing reports](../guide/ci.md#wall-time-measurement-and-progress).
 
 `getRecorder()` returns the typed per-test event log. Use it when an assertion naturally depends on history, such as the number of completed recipes.
 
