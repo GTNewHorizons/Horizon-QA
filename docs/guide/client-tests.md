@@ -1,11 +1,11 @@
 ---
 title: Client tests
-description: Author real-client scenarios with live targets, native input and bounded cleanup.
+description: Author real-client scenarios with live targets, native input, multiple windows and bounded cleanup.
 ---
 
 # Client tests
 
-Client tests run a real Minecraft 1.7.10 client and integrated server. They need a working graphics context. The default LWJGL 2 profile runs Minecraft on Java 8.
+Client tests run a real Minecraft 1.7.10 client and integrated server. They need a working graphics context. The default LWJGL 2 profile runs Minecraft on Java 8. An SDL lwjgl3ify profile uses the Java version required by that runtime.
 
 Use `@GameTestHolder(value = "mymod", clientOnly = true)` for a holder that requires client classes. Its methods still receive `GameTestHelper` and run on the server thread. An integrated client can also execute ordinary holders without wrappers. Select their original test IDs to retain parameters, templates, batches and hooks. Normal server discovery filters client-only holders from Forge ASM metadata before class loading. Selecting an exact test ID declared by a client-only holder in server mode reports that it requires a client run. Unknown IDs still report an unmatched selector. Client scenarios share a world and run serially; reset state your scenario changes. Common tests in the same dedicated-server batch can run concurrently.
 
@@ -190,7 +190,50 @@ For a race fixture that must resize during an already pending click, use `Client
 
 ClientTest has no separate render-callback registry. Register a one-shot `TickEvent.RenderTickEvent` listener on `FMLCommonHandler.instance().bus()` from a `scenario.client` setup action and unregister it with `c.afterTest(() -> bus.unregister(listener))`. At render END, observe that the target has been positioned, request the resize once, and let normal window events update the game. Keep click readiness false until that request has been sent and the new dimensions and actual hit test are ready. This exercises resize between positioning and dispatch without changing the queue's serial execution.
 
-The default input backend is LWJGL 2.9. Horizon supplies both queued events and polled button/key state, plus event and polled cursor coordinates. A click waits for a normal rendered frame at the target before pressing, so libraries that record hover coordinates during rendering observe the new pointer. Normal `GuiScreen.handleInput` dispatch invokes the screen lifecycle. There is no OS mouse automation and no direct widget business callback. Unsupported LWJGL layouts fail explicitly. Complete clicks, Shift-clicks, scrolling, straight drags and individual keys with typed characters are supported. Use `key` with an open screen. It does not activate arbitrary in-world key bindings. Shift-click is supported, but Ctrl/Alt chords, holding and releasing a key across steps, and grabbed-pointer deltas for camera movement are not. This input backend targets LWJGL 2; verify any replacement backend separately.
+The default input backend is LWJGL 2.9. Horizon supplies both queued events and polled button/key state, plus event and polled cursor coordinates. A click waits for a normal rendered frame at the target before pressing, so libraries that record hover coordinates during rendering observe the new pointer. Normal `GuiScreen.handleInput` dispatch invokes the screen lifecycle. There is no OS mouse automation and no direct widget business callback. Unsupported LWJGL layouts fail explicitly. Complete clicks, Shift-clicks, scrolling, straight drags and individual keys with typed characters are supported. Use `key` with an open screen. It does not activate arbitrary in-world key bindings. Shift-click is supported, but Ctrl/Alt chords, holding and releasing a key across steps, and grabbed-pointer deltas for camera movement are not.
+
+## Multiple windows and optional Offscreen support
+
+Use `ClientTest.mainWindow()` for the Minecraft window and `ClientTest.offscreenWindow(int windowId)` for an existing Offscreen window. Both return `ClientWindow`. Bind an additional window on the client thread after the consumer has opened it and obtained its SDL window ID. A handle retains that window's identity. It does not silently switch to another window after closure.
+
+Offscreen is optional. HQA installs its Offscreen hooks only for automated client tests. An ordinary game with both mods installed keeps its native input. The additional-window backend targets Offscreen 0.0.4 with the SDL runtime from lwjgl3ify 3.0.33. A consumer using it must supply those runtime mods, their native libraries and the compatible Java runtime. A missing or incompatible integration fails when the test tries to bind it.
+
+All windows belong to the same client session and use its existing ordered queue. Use `scenario.async` to await window operations and `scenario.awaitAsync` to retry observable assertions. Those callbacks begin on the server thread. Read GUI state only inside `ClientWindow.run`, a target resolver or another queued client operation.
+
+A named target can be reused by the scenario's main window and an already bound `ClientWindow extraWindow`:
+
+```java
+ClientTarget save = ClientTarget.of("editor.save",
+    window -> findSaveButton(window.screen()));
+scenario.click(save)
+    .async("save from the auxiliary editor", client -> extraWindow.click(0, save));
+```
+
+`findSaveButton` is a consumer lookup returning a live `ClickTarget`. Each lookup receives the window being operated on. A target does not retain the main screen or a particular window handle.
+
+See the [client API reference](../reference/client-api.md#window-operations) for these method contracts.
+
+Offscreen input enters SDL's routing filter with the selected window ID. HQA does not invoke button actions directly. The Offscreen capture hook reads that window's completed framebuffer. A frame rendered by the main game does not satisfy an additional window's frame wait. Use distinct checkpoint names when comparing windows in the report.
+
+Input completion alone does not prove that an additional window consumed an event or changed gameplay state. Follow input with `awaitAsync` and a queued assertion on the expected view, then assert server state separately when the operation changes gameplay. Keep semantic target lookup scoped to the bound window. Do not use `Minecraft.currentScreen` to find an additional window's controls.
+
+Open only fixtures owned by the test and register their cleanup during the same client callback as creation. `offscreenWindow(id)` binds an existing window but does not create it or establish that the test owns it. Explicit `close()` is an operation to await in the scenario. Cleanup callbacks must close their owned fixture through the consumer's synchronous API because ordinary queue submission is closed during teardown. Main-window resize retains its normal automatic restoration. Close test-owned additional windows rather than leaving resized windows behind.
+
+If a dispatched gesture closes its hosted window, input cleanup finishes without waiting for another frame. Assert the resulting state separately. Pending captures and resizes still fail on closure. Teardown releases input and detaches each bound window. Hosted failures in an unbound window remain in the Offscreen log, while failures from a bound window reach the scenario result.
+
+
+Use a consumer runtime with Offscreen installed for native windows.
+
+Keep both windows rendering during unattended tests. The existing main-window key API preserves the supplied character after SDL routing. Printable characters also enter lwjgl3ify's public text-event channel, which its text fields require, without creating another legacy key press. The new Offscreen key API accepts only a character matching what Offscreen 0.0.4 derives from that native key and its modifiers. A mismatch fails before input is queued, rather than silently entering another character or duplicating Unicode input. Use matching native key/character pairs for additional windows. IME input is not covered by this API. Main-window resize dimensions are framebuffer pixels. Offscreen resize dimensions are logical SDL window units. An exact main-window pixel size that cannot be represented at the current pixel scale fails with a diagnostic.
+
+Use `shiftClick` for interactions such as NEI's modifier-assisted recipe transfer. Shift press is dispatched through the real screen keyboard path and is visible through `Keyboard.isKeyDown` and `GuiScreen.isShiftKeyDown` during both mouse callbacks. The helper dispatches Shift release after the mouse release and clears held input even if a callback throws. It does not change NEI preferences or invoke recipe-transfer handlers directly.
+
+Offscreen modifier clicks work without native input focus. During the selected window's ordinary update, rendering and observation callbacks, HQA publishes that window's synthetic keyboard and mouse polling state. Other windows retain their own state. The previous polling buffers are restored when the callback finishes, including when it throws. Shift press and release still pass through SDL and the production GUI handlers. HQA does not acquire OS focus or modify the native keyboard buffer.
+
+Offscreen's adapter determines which GUI callbacks receive input. In 0.0.4, `VanillaUI` does not forward drag to `GuiScreen.mouseClickMove` or wheel input to `GuiScreen.handleMouseInput`. Polling-driven gestures can observe the held button during that window's update and rendering. The MUI2 adapter implements drag and scrolling callbacks. HQA sends the real SDL events and does not add callbacks missing from the production host.
+
+
+Offscreen 0.0.4 reduces wheel input consumed in one frame to a single signed notch. Use one `120` or `-120` scroll operation per awaited step when testing it. Native window integration does not change that host behavior.
 
 ## Sending a single key
 
@@ -217,6 +260,19 @@ scenario.drag(handle)
 ```
 
 `findToolbarHandle` belongs to the consumer and returns a live `ClickTarget`. The drag defaults to the left button. Use `.button(index)` to select another LWJGL mouse button or `.to(x, y)` for a fixed GUI-coordinate endpoint. `overFrames` registers the gesture and returns the scenario. Complete the drag with `overFrames` before registering another step or calling `succeed()`. The next step waits for the drag to finish. Assert the resulting state in a separate step. Completion confirms dispatch and release, not acceptance by the GUI. A replacement screen, resize or handler failure aborts the drag and clears held input. Test teardown also releases the gesture.
+
+## Hovering a live target
+
+Use `scenario.hover(target)` for the main window, or await `window.hover(target)` for an additional window. Both use the same live target resolution and readiness checks as clicking. They move the virtual pointer and wait for the selected window to render, without sending mouse-button or wheel events. The pointer remains at that position for following observations and captures.
+
+```java
+scenario.hover(save)
+    .capture("save-tooltip")
+    .async("hover the additional editor", client -> extraWindow.hover(save));
+```
+
+A hover completing means the target rendered under the pointer and its readiness accepted the position. If a tooltip has a separate appearance condition, await that state before capturing it. Keep the resolver observational. Hover does not move the physical OS pointer or acquire native focus.
+
 
 ## Scrolling a live target
 
