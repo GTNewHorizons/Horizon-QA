@@ -5,7 +5,9 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletionStage;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 import net.minecraft.block.Block;
 import net.minecraft.entity.Entity;
@@ -97,6 +99,8 @@ public class GameTestHelper {
     /**
      * Create and attach a new {@link GameTestSequence} to this test. Must be called at most once per
      * test method. Returns the sequence so the caller can chain step methods.
+     *
+     * @throws IllegalStateException if the test already has a sequence, including one created by a scenario
      */
     public GameTestSequence startSequence() {
         GameTestSequence seq = new GameTestSequence(instance);
@@ -171,6 +175,34 @@ public class GameTestHelper {
     /** Register {@code callback} to run once when this test ends, regardless of outcome. */
     public void afterTest(Runnable callback) {
         instance.addCleanup(callback);
+    }
+
+    /**
+     * Registers a teardown on the server thread. Teardowns run one at a time in reverse registration order,
+     * before ordinary cleanup. Each has its own tick budget starting when invoked. A failure or timeout marks
+     * the result as an error but does not skip later callbacks or cancel their owners' stages.
+     */
+    public void afterTestAsync(int maxTicks, Supplier<? extends CompletionStage<?>> callback) {
+        instance.addAsyncCleanup(maxTicks, callback);
+    }
+
+    /** Whether execution or an earlier teardown has already failed or timed out. Read on the server thread. */
+    public boolean hasFailed() {
+        return switch (instance.getStatus()) {
+            case FAILED, ERROR, TIMED_OUT -> true;
+            default -> false;
+        };
+    }
+
+    /** Stable selected test id, including the parameter case suffix when present */
+    public String getTestId() {
+        return instance.getDefinition()
+            .getTestId();
+    }
+
+    /** Adds a diagnostic line to this test's report. Call only from the server test thread */
+    public void recordDiagnostic(String message) {
+        instance.addDiagnostic(message);
     }
 
     /**
