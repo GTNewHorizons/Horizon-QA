@@ -20,6 +20,7 @@ import com.gtnewhorizons.horizonqa.client.ClientSession;
 import com.gtnewhorizons.horizonqa.client.ClientTaskQueue.Phase;
 import com.gtnewhorizons.horizonqa.client.ClientTestRuntime;
 import com.gtnewhorizons.horizonqa.client.LwjglInput;
+import com.gtnewhorizons.horizonqa.client.SdlInput;
 import com.gtnewhorizons.horizonqa.internal.FatalErrors;
 import com.gtnewhorizons.horizonqa.internal.ReportedRun;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
@@ -42,7 +43,7 @@ public abstract class MixinMinecraft {
 
     @Inject(method = "displayGuiScreen", at = @At("HEAD"))
     private void horizonqa$prepareScreenChange(GuiScreen requested, CallbackInfo ci) {
-        LwjglInput.screenChanging(requested);
+        if (HorizonQAProperties.clientTestsEnabled()) LwjglInput.screenChanging(requested);
         ClientTestRuntime.recordStartupScreenChange(requested);
         if (!HorizonQAProperties.clientTestsEnabled() || !(requested instanceof GuiIngameMenu)) return;
         Minecraft mc = Minecraft.getMinecraft();
@@ -87,9 +88,15 @@ public abstract class MixinMinecraft {
 
     @WrapMethod(method = "runGameLoop")
     private void horizonqa$gameLoop(Operation<Void> original) {
+        if (!HorizonQAProperties.clientTestsEnabled()) {
+            original.call();
+            return;
+        }
         try {
             LwjglInput.applyPointer();
-            original.call();
+            if (LwjglInput.usesSdl()) {
+                SdlInput.withMainKeyboard(original::call);
+            } else original.call();
         } catch (RuntimeException | Error error) {
             horizonqa$rethrowFatal(error);
             if (!ClientSession.failActive(error)) throw error;
