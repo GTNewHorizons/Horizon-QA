@@ -11,12 +11,14 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import com.github.bsideup.jabel.Desugar;
+import com.gtnewhorizons.horizonqa.HorizonQAProperties;
 import com.gtnewhorizons.horizonqa.api.GameTestHelper;
 import com.gtnewhorizons.horizonqa.api.annotation.AfterBatch;
 import com.gtnewhorizons.horizonqa.api.annotation.BeforeBatch;
@@ -27,6 +29,7 @@ import com.gtnewhorizons.horizonqa.internal.InvalidBatchHook.HookPhase;
 import com.gtnewhorizons.horizonqa.internal.MethodSourceResolver.MethodSourceException;
 import com.gtnewhorizons.horizonqa.internal.MethodSourceResolver.ResolvedArguments;
 
+import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.discovery.ASMDataTable;
 
@@ -52,6 +55,15 @@ public final class GameTestRegistry {
     }
 
     static GameTestCatalog discoverTests(ASMDataTable asmData, Predicate<String> modLoaded) {
+        return discoverTests(
+            asmData,
+            modLoaded,
+            HorizonQAProperties.clientTestsEnabled() && FMLCommonHandler.instance()
+                .getSide()
+                .isClient());
+    }
+
+    static GameTestCatalog discoverTests(ASMDataTable asmData, Predicate<String> modLoaded, boolean clientTests) {
         DiscoveryCollector collector = new DiscoveryCollector();
 
         if (asmData == null) {
@@ -74,10 +86,21 @@ public final class GameTestRegistry {
         Set<ASMDataTable.ASMData> methodSourceAnnotations = asmData.getAll(MethodSource.class.getName());
         List<PendingHolder> pendingHolders = new ArrayList<>();
         for (ASMDataTable.ASMData holderData : holderAnnotations) {
+            if (Boolean.TRUE.equals(
+                holderData.getAnnotationInfo()
+                    .get("clientOnly"))
+                && !clientTests) {
+                visitUnloadedOrigins(
+                    holderData,
+                    testAnnotations,
+                    methodSourceAnnotations,
+                    origin -> collector.clientOnlyIds.add(origin.testId));
+                continue;
+            }
             String className = holderData.getClassName();
             List<String> missingMods = missingRequiredMods(holderData.getAnnotationInfo(), modLoaded);
             if (!missingMods.isEmpty()) {
-                registerMissingModOrigins(holderData, testAnnotations, methodSourceAnnotations, collector);
+                visitUnloadedOrigins(holderData, testAnnotations, methodSourceAnnotations, collector::addTestOrigin);
                 pendingHolders.add(PendingHolder.missingMods(holderData, missingMods));
                 continue;
             }
@@ -122,9 +145,8 @@ public final class GameTestRegistry {
         return missing;
     }
 
-    private static void registerMissingModOrigins(ASMDataTable.ASMData holderData,
-        Set<ASMDataTable.ASMData> testAnnotations, Set<ASMDataTable.ASMData> methodSourceAnnotations,
-        DiscoveryCollector collector) {
+    private static void visitUnloadedOrigins(ASMDataTable.ASMData holderData, Set<ASMDataTable.ASMData> testAnnotations,
+        Set<ASMDataTable.ASMData> methodSourceAnnotations, Consumer<TestOrigin> accept) {
         Map<String, Object> holderInfo = holderData.getAnnotationInfo();
         String className = holderData.getClassName();
         String namespace = annotationString(holderInfo, "value", "");
@@ -139,7 +161,7 @@ public final class GameTestRegistry {
             String methodName = methodName(testData.getObjectName());
             String testId = namespace + ":" + simpleClassName(className) + "." + methodName;
             boolean parameterized = hasMethodAnnotation(methodSourceAnnotations, className, testData.getObjectName());
-            collector.addTestOrigin(
+            accept.accept(
                 TestOrigin.unloaded(testId, className, className + "#" + testData.getObjectName(), parameterized));
         }
     }
@@ -321,7 +343,8 @@ public final class GameTestRegistry {
             invalidTests,
             invalidHooks,
             duplicateIdsList,
-            issues);
+            issues,
+            collector.clientOnlyIds);
 
         LOG.info(
             "Discovery complete: {} valid test(s), {} invalid test(s), {} invalid hook(s), {} duplicate id(s)"
@@ -859,6 +882,8 @@ public final class GameTestRegistry {
     }
 
     private static final class DiscoveryCollector {
+
+        final Set<String> clientOnlyIds = new HashSet<>();
 
         final Map<String, List<TestOrigin>> testOriginsById = new LinkedHashMap<>();
         final List<GameTestDefinition> validTests = new ArrayList<>();
