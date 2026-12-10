@@ -13,6 +13,9 @@ import java.nio.file.attribute.BasicFileAttributes
 import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
 import java.nio.channels.OverlappingFileLockException
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 // A separate build keeps supervision independent of the target build's task and cache locks
@@ -47,12 +50,17 @@ abstract class RunTests extends DefaultTask {
     @Internal abstract Property<String> getVerificationScript()
     @Internal abstract Property<String> getJavaHome()
 
+    protected List<String> participants() { [] }
+    protected String participantTask() { null }
+    protected String participantPreparationTask() { null }
+
     @TaskAction
     void launch() {
         if (!tests.get().trim()) throw new GradleException('A nonempty --tests selector is required')
         if (!client.get() && !acceptEula.get())
             throw new GradleException('Server tests require --accept-eula after accepting https://www.minecraft.net/eula')
-        String role = client.get() ? 'Client' : 'Server'
+        List<String> players = participants()
+        String preparationTask = participantPreparationTask()
         long timeout = positiveSeconds(timeoutSeconds.get())
         long grace = positiveSeconds(shutdownSeconds.get())
         double startedAt = System.currentTimeMillis() / 1000.0d
@@ -71,16 +79,36 @@ abstract class RunTests extends DefaultTask {
         Files.createDirectory(report.toPath())
         File log = new File(report, 'launch.log')
         File status = new File(report, 'horizonqa-result.json')
+        File preparedReport = preparationTask == null ? null : new File(report, 'prepared-client')
         Map summary = [exitCode: 2, timedOut: false, forcedTermination: false,
             reportDir: report.path, gameDir: new File(report, 'game').path, launchId: id,
             statusFile: status.path, launchLog: log.path]
         Map<Long, ProcessHandle> owned = [:]
+        Map<String, Process> clients = [:]
+        Map<String, File> clientReports = [:]
+        File coordination = null
         Process worker = null
         boolean stopped = false
         FileChannel preparationChannel = null
         FileLock preparationLock = null
+        Exception launchFailure = null
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeout)
         try {
+            Map<String, String> multiplayer = [:]
+            if (!players.isEmpty()) {
+                coordination = Files.createDirectory(new File(report, 'multiplayer').toPath()).toFile()
+                new ServerSocket(0, 1, InetAddress.getByName('127.0.0.1')).withCloseable { socket ->
+                    multiplayer['--mcJvmArgs=-Dhorizonqa.multiplayer.port'] = socket.localPort.toString()
+                }
+                multiplayer['--mcJvmArgs=-Dhorizonqa.multiplayer.dir'] = coordination.path
+                multiplayer['--mcJvmArgs=-Dhorizonqa.multiplayer.players'] = players.join(',')
+                multiplayer['--mcJvmArgs=-Dhorizonqa.multiplayer.client'] = ''
+                File participantReports = Files.createDirectory(new File(report, 'clients').toPath()).toFile()
+                players.each { name ->
+                    Files.createDirectory(new File(coordination, 'player-' + name).toPath())
+                    clientReports[name] = Files.createDirectory(new File(participantReports, 'player-' + name).toPath()).toFile()
+                }
+            }
             Map<String, String> managedArguments = [
                 '--mcJvmArgs=-Dhorizonqa.mode': 'ci',
                 '--mcJvmArgs=-Dhorizonqa.client': client.get().toString(),
@@ -92,18 +120,16 @@ abstract class RunTests extends DefaultTask {
                 '--mcJvmArgs=-Dhorizonqa.reportFile': new File(report, 'TEST-horizonqa.xml').path,
                 '--mcJvmArgs=-Dhorizonqa.statusFile': status.path,
                 '--mcJvmArgs=-Dhorizonqa.launchId': id,
-                ("-PhorizonQa${role}Task".toString()): runtimeTask.get(),
-                ("-PhorizonQa${role}ReportDir".toString()): report.path,
-                '-PrunDir': new File(report, 'game').path,
                 '-Dorg.gradle.daemon': 'false'
             ]
-            if (client.get()) managedArguments['--mcJvmArgs=-Dhorizonqa.turbo'] = '1'
-            else managedArguments['-PhorizonQaAcceptEula'] = 'true'
+            managedArguments.putAll(multiplayer)
+            if (client.get() || !players.isEmpty()) managedArguments['--mcJvmArgs=-Dhorizonqa.turbo'] = '1'
+            if (!client.get()) managedArguments['-PhorizonQaAcceptEula'] = 'true'
             if (horizonQaJar.isPresent()) managedArguments['-PhorizonQaJar'] = horizonQaJar.get()
             File runtimeModsFile = new File(report, 'runtime-mods.json')
             runtimeModsFile.setText(JsonOutput.toJson(runtimeMods.get()), 'UTF-8')
             managedArguments['-PhorizonQaRuntimeModsFile'] = runtimeModsFile.path
-            rejectManagedArguments(gradleArguments.get(), managedArguments)
+            rejectManagedArguments(gradleArguments.get(), managedArguments + ['-PrunDir': ''], !players.isEmpty())
             File lockFile = new File(root, '.gradle/horizonqa-client-preparation.lock')
             Files.createDirectories(lockFile.parentFile.toPath())
             preparationChannel = FileChannel.open(lockFile.toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
@@ -116,26 +142,76 @@ abstract class RunTests extends DefaultTask {
                 summary.timedOut = true
                 throw new GradleException('Timed out waiting for client build preparation: ' + root)
             }
-            List<String> command = [executable(javaHome.get(), 'java'), '-cp',
-                new File(root, 'gradle/wrapper/gradle-wrapper.jar').path,
-                'org.gradle.wrapper.GradleWrapperMain', runtimeTask.get(), '--no-daemon', '--console=plain',
-                '--init-script', isolationScript.get()]
-            if (client.get()) command.addAll(['--mcArgs=--width', '--mcArgs=1280', '--mcArgs=--height', '--mcArgs=720'])
-            managedArguments.each { name, value -> command.add("${name}=${value}".toString()) }
-            command.addAll(gradleArguments.get())
-            worker = new ProcessBuilder(command).directory(root).redirectErrorStream(true).redirectOutput(log).start()
+            worker = startRuntime(root, report, runtimeTask.get(), client.get(), managedArguments, null)
             owned.put(worker.pid(), worker.toHandle())
-            while (worker.isAlive() && System.nanoTime() < deadline) {
+            if (preparedReport != null && waitForSnapshot(report, worker, clients.values(), owned, deadline)) {
+                Files.createDirectory(preparedReport.toPath())
+                Process preparation = startRuntime(root, preparedReport, preparationTask, true,
+                    managedArguments.findAll { name, value -> !name.startsWith('--mcJvmArgs=') }, null)
+                owned.put(preparation.pid(), preparation.toHandle())
+                while (preparation.isAlive() && worker.isAlive() && System.nanoTime() < deadline) {
+                    collectDescendants(owned)
+                    preparation.waitFor(100, TimeUnit.MILLISECONDS)
+                }
+                if (!preparation.isAlive() && worker.isAlive() && System.nanoTime() < deadline) {
+                    if (preparation.exitValue() != 0) {
+                        summary.clientFailure = 'Shared client preparation failed; see ' + new File(preparedReport, 'launch.log')
+                    } else {
+                        preparationLock.release()
+                        preparationLock = null
+                        def plan = PreparedClientLaunch.read(new File(preparedReport, 'game').toPath())
+                        Map<String, ProcessBuilder> launches = plan.prepareClients(clientReports, managedArguments, deadline)
+                        if (launches == null) {
+                            summary.timedOut = true
+                        } else if (worker.isAlive() && System.nanoTime() < deadline) {
+                            launches.each { name, launch ->
+                                Process participant = launch.start()
+                                clients[name] = participant
+                                owned.put(participant.pid(), participant.toHandle())
+                            }
+                        }
+                    }
+                }
+            } else if (coordination != null && preparedReport == null) {
+                File previousReport = report
+                for (String name : players) {
+                    if (!waitForSnapshot(previousReport, worker, clients.values(), owned, deadline)) break
+                    File clientReport = clientReports[name]
+                    Process participant = startRuntime(root, clientReport, participantTask(), true,
+                        participantArguments(managedArguments, clientReport, name), name)
+                    clients[name] = participant
+                    owned.put(participant.pid(), participant.toHandle())
+                    previousReport = clientReport
+                }
+            }
+            File stop = coordination == null ? null : new File(coordination, 'stop')
+            while (summary.clientFailure == null && !summary.timedOut && worker.isAlive() && !stop?.isFile()
+                    && clients.values().every { it.isAlive() } && System.nanoTime() < deadline) {
                 collectDescendants(owned)
-                if (preparationLock != null && new File(report, 'client-classpath-ready').isFile()) {
+                if (coordination != null && clients.keySet().any { RunTests.disconnectMarker(coordination, it).isFile() }) break
+                File lastPreparation = players.isEmpty() ? report : clientReports[players.last()]
+                if (preparationLock != null && new File(lastPreparation, 'client-classpath-ready').isFile()) {
                     preparationLock.release()
                     preparationLock = null
                 }
                 worker.waitFor(100, TimeUnit.MILLISECONDS)
             }
             collectDescendants(owned)
-            summary.timedOut = worker.isAlive()
-            if (!summary.timedOut) summary.processExitCode = worker.exitValue()
+            if (summary.clientFailure == null && coordination != null) {
+                def disconnected = clients.keySet().find { RunTests.disconnectMarker(coordination, it).isFile() }
+                if (disconnected != null) {
+                    def reason = new JsonSlurper().parse(RunTests.disconnectMarker(coordination, disconnected), 'UTF-8')
+                    summary.clientFailure = disconnected + ' disconnected: ' + reason
+                }
+            }
+            if (summary.clientFailure == null && !stop?.isFile()) {
+                def exited = clients.find { name, process -> !process.isAlive() }
+                if (exited != null) summary.clientFailure = exited.key + ' exited before multiplayer shutdown'
+            }
+            if (!worker.isAlive()) summary.processExitCode = worker.exitValue()
+            summary.timedOut = summary.timedOut || (summary.clientFailure == null && !stop?.isFile() && worker.isAlive()
+                && System.nanoTime() >= deadline)
+            if (stop != null) stop.createNewFile()
             if (summary.timedOut || owned.values().any { it.isAlive() }) {
                 long shutdownDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(grace)
                 if (summary.timedOut) {
@@ -148,7 +224,7 @@ abstract class RunTests extends DefaultTask {
                 }
                 terminate(owned, summary, 'shutdown')
             }
-            if (!summary.timedOut && !summary.forcedTermination) {
+            if (!summary.timedOut && !summary.forcedTermination && summary.clientFailure == null) {
                 Process verification = new ProcessBuilder(pythonExecutable.get(), verificationScript.get(),
                     report.path, '--tests', tests.get(), '--launch-id', id, '--earliest', Double.toString(startedAt))
                     .redirectErrorStream(true).redirectOutput(new File(report, 'verification.log')).start()
@@ -158,39 +234,111 @@ abstract class RunTests extends DefaultTask {
                 }
                 int verifiedExit = verification.exitValue()
                 if (verifiedExit in [0, 1, 2]) {
+                    summary.processExitCode = worker.exitValue()
                     int expectedWorkerExit = verifiedExit == 0 ? 0 : 1
-                    summary.exitCode = summary.processExitCode == expectedWorkerExit ? verifiedExit : 2
+                    def failedClient = clients.find { name, process -> process.exitValue() != 0 }
+                    if (failedClient != null) {
+                        summary.clientFailure = failedClient.key + ' exited with code ' + failedClient.value.exitValue()
+                    }
+                    summary.exitCode = summary.processExitCode == expectedWorkerExit && clients.size() == players.size()
+                        && failedClient == null ? verifiedExit : 2
                 }
             }
+        } catch (Exception failure) {
+            launchFailure = failure
+            summary.exitCode = 2
+            summary.launchError = failure.toString()
+            throw failure
         } finally {
             try {
-                terminate(owned, summary, 'cleanup')
-                stopped = true
-                if (!preserveGame) releaseRunData(report)
-            } catch (IOException storageFailure) {
-                summary.exitCode = 2
-                summary.storageError = storageFailure.toString()
-                throw storageFailure
-            } finally {
                 try {
-                    if (preparationLock != null) preparationLock.release()
-                    if (preparationChannel != null) preparationChannel.close()
+                    terminate(owned, summary, 'cleanup')
+                    stopped = true
+                    if (!preserveGame) {
+                        releaseRunData(report)
+                        clientReports.values().each { releaseRunData(it) }
+                        if (preparedReport != null && preparedReport.isDirectory()) releaseRunData(preparedReport)
+                    }
+                } catch (IOException storageFailure) {
+                    summary.exitCode = 2
+                    summary.storageError = storageFailure.toString()
+                    throw storageFailure
                 } finally {
-                    new File(report, 'launch-result.json').setText(JsonOutput.prettyPrint(JsonOutput.toJson(summary)) + '\n', 'UTF-8')
-                    logger.lifecycle('Test launch result: {}', JsonOutput.toJson(summary))
-                    if (stopped) {
-                        try { retainCompletedRuns(root, report, id, retained) }
-                        catch (IOException storageFailure) {
-                            summary.exitCode = 2
-                            summary.storageError = storageFailure.toString()
-                            new File(report, 'launch-result.json').setText(JsonOutput.prettyPrint(JsonOutput.toJson(summary)) + '\n', 'UTF-8')
-                            throw storageFailure
+                    try {
+                        if (preparationLock != null) preparationLock.release()
+                        if (preparationChannel != null) preparationChannel.close()
+                    } finally {
+                        if (!clients.isEmpty()) {
+                            summary.clientExitCodes = clients.collectEntries { name, process ->
+                                [(name): process.isAlive() ? null : process.exitValue()]
+                            }
+                        }
+                        new File(report, 'launch-result.json').setText(JsonOutput.prettyPrint(JsonOutput.toJson(summary)) + '\n', 'UTF-8')
+                        logger.lifecycle('Test launch result: {}', JsonOutput.toJson(summary))
+                        if (stopped) {
+                            try { retainCompletedRuns(root, report, id, retained) }
+                            catch (IOException storageFailure) {
+                                summary.exitCode = 2
+                                summary.storageError = storageFailure.toString()
+                                new File(report, 'launch-result.json').setText(JsonOutput.prettyPrint(JsonOutput.toJson(summary)) + '\n', 'UTF-8')
+                                throw storageFailure
+                            }
                         }
                     }
                 }
+            } catch (Exception cleanupFailure) {
+                if (launchFailure == null) throw cleanupFailure
+                launchFailure.addSuppressed(cleanupFailure)
             }
         }
         if (summary.exitCode != 0) throw new GradleException('Tests exited with ' + summary.exitCode + ', see ' + report)
+    }
+
+    private static boolean waitForSnapshot(File report, Process server, Collection<Process> clients,
+            Map<Long, ProcessHandle> owned, long deadline) {
+        File ready = new File(report, 'client-classpath-ready')
+        while (server.isAlive() && clients.every { it.isAlive() } && System.nanoTime() < deadline) {
+            if (ready.isFile()) return true
+            collectDescendants(owned)
+            Thread.sleep(100)
+        }
+        return false
+    }
+
+    private static File disconnectMarker(File coordination, String player) {
+        new File(coordination, 'player-' + player + '/disconnected')
+    }
+
+    protected static Map<String, String> participantArguments(Map<String, String> managed, File report, String name) {
+        managed + [
+            '--mcJvmArgs=-Dhorizonqa.multiplayer.client': name,
+            '--mcJvmArgs=-Dhorizonqa.client': 'false',
+            '--mcJvmArgs=-Dhorizonqa.autoRun': 'false',
+            '--mcJvmArgs=-Dhorizonqa.stopServer': 'false',
+            '--mcJvmArgs=-Dhorizonqa.world': 'normal',
+            '--mcJvmArgs=-Dhorizonqa.reportDir': report.path,
+            '--mcJvmArgs=-Dhorizonqa.reportFile': new File(report, 'TEST-horizonqa.xml').path,
+            '--mcJvmArgs=-Dhorizonqa.statusFile': new File(report, 'horizonqa-result.json').path,
+            '--mcJvmArgs=-Dhorizonqa.launchId': UUID.randomUUID().toString()
+        ]
+    }
+
+    protected Process startRuntime(File root, File report, String task, boolean client, Map<String, String> arguments,
+            String username) {
+        String role = client ? 'Client' : 'Server'
+        List<String> command = [executable(javaHome.get(), 'java'), '-cp',
+            new File(root, 'gradle/wrapper/gradle-wrapper.jar').path,
+            'org.gradle.wrapper.GradleWrapperMain', task, '--no-daemon', '--console=plain',
+            '--init-script', isolationScript.get(),
+            "-PhorizonQa${role}Task=${task}".toString(),
+            "-PhorizonQa${role}ReportDir=${report.path}".toString(),
+            "-PrunDir=${new File(report, 'game').path}".toString()]
+        if (client) command.addAll(['--mcArgs=--width', '--mcArgs=1280', '--mcArgs=--height', '--mcArgs=720'])
+        if (username != null) command.add("--username=${username}".toString())
+        arguments.each { name, value -> command.add("${name}=${value}".toString()) }
+        command.addAll(gradleArguments.get())
+        return new ProcessBuilder(command).directory(root).redirectErrorStream(true)
+            .redirectOutput(new File(report, 'launch.log')).start()
     }
 
     protected void releaseRunData(File report) {
@@ -288,15 +436,20 @@ abstract class RunTests extends DefaultTask {
         })
     }
 
-    private static void rejectManagedArguments(List<String> arguments, Map<String, String> managed) {
+    private static void rejectManagedArguments(List<String> arguments, Map<String, String> managed, boolean multiplayer) {
         CommandLineParser parser = new CommandLineParser().allowUnknownOptions().allowMixedSubcommandsAndOptions()
         parser.option('mcJvmArgs').hasArguments()
         parser.option('mcArgs').hasArguments()
         parser.option('P', 'project-prop').hasArguments()
         parser.option('D', 'system-prop').hasArguments()
         parser.option('daemon')
+        parser.option('username').hasArgument()
         def parsed = parser.parse(arguments)
         if (parsed.hasOption('daemon')) throw new GradleException('The supervised build must use --no-daemon')
+        if (multiplayer && (parsed.hasOption('username')
+            || parsed.option('mcArgs').values.any { it.split('=', 2)[0] == '--username' })) {
+            throw new GradleException('The multiplayer launcher manages --username')
+        }
         parsed.option('mcJvmArgs').values.each { argument ->
             String name = '--mcJvmArgs=' + argument.split('=', 2)[0]
             if (managed.containsKey(name)) throw new GradleException('The launcher manages ' + name)
@@ -409,6 +562,118 @@ abstract class RunTests extends DefaultTask {
     }
 }
 
+class PreparedClientLaunch {
+    private final Path game
+    private final Path launchFiles
+    private final String javaExecutable
+    private final List<String> jvmArguments
+    private final List<String> javaEntry
+    private final List<String> gameArguments
+
+    static PreparedClientLaunch read(Path game) {
+        Path descriptor = game.resolve('.gtnh/launch/client.json')
+        if (!Files.isRegularFile(descriptor))
+            throw new GradleException('Client preparation did not write ' + descriptor)
+        def plan = new JsonSlurper().parse(descriptor.toFile(), 'UTF-8')
+        if (!(plan instanceof Map) || !(plan.javaExecutable instanceof String) ||
+                !(plan.mainClass instanceof String) || !plan.mainClass ||
+                ![plan.classpath, plan.jvmArgs, plan.args].every { list ->
+                    list instanceof List && list.every { it instanceof String }
+                }) {
+            throw new GradleException('Invalid prepared client descriptor: ' + descriptor)
+        }
+        new PreparedClientLaunch(game, plan)
+    }
+
+    private PreparedClientLaunch(Path game, Map plan) {
+        this.game = game
+        launchFiles = game.resolve('.gtnh/launch')
+        javaExecutable = plan.javaExecutable
+        gameArguments = plan.args
+        Path java = Path.of(javaExecutable)
+        if (!java.isAbsolute() || !Files.isRegularFile(java))
+            throw new GradleException('Prepared client Java executable does not exist: ' + java)
+        if (!plan.classpath || !plan.classpath.every { Path.of(it).normalize().startsWith(launchFiles) })
+            throw new GradleException('Prepared client classpath must be inside ' + launchFiles)
+        if (replaceValue(gameArguments, '--accessToken', '0') != '0')
+            throw new GradleException('Prepared clients require offline Minecraft identities')
+        jvmArguments = plan.jvmArgs
+        javaEntry = ['-cp', plan.classpath.join(File.pathSeparator), plan.mainClass]
+    }
+
+    Map<String, ProcessBuilder> prepareClients(Map<String, File> reports, Map<String, String> managed, long deadline) {
+        def pool = Executors.newFixedThreadPool(reports.size())
+        try {
+            List<Callable<ProcessBuilder>> copies = reports.collect { name, report ->
+                { buildLaunch(report, name, RunTests.participantArguments(managed, report, name)) } as Callable<ProcessBuilder>
+            }
+            def results = pool.invokeAll(copies, Math.max(0L, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)
+            if (results.any { it.isCancelled() }) return null
+            Map<String, ProcessBuilder> launches = [:]
+            reports.keySet().eachWithIndex { name, index -> launches[name] = results[index].get() }
+            return launches
+        } catch (ExecutionException failure) {
+            throw new GradleException('Could not create isolated prepared clients', failure.cause)
+        } finally {
+            pool.shutdownNow()
+            // Finish any in-progress file copy before the supervisor removes the run directories
+            pool.awaitTermination(Long.MAX_VALUE, TimeUnit.NANOSECONDS)
+        }
+    }
+
+    private ProcessBuilder buildLaunch(File report, String name, Map<String, String> properties) {
+        Path instance = report.toPath().resolve('game')
+        copyGame(instance)
+        List<String> args = new ArrayList<>(gameArguments)
+        replaceValue(args, '--gameDir', instance.toString())
+        replaceValue(args, '--username', name)
+        replaceValue(args, '--uuid', UUID.nameUUIDFromBytes(('OfflinePlayer:' + name).getBytes('UTF-8')).toString())
+        String prefix = '--mcJvmArgs='
+        List<String> session = properties.findResults { key, value ->
+            key.startsWith(prefix) ? key.substring(prefix.length()) + '=' + value : null
+        }
+        Path argFile = report.toPath().resolve('client.args')
+        Files.write(argFile, (jvmArguments + session + javaEntry + args).collect { quoteJavaArgument(it) })
+        return new ProcessBuilder(javaExecutable, '@' + argFile)
+            .directory(instance.toFile()).redirectErrorStream(true)
+            .redirectOutput(new File(report, 'launch.log'))
+    }
+
+    private void copyGame(Path instance) {
+        Path source = game
+        Path shared = launchFiles
+        Files.walkFileTree(source, new SimpleFileVisitor<Path>() {
+            @Override
+            FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) {
+                if (directory == shared) return FileVisitResult.SKIP_SUBTREE
+                Files.createDirectory(instance.resolve(source.relativize(directory)))
+                return FileVisitResult.CONTINUE
+            }
+
+            @Override
+            FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                if (Thread.currentThread().isInterrupted()) return FileVisitResult.TERMINATE
+                if (!attributes.isRegularFile())
+                    throw new IOException('Prepared game contains a non-regular file: ' + file)
+                Files.copy(file, instance.resolve(source.relativize(file)))
+                return FileVisitResult.CONTINUE
+            }
+        })
+    }
+
+    private static String replaceValue(List<String> args, String key, String value) {
+        int index = args.indexOf(key)
+        if (index < 0 || index == args.size() - 1 || index != args.lastIndexOf(key))
+            throw new GradleException('Expected one ' + key + ' argument in the prepared client descriptor')
+        return args.set(index + 1, value)
+    }
+
+    private static String quoteJavaArgument(String value) {
+        '"' + value.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n')
+            .replace('\r', '\\r').replace('\t', '\\t').replace('\f', '\\f') + '"'
+    }
+}
+
 abstract class RunClientTests extends RunTests {
     @Override
     @Option(option = 'client-task', description = 'Target RFG client task')
@@ -419,6 +684,38 @@ abstract class RunServerTests extends RunTests {
     @Override
     @Option(option = 'server-task', description = 'Target RFG dedicated-server task')
     abstract Property<String> getRuntimeTask()
+}
+
+abstract class RunMultiplayerTests extends RunTests {
+    @Override
+    @Option(option = 'server-task', description = 'Target RFG dedicated server task')
+    abstract Property<String> getRuntimeTask()
+    @Optional @Input @Option(option = 'client-task', description = 'Target RFG task for each participant')
+    abstract Property<String> getPlayerTask()
+    @Optional @Input @Option(option = 'prepare-client-task', description = 'Target task that exports a reusable client launch')
+    abstract Property<String> getPrepareClientTask()
+    @Input @Option(option = 'players', description = 'Comma-separated client usernames, default Alice,Bob')
+    abstract Property<String> getPlayerNames()
+
+    @Override
+    protected String participantTask() { playerTask.getOrElse(':examples:runClient') }
+
+    @Override
+    protected String participantPreparationTask() {
+        if (prepareClientTask.isPresent() && playerTask.isPresent())
+            throw new GradleException('Choose either --prepare-client-task or --client-task')
+        prepareClientTask.orNull
+    }
+
+    @Override
+    protected List<String> participants() {
+        List<String> names = playerNames.get().split(',', -1).collect { it.trim() }
+        if (names.any { !(it ==~ /[A-Za-z0-9_]{1,16}/) } ||
+            names.collect { it.toLowerCase(Locale.ROOT) }.toSet().size() != names.size()) {
+            throw new GradleException('Multiplayer requires distinct Minecraft usernames')
+        }
+        return names
+    }
 }
 
 tasks.withType(RunTests).configureEach {
@@ -454,4 +751,10 @@ tasks.register('runServerTests', RunServerTests) {
     client.set(false)
     runtimeTask.convention(providers.gradleProperty('horizonQaServerTask').orElse(':examples:runServer'))
     reportDir.convention(providers.gradleProperty('horizonQaServerReportDir'))
+}
+
+tasks.register('runMultiplayerTests', RunMultiplayerTests) {
+    client.set(false)
+    runtimeTask.convention(':examples:runServer')
+    playerNames.convention('Alice,Bob')
 }
