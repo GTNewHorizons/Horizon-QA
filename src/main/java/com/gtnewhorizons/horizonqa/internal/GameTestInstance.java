@@ -24,7 +24,7 @@ import com.gtnewhorizons.horizonqa.api.GameTestAssertException;
 import com.gtnewhorizons.horizonqa.api.GameTestAssumptionException;
 import com.gtnewhorizons.horizonqa.api.GameTestHelper;
 import com.gtnewhorizons.horizonqa.api.GameTestInfrastructureException;
-import com.gtnewhorizons.horizonqa.api.LabelResolutionException;
+import com.gtnewhorizons.horizonqa.api.PlacedStructure;
 import com.gtnewhorizons.horizonqa.api.TestIsolationViolation;
 import com.gtnewhorizons.horizonqa.api.TestPos;
 import com.gtnewhorizons.horizonqa.api.TickCallbackHandle;
@@ -36,8 +36,6 @@ import com.gtnewhorizons.horizonqa.api.event.TickCallbackStateChanged;
 import com.gtnewhorizons.horizonqa.report.CaseTiming;
 import com.gtnewhorizons.horizonqa.report.StepResult;
 import com.gtnewhorizons.horizonqa.structure.HybridStructureTemplate;
-import com.gtnewhorizons.horizonqa.structure.StructureAnnotations;
-import com.gtnewhorizons.horizonqa.structure.StructurePlacer;
 
 public class GameTestInstance {
 
@@ -51,10 +49,7 @@ public class GameTestInstance {
     private final int originX;
     private final int originY;
     private final int originZ;
-    private final StructureAnnotations annotations;
-    private final int templateSizeX;
-    private final int templateSizeZ;
-    private final int rotation;
+    private final PlacedStructure structure;
 
     private GameTestStatus status = GameTestStatus.NOT_STARTED;
     private int tickCount = 0;
@@ -98,10 +93,11 @@ public class GameTestInstance {
         this.originX = originX;
         this.originY = originY;
         this.originZ = originZ;
-        this.annotations = template != null ? template.getAnnotations() : StructureAnnotations.EMPTY;
-        this.templateSizeX = template != null ? template.getSizeX() : 0;
-        this.templateSizeZ = template != null ? template.getSizeZ() : 0;
-        this.rotation = definition != null ? definition.getRotation() : 0;
+        this.structure = new PlacedStructure(
+            definition == null ? "<unknown>" : definition.getTemplateName(),
+            TestPos.at(originX, originY, originZ),
+            template,
+            definition == null ? 0 : definition.getRotation());
     }
 
     public void start(WorldServer world) {
@@ -687,22 +683,7 @@ public class GameTestInstance {
     }
 
     public TestPos resolveLabel(String label) {
-        TestPos pos = annotations.get(label);
-        if (pos == null) {
-            String templateName = definition != null ? definition.getTemplateName() : "<unknown>";
-            String testId = definition != null ? definition.getTestId() : "<unknown>";
-            throw new LabelResolutionException(
-                "Unknown label '" + label
-                    + "' in template '"
-                    + templateName
-                    + "' for test '"
-                    + testId
-                    + "'; available: "
-                    + annotations.availableLabels());
-        }
-        int rx = StructurePlacer.rotatedLocalX(pos.x(), pos.z(), templateSizeX, templateSizeZ, rotation);
-        int rz = StructurePlacer.rotatedLocalZ(pos.x(), pos.z(), templateSizeX, templateSizeZ, rotation);
-        return new TestPos(rx, pos.y(), rz);
+        return structure.pos(label);
     }
 
     @Desugar
