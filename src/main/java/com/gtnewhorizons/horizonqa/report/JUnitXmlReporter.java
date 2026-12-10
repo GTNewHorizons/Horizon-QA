@@ -8,6 +8,8 @@ import java.nio.file.Files;
 import java.time.Instant;
 import java.util.Locale;
 
+import com.gtnewhorizons.horizonqa.HorizonQAProperties;
+
 public final class JUnitXmlReporter {
 
     private JUnitXmlReporter() {}
@@ -33,6 +35,15 @@ public final class JUnitXmlReporter {
                             .toString()));
 
                 pw.println("  <properties>");
+                if (HorizonQAProperties.LAUNCH_ID != null) {
+                    pw.printf(
+                        "    <property name=\"horizonqa.launchId\" value=\"%s\"/>%n",
+                        sanitizeAttr(HorizonQAProperties.LAUNCH_ID));
+                    pw.printf(
+                        Locale.ROOT,
+                        "    <property name=\"horizonqa.exitCode\" value=\"%d\"/>%n",
+                        result.exitCode());
+                }
                 pw.printf(
                     Locale.ROOT,
                     "    <property name=\"wallTimeState\" value=\"%s\"/>%n",
