@@ -23,7 +23,7 @@ public final class ClientIntegrationMixins implements ILateMixinLoader {
     @Override
     public List<String> getMixins(Set<String> loadedMods) {
         return FMLLaunchHandler.side()
-            .isClient() && HorizonQAProperties.clientTestsEnabled()
+            .isClient() && HorizonQAProperties.clientAutomationEnabled()
             && loadedMods.contains("offscreen")
                 ? Arrays.asList(
                     "MixinOffscreenWindow",
