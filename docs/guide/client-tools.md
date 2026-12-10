@@ -74,6 +74,10 @@ Use repeatable `--gradle-argument=-PusesMixinDebug=false` options for additional
 
 The same inputs are available as Gradle properties: `horizonQaTests`, `horizonQaProjectRoot`, `horizonQaClientTask`, `horizonQaClientReportDir`, `horizonQaTimeoutSeconds`, `horizonQaShutdownSeconds`, `horizonQaJar` and `horizonQaPython`. The supervisor and the isolation init script support configuration cache.
 
+When a forced stop is requested successfully, `launch-result.json` records each affected process in `forcedProcesses`. Entries include the PID, the shutdown or cleanup phase, and process metadata available to the supervisor. The launcher reports exit code `2` even if the game had already written a test verdict.
+
+If launch or preparation throws, `launchError` records the original exception. A later storage cleanup failure is recorded separately as `storageError`.
+
 The pinned Gradle runtime retries transient dependency repository failures up to five attempts, waiting 5, 10, 20 and 40 seconds between attempts. The repository's `gradle.properties` configures this for local builds and CI. Missing artifacts and authentication failures are not retried. This policy does not retry game scenarios or extend launcher deadlines.
 
 ## Isolated dedicated-server runs
@@ -91,6 +95,32 @@ Use the same distribution and supervisor for server tests:
 Server launches use `horizonqa.client=false`, CI mode, a void world, automatic execution and shutdown. Their default target is `:examples:runServer`, configurable with `--server-task` or `horizonQaServerTask`. `horizonQaServerReportDir` configures their report directory. They share selectors, deadlines, process ownership, verification, storage options and retention with `runClientTests`. Window arguments and audio options apply only to clients. A server that exceeds its external deadline is terminated after the shutdown grace period, without the client's orderly-cancellation marker.
 
 Both supervised tasks default to fresh directories under the consumer's `build/horizonqa/`. Direct RFG `runClient` and `runServer` tasks do not opt into this storage policy. Their existing working directories and worlds remain under the caller's control.
+
+## Isolated multiplayer runs
+
+Use `runMultiplayerTests` when a scenario needs a dedicated server and separately controlled clients in the same world. The launcher binds the server to a fresh loopback port and starts each client with its own username, working directory and classpath snapshot. The server starts the test sequence once all clients have joined and rendered the world.
+
+```sh
+./gradlew -p /path/to/unpacked/scripts/client-tests runMultiplayerTests \
+    --project-root "$PWD" --accept-eula --players Alice,Bob \
+    --server-task :runServer --client-task :runClient \
+    --tests mymod:MultiplayerTests.checkPlayerNames
+```
+
+The default development tasks are `:examples:runServer` and `:examples:runClient`. Use `--server-task` and `--client-task` to choose the consumer's RFG tasks. The normal EULA, preparation deadline, runtime retention and graphics requirements apply. Specify a comma-separated list of unique Minecraft usernames with `--players`. Client actions are dispatched through the private run directory and the game itself uses its real network connection.
+
+To prepare all clients once, pass `--prepare-client-task` instead of `--client-task`. The selected preparation task must expose the same RFG run-task properties as a direct client launch (`cmdlineJvmArgs`, `assetsDirectory`, a writable `workingDir` and JavaExec classpath). HQA supplies a fresh `runDir` and the same runtime mod inputs.
+
+The task must write `runDir/.gtnh/launch/client.json` with an absolute `javaExecutable`, a `mainClass`, and string arrays `classpath`, `jvmArgs` and `args`. The **game** Java executable must support `java @argfile` (Java 9 or newer). For a Java 8 game, select a direct `--client-task` instead. Keep the frozen classpath and native libraries under `.gtnh/launch`. The game arguments must contain exactly one each of `--gameDir`, `--username`, `--uuid` and `--accessToken 0`.
+
+The launcher runs the preparation task once, copies the game files into separate directories in parallel, and starts all participants using the prepared Java invocation. Clients load the game in parallel and join in player order, each after the previous player has rendered the world. Each client receives its own offline identity and HQA session properties. The prepared launch files are shared until all processes exit. The preparation log is under `prepared-client/`, and runtime retention applies to the template and client copies alike.
+
+Scenarios run one at a time so they do not share control of the same players. HQA suppresses automatic pause when a client window loses focus. The server writes the run's JSON and JUnit verdict. Client logs are under `clients/player-<name>/`, with client action files and captures under `multiplayer/player-<name>/`. The launcher checks the server and client process exits before accepting the result. See the [multiplayer API](../reference/client-api.md#dedicated-server-multiplayer) for scenario authoring.
+
+If a client disconnects or exits before the launcher requests shutdown, the launcher stops the server and the remaining clients and reports an infrastructure failure. When the server exits, the launcher asks all clients to shut down. Game processes still running past the shutdown deadline are terminated.
+
+If the server reports success but the launch exits with code 2, inspect `launch-result.json`. Its `clientExitCodes` maps each started player's name to the exit code of their launched process (the game JVM for prepared clients, the target Gradle process for direct tasks). A null code means the process was still alive when the report was written. `clientFailure` identifies an unexpected exit or disconnect. A client exiting nonzero during otherwise normal shutdown also fails the launch, even when the server's test report passed. See that player's `clients/player-<name>/launch.log` for the cause.
+
 
 ## Storage and retention
 

@@ -88,3 +88,43 @@ Use `ClientTest` for the session and `client.mainWindow()` for gestures. Return 
 `run(Consumer<ClientTest>)` queues work at client END and returns `CompletableFuture<Void>`. A semantic target repeatedly resolves its current rectangle and hit test. A point target tracks its current screen coordinate with the same rendered-frame and readiness rules. Neither form proves the GUI accepted the action. Assert resulting client and server state separately.
 
 Return asynchronous operations from the callback so that the scenario waits for them before the next step.
+
+## Dedicated server multiplayer
+
+Use `MultiplayerTest.scenario(helper)` to build one server-owned sequence. Select clients by launcher username or by position in `--players` (starting at zero). In this example the launcher supplies Alice and Bob, and the fixture has already placed them where they can see one another:
+
+```java
+helper.assumeTrue(MultiplayerTest.isEnabled(), "Requires a multiplayer run");
+MultiplayerScenario scenario = MultiplayerTest.scenario(helper);
+EntityPlayerMP alice = scenario.client("Alice");
+EntityPlayerMP bob = scenario.client("Bob");
+scenario.await(alice, SEES_PLAYER, "Bob")
+    .await(bob, SEES_PLAYER, "Alice")
+    .succeed();
+```
+
+Declare the action ID (for example, `SEES_PLAYER = "mymod:seesPlayer"`) in a class that both sides can load. Register its handler from the client proxy so the dedicated server never needs the GUI classes:
+
+```java
+MultiplayerClient.registerSync(SEES_PLAYER, (client, name) -> {
+    if (Minecraft.getMinecraft().theWorld.getPlayerEntityByName(name) == null)
+        throw new AssertionError("Waiting for " + name);
+});
+```
+
+Use `act(player, id)` for a click or other change that must happen once. Use `await(player, id)` for a check: only an `AssertionError` is retried, with at most one attempt in flight. Any other exception fails the step. Both accept an optional string argument and use a 100-server-tick budget. To override one step, pass the argument and tick count, for example `await(alice, SEES_PLAYER, "Bob", 150)`. Use `register` instead of `registerSync` when client work returns a completion stage, such as a queued click or screenshot.
+
+Use `server(label, action)` for fixture setup and `awaitServer(label, assertion)` for checks on the server. Each scenario positions its own players. The scenario registers cleanup for the participating clients. Action IDs must be namespaced and arguments must be non-null. The builder checks these when you schedule the step.
+
+Use `async(label, action)` to start work once or `awaitAsync(label, assertion)` to retry an asynchronous assertion. Both callbacks start on the server thread. Return a stage covering all work in the step. Only one action may be pending per client. For example, to check both views in the same attempt, replace the two sequential waits above with:
+
+```java
+scenario.awaitAsync("players see each other", 150, session ->
+    session.action("Alice", SEES_PLAYER, "Bob")
+        .thenCombine(session.action("Bob", SEES_PLAYER, "Alice"), (first, second) -> null))
+    .succeed();
+```
+
+`awaitServer`, `async` and `awaitAsync` each allow 100 server ticks by default. Pass a positive tick count between the label and callback to override it for one step. The overall test deadline still applies. Keep retryable callbacks free of side effects, as an assertion failure repeats the entire attempt.
+
+In the examples mod, `MultiplayerChestTests` declares `DEPOSIT_APPLE` and schedules it on the writer. `MultiplayerChestActions` registers the handler that clicks the inventory slot on that client. [Run the chest example](../guide/client-tools.md#isolated-multiplayer-runs) to see the reader observe the change.
