@@ -12,32 +12,31 @@ public final class RunReportWriter {
     private RunReportWriter() {}
 
     public static RunResult write(RunResult result, File junitFile, File statusFile, Logger log) {
-        result = writeConsole(result, log);
-
+        RunResult console = writeConsole(result, log);
+        RunResult reported = writeJUnit(console, junitFile, log);
         try {
-            StatusJsonReporter.write(result, statusFile);
+            StatusJsonReporter.write(reported, statusFile);
             log.info("Status JSON report written to {}", path(statusFile));
-        } catch (IOException | RuntimeException e) {
-            log.error("Failed to write status JSON report: {}", e.getMessage());
-            result = result.withAdditionalIssue(IssueResult.reporting("status", path(statusFile), e));
-        } catch (Error e) {
+            return reported;
+        } catch (IOException | RuntimeException | Error e) {
             FatalErrors.rethrow(e);
             log.error("Failed to write status JSON report: {}", e.getMessage());
-            result = result.withAdditionalIssue(IssueResult.reporting("status", path(statusFile), e));
+            RunResult failed = reported.withAdditionalIssue(IssueResult.reporting("status", path(statusFile), e));
+            // Preserve the reporting error in JUnit if it is the only surviving artifact
+            return reported == console ? writeJUnit(failed, junitFile, log) : failed;
         }
+    }
 
+    private static RunResult writeJUnit(RunResult result, File junitFile, Logger log) {
         try {
             JUnitXmlReporter.write(result, junitFile);
             log.info("JUnit XML report written to {}", path(junitFile));
-        } catch (IOException | RuntimeException e) {
-            log.error("Failed to write JUnit XML report: {}", e.getMessage());
-            result = result.withAdditionalIssue(IssueResult.reporting("junit", path(junitFile), e));
-        } catch (Error e) {
+            return result;
+        } catch (IOException | RuntimeException | Error e) {
             FatalErrors.rethrow(e);
             log.error("Failed to write JUnit XML report: {}", e.getMessage());
-            result = result.withAdditionalIssue(IssueResult.reporting("junit", path(junitFile), e));
+            return result.withAdditionalIssue(IssueResult.reporting("junit", path(junitFile), e));
         }
-        return result;
     }
 
     public static RunResult writeConsole(RunResult result, Logger log) {
