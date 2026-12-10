@@ -284,7 +284,7 @@ public final class ReportedRun {
     }
 
     private void runCases(int idx, WorldServer world, List<FixturePreparation.Plan> plans, int index) {
-        boolean client = HorizonQAProperties.clientTestsEnabled();
+        boolean client = HorizonQAProperties.clientTestsEnabled() || MultiplayerFiles.server();
         // Client teardown removes living mobs, so place the next fixture only afterwards
         while (index < plans.size()) {
             int next = client ? index + 1 : plans.size();
