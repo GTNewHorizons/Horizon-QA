@@ -1,7 +1,6 @@
 package com.gtnewhorizons.horizonqa.client;
 
 import java.io.File;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -12,14 +11,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.SoundCategory;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.entity.EntityLiving;
 import net.minecraft.network.NetworkManager;
-import net.minecraft.world.WorldServer;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
-import net.minecraftforge.common.DimensionManager;
-import net.minecraftforge.event.entity.EntityJoinWorldEvent;
-import net.minecraftforge.event.world.WorldEvent;
+import net.minecraftforge.common.MinecraftForge;
 
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.lwjgl.opengl.Display;
@@ -28,6 +23,7 @@ import com.gtnewhorizons.horizonqa.HorizonQAMod;
 import com.gtnewhorizons.horizonqa.HorizonQAProperties;
 import com.gtnewhorizons.horizonqa.internal.FatalErrors;
 import com.gtnewhorizons.horizonqa.internal.ReportedRun;
+import com.gtnewhorizons.horizonqa.internal.ScratchWorldMobs;
 import com.gtnewhorizons.horizonqa.report.IssueResult;
 import com.gtnewhorizons.horizonqa.report.RunReportWriter;
 import com.gtnewhorizons.horizonqa.report.RunResult;
@@ -44,7 +40,6 @@ public final class ClientTestRuntime {
 
     private static volatile boolean running = HorizonQAProperties.clientTestsEnabled();
     private static volatile boolean soundEnabled = HorizonQAProperties.clientSoundEnabled();
-    private static boolean mobsEnabled;
     // Client-thread diagnostic state, released after client cleanup has drained
     private static NetworkManager startupConnection;
     private final Runnable startTests;
@@ -70,13 +65,21 @@ public final class ClientTestRuntime {
     public ClientTestRuntime(Runnable startTests) {
         this.startTests = startTests;
         soundEnabled = HorizonQAProperties.clientSoundEnabled();
-        mobsEnabled = false;
         running = true;
     }
 
-    /** Effective client audio level. The configured value remains available to options persistence */
+    /** Effective automated-test or manual-lab audio level. Saving options retains the configured value. */
     public static float soundLevel(SoundCategory category, float configuredLevel) {
-        return running && !soundEnabled ? 0.0F : configuredLevel;
+        if (!running) return configuredLevel;
+        if (!HorizonQAProperties.manualSessionId()
+            .isEmpty()) {
+            return switch (category) {
+                case MUSIC, WEATHER, MOBS, ANIMALS -> 0.0F;
+                case MASTER, BLOCKS -> 0.5F;
+                default -> configuredLevel;
+            };
+        }
+        return soundEnabled ? configuredLevel : 0.0F;
     }
 
     /** Internal client-thread override. Saved volume settings remain unchanged */
@@ -87,33 +90,6 @@ public final class ClientTestRuntime {
             .stopSounds();
         mc.getSoundHandler()
             .setSoundLevel(SoundCategory.MASTER, mc.gameSettings.getSoundLevel(SoundCategory.MASTER));
-    }
-
-    /** Internal server-thread override for the owned scratch world's loaded dimensions */
-    public static void setMobsEnabled(boolean enabled) {
-        mobsEnabled = enabled;
-        for (WorldServer world : DimensionManager.getWorlds()) {
-            world.getGameRules()
-                .setOrCreateGameRule("doMobSpawning", Boolean.toString(enabled));
-            if (!enabled) {
-                for (Object entity : new ArrayList<>(world.loadedEntityList)) {
-                    if (entity instanceof EntityLiving) ((EntityLiving) entity).setDead();
-                }
-            }
-        }
-    }
-
-    @SubscribeEvent
-    public void worldLoad(WorldEvent.Load event) {
-        if (!event.world.isRemote) {
-            event.world.getGameRules()
-                .setOrCreateGameRule("doMobSpawning", Boolean.toString(mobsEnabled));
-        }
-    }
-
-    @SubscribeEvent
-    public void entityJoin(EntityJoinWorldEvent event) {
-        if (!event.world.isRemote && !mobsEnabled && event.entity instanceof EntityLiving) event.setCanceled(true);
     }
 
     /** Records the actual local connection returned by Minecraft's integrated-server bootstrap */
@@ -170,16 +146,25 @@ public final class ClientTestRuntime {
     @SubscribeEvent
     public void clientTick(TickEvent.ClientTickEvent event) {
         if (event.phase == TickEvent.Phase.START) {
-            if (finished == null) LwjglInput.isolateInput();
+            if (finished == null && HorizonQAProperties.clientAutomationEnabled()) LwjglInput.isolateInput();
             ClientSession.tick(ClientTaskQueue.Phase.START);
             return;
         }
         if (started == 0) started = System.nanoTime();
         Minecraft mc = Minecraft.getMinecraft();
-        if (finished == null && stopRequest.isFile()) {
+        if (HorizonQAProperties.clientAutomationEnabled() && finished == null && stopRequest.isFile()) {
             failClient("CLIENT_DEADLINE", "External wall-clock deadline exceeded");
         }
         if (finished == null && ready && mc.theWorld == null) {
+            if (!HorizonQAProperties.manualSessionId()
+                .isEmpty()) {
+                running = false;
+                FMLCommonHandler.instance()
+                    .bus()
+                    .unregister(this);
+                MinecraftForge.EVENT_BUS.unregister(ScratchWorldMobs.INSTANCE);
+                return;
+            }
             failClient("CLIENT_WORLD_LOST", "Client world was unloaded before the test run completed");
         }
         if (finished != null) {
@@ -208,7 +193,7 @@ public final class ClientTestRuntime {
     @SubscribeEvent
     public void renderTick(TickEvent.RenderTickEvent event) {
         if (event.phase == TickEvent.Phase.START) {
-            LwjglInput.applyPointer();
+            if (HorizonQAProperties.clientAutomationEnabled()) LwjglInput.applyPointer();
             return;
         }
         if (ready || !launched) return;
@@ -217,10 +202,12 @@ public final class ClientTestRuntime {
     }
 
     private void launchScratchWorld(Minecraft mc) {
-        if (!HorizonQAProperties.isCi() || !HorizonQAProperties.autoRunTests()
+        boolean manual = !HorizonQAProperties.manualSessionId()
+            .isEmpty();
+        if (!manual && (!HorizonQAProperties.isCi() || !HorizonQAProperties.autoRunTests()
             || !HorizonQAProperties.stopServerAfterRun()
             || HorizonQAProperties.usesVoidWorld()
-            || HorizonQAProperties.turboMultiplier() != 1) {
+            || HorizonQAProperties.turboMultiplier() != 1)) {
             failStartup("Client tests require CI mode, world=normal, autoRun=true, stopServer=true and turbo=1");
             return;
         }
@@ -230,9 +217,11 @@ public final class ClientTestRuntime {
             failStartup("Scratch save unexpectedly exists: " + directory);
             return;
         }
-        originalGuiScale = mc.gameSettings.guiScale;
-        settingsChanged = true;
-        mc.gameSettings.guiScale = 1;
+        if (!manual) {
+            originalGuiScale = mc.gameSettings.guiScale;
+            settingsChanged = true;
+            mc.gameSettings.guiScale = 1;
+        }
         HorizonQAMod.LOG.info("CLIENT_TEST scratchWorld={}", directory.getAbsolutePath());
         WorldSettings settings = new WorldSettings(0L, WorldSettings.GameType.CREATIVE, false, false, WorldType.FLAT);
         settings.enableCommands();
@@ -269,7 +258,7 @@ public final class ClientTestRuntime {
             finished,
             this::finishSession,
             this::restoreProgressTitle,
-            LwjglInput::restoreInput,
+            () -> { if (HorizonQAProperties.clientAutomationEnabled()) LwjglInput.restoreInput(); },
             () -> mc.loadWorld(null),
             () -> {
                 if (settingsChanged) {
@@ -340,7 +329,13 @@ public final class ClientTestRuntime {
     public synchronized void serverTick(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.END && ready && !startedTests && finished == null) {
             startedTests = true;
-            startTests.run();
+            try {
+                startTests.run();
+            } catch (RuntimeException | Error failure) {
+                if (HorizonQAProperties.manualSessionId()
+                    .isEmpty()) throw failure;
+                failClient("MANUAL_SETUP", ExceptionUtils.getStackTrace(failure));
+            }
         }
     }
 

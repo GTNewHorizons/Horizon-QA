@@ -21,6 +21,7 @@ import com.gtnewhorizons.horizonqa.api.GameTestHelper;
 import com.gtnewhorizons.horizonqa.api.GameTestInfrastructureException;
 import com.gtnewhorizons.horizonqa.client.ClientTaskQueue.Phase;
 import com.gtnewhorizons.horizonqa.internal.FatalErrors;
+import com.gtnewhorizons.horizonqa.internal.ScratchWorldMobs;
 
 /** Owns the active client session, its work queue and teardown */
 public final class ClientSession {
@@ -68,10 +69,11 @@ public final class ClientSession {
      * frame on failure, releases input, runs client cleanup, and closes the screen before server cleanup
      */
     public static synchronized void attach(GameTestHelper helper, ClientSession session) {
-        if (!HorizonQAProperties.clientTestsEnabled()) throw new IllegalStateException("Client test mode is disabled");
+        if (!HorizonQAProperties.clientAutomationEnabled())
+            throw new IllegalStateException("Automated client test mode is disabled");
         if (active != null) throw new IllegalStateException("Another client test still owns the screen");
         helper.afterTestAsync(100, () -> session.close(helper.hasFailed()));
-        helper.afterTest(() -> ClientTestRuntime.setMobsEnabled(false));
+        helper.afterTest(() -> ScratchWorldMobs.INSTANCE.setEnabled(false));
         helper.afterTest(() -> session.diagnostics.forEach(helper::recordDiagnostic));
         helper.onEachTick(
             "client lifecycle",
