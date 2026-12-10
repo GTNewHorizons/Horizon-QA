@@ -22,6 +22,7 @@ import org.lwjgl.opengl.Display;
 import com.gtnewhorizons.horizonqa.HorizonQAMod;
 import com.gtnewhorizons.horizonqa.HorizonQAProperties;
 import com.gtnewhorizons.horizonqa.internal.FatalErrors;
+import com.gtnewhorizons.horizonqa.internal.MultiplayerFiles;
 import com.gtnewhorizons.horizonqa.internal.ReportedRun;
 import com.gtnewhorizons.horizonqa.internal.ScratchWorldMobs;
 import com.gtnewhorizons.horizonqa.report.IssueResult;
@@ -38,7 +39,7 @@ import io.netty.channel.Channel;
 /** Bootstraps a unique scratch save and coordinates the two game threads without blocking either on test work */
 public final class ClientTestRuntime {
 
-    private static volatile boolean running = HorizonQAProperties.clientTestsEnabled();
+    private static volatile boolean running = HorizonQAProperties.clientTestsEnabled() || MultiplayerFiles.client();
     private static volatile boolean soundEnabled = HorizonQAProperties.clientSoundEnabled();
     // Client-thread diagnostic state, released after client cleanup has drained
     private static NetworkManager startupConnection;
@@ -256,7 +257,7 @@ public final class ClientTestRuntime {
         if (!shutdown.isDone() && System.nanoTime() - shutdownStarted < TimeUnit.SECONDS.toNanos(5)) return;
         RunResult restored = restoreClient(
             finished,
-            this::finishSession,
+            () -> finishSession(shutdown),
             this::restoreProgressTitle,
             () -> { if (HorizonQAProperties.clientAutomationEnabled()) LwjglInput.restoreInput(); },
             () -> mc.loadWorld(null),
@@ -285,7 +286,7 @@ public final class ClientTestRuntime {
             .exitJava(finished.exitCode(), false);
     }
 
-    private void finishSession() {
+    static void finishSession(CompletableFuture<Void> shutdown) {
         if (!shutdown.isDone()) {
             String message = "Client teardown did not finish within the five-second shutdown budget";
             try {
@@ -300,6 +301,21 @@ public final class ClientTestRuntime {
 
     /** Attempts every shutdown action and carries restoration failures into the final process result. */
     static RunResult restoreClient(RunResult result, Runnable... actions) {
+        Throwable failure = shutdownFailures(actions);
+        return failure == null ? result
+            : result.withAdditionalIssue(
+                new IssueResult(
+                    "client:shutdown",
+                    "CLIENT_SHUTDOWN",
+                    "horizonqa.client",
+                    "shutdown",
+                    "Client shutdown failed: " + failure,
+                    "",
+                    true,
+                    ExceptionUtils.getStackTrace(failure)));
+    }
+
+    static Throwable shutdownFailures(Runnable... actions) {
         Throwable failure = null;
         for (Runnable action : actions) {
             try {
@@ -312,17 +328,7 @@ public final class ClientTestRuntime {
                 else if (failure != cause) failure.addSuppressed(cause);
             }
         }
-        return failure == null ? result
-            : result.withAdditionalIssue(
-                new IssueResult(
-                    "client:shutdown",
-                    "CLIENT_SHUTDOWN",
-                    "horizonqa.client",
-                    "shutdown",
-                    "Client shutdown failed: " + failure,
-                    "",
-                    true,
-                    ExceptionUtils.getStackTrace(failure)));
+        return failure;
     }
 
     @SubscribeEvent
