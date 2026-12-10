@@ -67,6 +67,8 @@ Use a new report directory for each run. Open `launch-result.json` there for the
 
 ## Automated session behavior
 
+For a world prepared for a person to control, use a [manual laboratory](#manual-laboratories). Labs keep physical controls and use their own audio profile. Both modes suppress mobs by default.
+
 The launcher initializes the fresh game's audio settings with master volume at 50%, music at 0% and weather at 0%. Other sound categories keep Minecraft's defaults. These settings belong to the isolated game directory.
 
 Automatic clients are fully silent by default. To use configured sound levels, pass `--gradle-argument=--mcJvmArgs=-Dhorizonqa.client.sound=true` to the portable launcher. With `runClient` directly, use `--mcJvmArgs=-Dhorizonqa.client.sound=true`. The mute overrides effective sound levels from startup without changing saved audio options. It has no effect on a normal interactive client.
@@ -77,7 +79,7 @@ Saving options during a test preserves configured sound levels. Finishing the ru
 
 Each scenario can override playback with `sound(true)` or `sound(false)`. Enabling sound uses the configured volumes. Disabling it also stops sounds already playing. Teardown restores the run default, including after failure or cancellation, without saving different volume settings.
 
-Animals and monsters are disabled by default in every dimension of the automated scratch world. Natural spawning is off, and Forge entity-join events reject living mobs from world generation, spawners, explicit test code and mods. Players, dropped items and vehicles remain available. Use `mobs(true)` before a scenario creates or needs a mob. Use `mobs(false)` to disable them again and remove existing mobs in loaded dimensions. Teardown does the same automatically, so an enabled scenario cannot leave live mobs for the next test. These settings do not change ordinary interactive worlds or dedicated-server tests.
+Animals and monsters are disabled by default in every dimension of the scratch world. Natural spawning is off, and Forge entity-join events reject living mobs from world generation, spawners, explicit test code and mods. Players, dropped items and vehicles remain available. Use `mobs(true)` before a scenario creates or needs a mob. Use `mobs(false)` to disable them again and remove existing mobs in loaded dimensions. Teardown does the same automatically, so an enabled scenario cannot leave live mobs for the next test. These settings do not change ordinary interactive worlds or dedicated-server tests.
 
 ```java
 ClientTest.scenario(helper)
@@ -368,3 +370,65 @@ An integrated-server tick crash aborts the reported run with exit code `2`, reta
 After the reported run ends, final client teardown has a separate five-second wall-clock budget. Expiry records `CLIENT_SHUTDOWN`, performs available client restoration and ends the pending teardown without awaiting more frames or screenshot encoding. The result remains an infrastructure error. Tick budgets cannot detect a frozen game loop. Use the bounded launcher for unattended runs and retain `launch-result.json`, `launch.log`, and any thread dump alongside the normal reports.
 
 Client startup failures include the current screen, world/player/server availability and JVM thread stacks in the status JSON and JUnit XML.
+
+## Manual laboratories
+
+A manual laboratory prepares a real integrated-server world for a person to explore. Setup returns without a test verdict or execution timeout. The client stays open with physical keyboard, mouse and normal cursor control. Use [automated client scenarios](client-tests.md) when Horizon-QA should perform gestures and produce a test result.
+
+### Define and launch a laboratory
+
+Declare a public static setup method in a `@GameTestHolder`. The holder's namespace and method determine the selector, using the same identity rules as test discovery.
+
+```java
+@GameTestHolder(value = "mymod", clientOnly = true)
+public final class WorkshopLab {
+    @ManualSession.Setup
+    public static void prepare(ManualSession session) {
+        PlacedStructure fixture = session.placeStructure("mymod:workshop");
+        TestPos controller = fixture.absolute("controller");
+        session.player().setPositionAndUpdate(controller.x() + 0.5, controller.y() + 2, controller.z() + 0.5);
+    }
+}
+```
+
+Import `ManualSession`, `PlacedStructure` and `TestPos` from `com.gtnewhorizons.horizonqa.api` and `GameTestHolder` from `com.gtnewhorizons.horizonqa.api.annotation`. Use the consumer's direct RFG `runClient` task with:
+
+```text
+--mcJvmArgs=-Dhorizonqa.manualSession=mymod:WorkshopLab.prepare
+```
+
+A lab creates a fresh flat creative scratch world and waits for the player and the first rendered world frame before setup. Startup still has a readiness deadline. The completed setup itself does not start a timed automated run.
+
+Do not launch labs through `runClientTests`, which owns a finite automated CI run and its deadline. `--keep-runtime-files` preserves files and does not enable manual control. Direct lab launches and their scratch saves are caller-managed.
+
+### Session ownership and cleanup
+
+Setup, `onTick` callbacks and `onClose` callbacks run on the server thread. `world()` and `player()` expose real server objects. Queue client work through the consumer's client-thread mechanism instead of touching client state on the server thread. Automated `ClientTest` sessions cannot attach in lab mode.
+
+Register `onClose` before changing a fixture or global state. A lab does not automatically snapshot and restore arbitrary mutations. Callbacks run in reverse registration order, including after failed setup, and all callbacks are attempted even if one fails. Keep shared registries and player data recoverable.
+
+Use `placeStructure(template[, rotation])` for fixtures on the HQA grid. Templates use the same JSON, optional NBT and labels as automated tests. Rotation accepts 0 to 3 clockwise quarter turns. The lab keeps the footprint loaded until closure, then clears its blocks and non-player entities still inside it. Changes outside it remain the author's responsibility. Use `/qa tp <namespace:template>` to visit a fixture and `/qa pos` to see your coordinates relative to it. `/qa labels list` shows the same fixture's labels and their rotated world coordinates, without a wand. Each template name can be placed once per lab.
+
+Use `onTick` for continuing supply after each real world tick, such as replenishing energy. Production machines retain their processing and validation. Supply callbacks stop when the session closes.
+
+`/qa close`, leaving the world and server shutdown release the session and run cleanup. `/qa close` confirms cleanup and leaves the world open. A second call reports that no lab is open. A client launched as a manual lab offers only `/qa close`, `/qa pos`, `/qa tp` and `/qa labels list`, even after closure. Launch a separate test client to run automated tests.
+
+### Audio and gameplay settings
+
+Labs use the following effective playback levels:
+
+| Category | Volume |
+|---|---:|
+| Music | 0% |
+| Weather | 0% |
+| Hostile mobs | 0% |
+| Friendly mobs | 0% |
+| Master | 50% |
+| Blocks | 50% |
+| Other categories | Configured level |
+
+Master also scales category playback, so master and blocks at 50% produce 25% of full block volume. Saving options preserves the user's configured levels. The profile ends when the lab client runtime ends. `horizonqa.client.sound` only controls automated tests.
+
+The lab keeps the user's GUI scale, field of view and cloud settings. Like the integrated test client, the lab keeps world ticks running while a GUI is open or the window is inactive.
+
+Mobs are disabled by default. Call `session.mobs(true)` in setup before spawning a mob fixture or using spawn eggs in the lab. Call `session.mobs(false)` to remove mobs and disable spawning again. Closing the lab also restores the mob-free default. The lab audio profile still mutes mob sounds when spawning is enabled.
