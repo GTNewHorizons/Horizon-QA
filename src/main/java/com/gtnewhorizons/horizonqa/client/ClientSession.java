@@ -62,7 +62,8 @@ public final class ClientSession {
      * frame on failure, releases input, runs client cleanup, and closes the screen before server cleanup
      */
     public static synchronized void attach(GameTestHelper helper, ClientSession session) {
-        if (!HorizonQAProperties.clientTestsEnabled()) throw new IllegalStateException("Client test mode is disabled");
+        if (!HorizonQAProperties.clientAutomationEnabled())
+            throw new IllegalStateException("Automated client test mode is disabled");
         if (active != null) throw new IllegalStateException("Another client test still owns the screen");
         helper.afterTestAsync(100, () -> session.close(helper.hasFailed()));
         helper.afterTest(() -> session.diagnostics.forEach(helper::recordDiagnostic));
