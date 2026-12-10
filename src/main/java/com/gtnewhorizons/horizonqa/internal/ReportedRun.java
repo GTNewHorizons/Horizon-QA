@@ -297,8 +297,8 @@ public final class ReportedRun {
             batchInstances.add(inst);
         }
 
-        if (HorizonQAProperties.clientTestsEnabled()) {
-            runClientTest(batchInstances, 0, idx, world);
+        if (HorizonQAProperties.clientTestsEnabled() || MultiplayerFiles.server()) {
+            runWithExclusiveClients(batchInstances, 0, idx, world);
             return;
         }
         runner.run(batchInstances, () -> {
@@ -320,7 +320,8 @@ public final class ReportedRun {
         }
     }
 
-    private void runClientTest(List<GameTestInstance> instances, int index, int batchIndex, WorldServer world) {
+    private void runWithExclusiveClients(List<GameTestInstance> instances, int index, int batchIndex,
+        WorldServer world) {
         if (index == instances.size()) {
             invokeOwedAfterHooks();
             runNextBatchOrFinish(batchIndex);
@@ -332,7 +333,7 @@ public final class ReportedRun {
                 abortAndFinish("Client teardown failed", instance.getCleanupFailureCause(), true);
                 return;
             }
-            runClientTest(instances, index + 1, batchIndex, world);
+            runWithExclusiveClients(instances, index + 1, batchIndex, world);
         });
         resultEntries.add(ResultEntry.instance(instance));
         instance.start(world);
