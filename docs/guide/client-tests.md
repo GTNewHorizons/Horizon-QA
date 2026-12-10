@@ -5,7 +5,7 @@ description: Author real-client scenarios with live targets, native input, multi
 
 # Client tests
 
-Client tests run a real Minecraft 1.7.10 client and integrated server. They need a working graphics context. The default LWJGL 2 profile runs Minecraft on Java 8. An SDL lwjgl3ify profile uses the Java version required by that runtime.
+Client tests run a real Minecraft 1.7.10 client and integrated server. They need a working graphics context. Linux CI uses Xvfb, Mesa software OpenGL and the `xrandr` executable from `x11-xserver-utils`. LWJGL 2 invokes that executable to discover display modes. The launcher runs through Gradle on Windows and Linux, with JDK 17 or newer for build-side process supervision and Python 3.9+ for report verification. The default LWJGL 2 profile runs Minecraft on Java 8. An SDL lwjgl3ify profile uses the Java version required by that runtime.
 
 Use `@GameTestHolder(value = "mymod", clientOnly = true)` for a holder that requires client classes. Its methods still receive `GameTestHelper` and run on the server thread. An integrated client can also execute ordinary holders without wrappers. Select their original test IDs to retain parameters, templates, batches and hooks. Normal server discovery filters client-only holders from Forge ASM metadata before class loading. Selecting an exact test ID declared by a client-only holder in server mode reports that it requires a client run. Unknown IDs still report an unmatched selector. Client scenarios share a world and run serially; reset state your scenario changes. Common tests in the same dedicated-server batch can run concurrently.
 
@@ -13,7 +13,7 @@ Automatic bootstrap waits for Forge mod loading to complete and starts its scrat
 
 ## Write a client scenario
 
-Use the [direct Gradle command](#run-through-gradle) to run these scenarios. The [client API reference](../reference/client-api.md) provides method lookup. [CI and JUnit reports](ci.md) defines selectors, reports and exit codes.
+Use the [portable client tools](client-tools.md#one-unattended-command) to launch scenarios with bounded process ownership and verified reports. The [client API reference](../reference/client-api.md) provides method lookup. [CI and JUnit reports](ci.md) defines selectors, reports and exit codes.
 
 Add this class to your consumer's development test sources, replacing `com.example.mymod` and `mymod` with your package and mod ID. The holder is client-only because it imports Minecraft client classes. It opens the vanilla creative inventory, captures it, sends Escape and checks that the screen closed:
 
@@ -52,35 +52,48 @@ This test needs no structure resource. Opening the vanilla screen directly makes
 
 Scenario methods register deferred steps on the existing server-owned `GameTestSequence`. Building the chain does not perform input. Each test can start only one sequence. Calling `helper.startSequence()` again after creating a scenario throws immediately. Finish registration with `succeed()`.
 
-## Run through Gradle
+## Run the scenario
 
-With Horizon-QA configured as a development dependency, run the consumer project's RFG client task (`gradlew.bat` on Windows). This example uses a POSIX shell and puts reports in an explicit absolute directory:
+From the consumer project with the [portable tools](client-tools.md) unpacked, run:
 
 ```sh
-./gradlew :runClient \
-    --mcJvmArgs=-Dhorizonqa.client=true \
-    --mcJvmArgs=-Dhorizonqa.mode=ci \
-    --mcJvmArgs=-Dhorizonqa.tests=mymod:InventoryClientTests.opensAndClosesInventory \
-    --mcJvmArgs="-Dhorizonqa.reportDir=$PWD/build/horizonqa/client-inventory"
+./gradlew -p /path/to/unpacked/scripts/client-tests runClientTests \
+    --project-root "$PWD" --client-task :runClient \
+    --tests mymod:InventoryClientTests.opensAndClosesInventory \
+    --report-dir "$PWD/build/horizonqa/client-inventory"
 ```
 
-Pass each JVM property separately. Replace the selector's namespace with your mod ID. Check `build/horizonqa/client-inventory/horizonqa-result.json` and `TEST-horizonqa.xml` for the outcome. The captured image is `build/horizonqa/client-inventory/artifacts/mymod_InventoryClientTests.opensAndClosesInventory/inventory.png`. The test ID in the directory replaces the colon with an underscore. On Windows, use an absolute path appropriate to your shell for `horizonqa.reportDir`.
-
-For unattended runs, enforce an external process deadline and retain the process log. A crash before HQA starts may leave no test report.
+Use a new report directory for each run. Open `launch-result.json` there for the process outcome, `horizonqa-result.json` for the scenario, and `artifacts/mymod_InventoryClientTests.opensAndClosesInventory/inventory.png` for the captured inventory. If the game crashes before HQA starts, check the launch result and log; there may be no scenario report.
 
 ## Automated session behavior
 
-Automatic clients are fully silent by default. To use configured sound levels with `runClient`, use `--mcJvmArgs=-Dhorizonqa.client.sound=true`. The mute overrides effective sound levels from startup without changing saved audio options. It has no effect on a normal interactive client.
+The launcher initializes the fresh game's audio settings with master volume at 50%, music at 0% and weather at 0%. Other sound categories keep Minecraft's defaults. These settings belong to the isolated game directory.
+
+Automatic clients are fully silent by default. To use configured sound levels, pass `--gradle-argument=--mcJvmArgs=-Dhorizonqa.client.sound=true` to the portable launcher. With `runClient` directly, use `--mcJvmArgs=-Dhorizonqa.client.sound=true`. The mute overrides effective sound levels from startup without changing saved audio options. It has no effect on a normal interactive client.
 
 Automatic client sessions discard physical keyboard input and mouse movement, clicks and wheel input before they reach the game's event queues and polled state. Synthetic HQA keys, text, clicks, drags and scrolling continue through the usual game handlers. Native window controls and operating-system shortcuts are not blocked.
 
 Saving options during a test preserves configured sound levels. Finishing the run removes the in-memory mute override. Setting `horizonqa.client.sound=true` uses the configured level for every sound category.
 
-Clients use process-local LWJGL input, so inactive windows do not compete for the OS pointer. Keep their windows rendering. If a widget never reports ready under Xvfb, check whether the window has focus and run a window manager if the GUI requires it. Fully minimized windows may stop rendering with some renderer mods, which prevents frame-dependent steps from completing. Separate processes need enough memory and GPU capacity. Direct launches use the working directory configured by RFG. Give simultaneous games distinct working directories and keep their build outputs stable.
+Each scenario can override playback with `sound(true)` or `sound(false)`. Enabling sound uses the configured volumes. Disabling it also stops sounds already playing. Teardown restores the run default, including after failure or cancellation, without saving different volume settings.
+
+Animals and monsters are disabled by default in every dimension of the automated scratch world. Natural spawning is off, and Forge entity-join events reject living mobs from world generation, spawners, explicit test code and mods. Players, dropped items and vehicles remain available. Use `mobs(true)` before a scenario creates or needs a mob. Use `mobs(false)` to disable them again and remove existing mobs in loaded dimensions. Teardown does the same automatically, so an enabled scenario cannot leave live mobs for the next test. These settings do not change ordinary interactive worlds or dedicated-server tests.
+
+```java
+ClientTest.scenario(helper)
+    .sound(true)
+    .mobs(true)
+    .server("create the mob fixture", () -> { /* Spawn the required entity here */ })
+    .awaitServer("observe the result", () -> { /* Assert the tested behavior here */ })
+    .succeed();
+```
+
+
+Clients use process-local LWJGL input, so inactive windows do not compete for the OS pointer. Keep their windows rendering. If a widget never reports ready under Xvfb, check whether the window has focus and run a window manager if the GUI requires it. Fully minimized windows may stop rendering with some renderer mods, which prevents frame-dependent steps from completing. Parallel launches also need enough memory and GPU capacity for each Minecraft process.
 
 Enable automatic client tests with `-Dhorizonqa.client=true` and `-Dhorizonqa.mode=ci`, each in its own `--mcJvmArgs`. The client defaults to a normal world and creates a flat creative save. An explicit void world, disabled auto-run or shutdown, or a turbo value other than 1 is rejected. Existing test selectors apply. No matching tests is an error even when `horizonqa.allowNoTests=true`.
 
-Bootstrap creates a new `horizonqa-<UUID>` scratch save under the client working directory. It never chooses an existing save. One launch reuses this world and client across the selected scenarios. Scenarios execute serially within their existing batch hooks. Bootstrap requests GUI scale 1, but GUI libraries may apply their own scale, so resolve targets using the active screen's dimensions and live widget geometry. Test mode suppresses the renderer's automatic focus-loss pause without changing the focus-pause setting, so closing a screen cannot reopen the pause menu just because the window is inactive. Test mode also suppresses native cursor grabbing. The client world and integrated server keep ticking and synchronizing even while an explicitly opened pausing screen is visible. The screen remains usable and is not automatically dismissed. The original GUI scale is restored during orderly shutdown. Scratch saves remain under the launch game directory for inspection.
+Bootstrap creates a new `horizonqa-<UUID>` scratch save under the launcher's client working directory. It never chooses an existing save. One launch reuses this world and client across the selected scenarios. Scenarios execute serially within their existing batch hooks. Bootstrap requests GUI scale 1, but GUI libraries may apply their own scale, so resolve targets using the active screen's dimensions and live widget geometry. Test mode suppresses the renderer's automatic focus-loss pause without changing the focus-pause setting, so closing a screen cannot reopen the pause menu just because the window is inactive. Test mode also suppresses native cursor grabbing. The client world and integrated server keep ticking and synchronizing even while an explicitly opened pausing screen is visible. The screen remains usable and is not automatically dismissed. The original GUI scale is restored during orderly shutdown. The portable launcher removes scratch saves with the game directory after completion. Use `--keep-runtime-files` to retain them for inspection, subject to [run retention](client-tools.md#storage-and-retention). Direct RFG launches retain their game directory.
 
 
 The reported run starts after the first world frame finishes rendering. World/player creation alone does not mark the client ready, so initial rendering does not consume the first scenario's execution or cleanup budget.
@@ -338,7 +351,7 @@ Frame capture reads the completed display framebuffer immediately before Minecra
 
 Existing JUnit XML and status JSON include the scenario, labeled step, tick budget, original exception stack, last screen and artifact paths. A client update/render exception remains the primary failure. If no completed frame exists after that exception, capture is skipped with a diagnostic instead of presenting a partial frame as valid evidence.
 
-A request to open Minecraft's pause menu records the caller stack, previous screen, stored and reported pause state, display activity, logical game focus, focus-pause setting and GUI scale. These diagnostics are captured throughout the client-test run, including before a test attaches. They appear in the client log and in the active case's output when a case exists. An intentional pause-menu test remains valid. An unexpected menu is diagnostic evidence and is not silently closed.
+A request to open Minecraft's pause menu records the caller stack, previous screen, stored and reported pause state, display activity, logical game focus, focus-pause setting and GUI scale. These diagnostics are captured throughout the client-test run, including before a test attaches. They appear in the launch log and in the active case's output when a case exists. An intentional pause-menu test remains valid. An unexpected menu is diagnostic evidence and is not silently closed.
 
 Ending a test invalidates queued client work immediately. An already claimed action may finish on the client thread. Client teardown then releases input, runs registered client cleanup and closes the screen. Server cleanup and the next test wait for teardown and final artifact writing. Teardown failure or its 100-tick deadline makes the run an infrastructure failure and prevents subsequent client scenarios from starting.
 
@@ -347,11 +360,11 @@ Cleanup retains a fatal error independently of earlier ordinary cleanup failures
 
 The session remains active until teardown and any pending capture complete. A render failure after `succeed()` but before teardown finishes changes the result to an infrastructure error and retains the original cause.
 
-An integrated-server tick crash aborts the reported run with exit code `2`, retaining the original cause and the cases already observed. Unloading the test world also ends the client run as an infrastructure failure. These conditions stop further scenarios and close the test client after available cleanup. Ordinary assertion failures still follow the normal required/optional failure policy and allow the next test after successful cleanup.
+An integrated-server tick crash aborts the reported run with exit code `2`, retaining the original cause and the cases already observed. Unloading the test world also ends the client run as an infrastructure failure. These conditions stop further scenarios and close the test client without waiting for the launcher's external deadline. Ordinary assertion failures still follow the normal required/optional failure policy and allow the next test after successful cleanup.
 
 
 `GameTestHelper.afterTestAsync(maxTicks, supplier)` can be used alongside the client session. These callbacks start on the server thread in reverse registration order, each with its own deadline. To restore client state on the client thread, register `scenario.afterTest(c -> ...)` or call `ClientTest.afterTest` inside the client action that captures the state. Ordinary `helper.afterTest` callbacks run after all asynchronous teardown.
 
-After the reported run ends, final client teardown has a separate five-second wall-clock budget. Expiry records `CLIENT_SHUTDOWN`, performs available client restoration and ends the pending teardown without awaiting more frames or screenshot encoding. The result remains an infrastructure error. Tick budgets cannot detect a frozen game loop. When automating a direct client launch, enforce an external process deadline and retain the process log alongside normal reports.
+After the reported run ends, final client teardown has a separate five-second wall-clock budget. Expiry records `CLIENT_SHUTDOWN`, performs available client restoration and ends the pending teardown without awaiting more frames or screenshot encoding. The result remains an infrastructure error. Tick budgets cannot detect a frozen game loop. Use the bounded launcher for unattended runs and retain `launch-result.json`, `launch.log`, and any thread dump alongside the normal reports.
 
 Client startup failures include the current screen, world/player/server availability and JVM thread stacks in the status JSON and JUnit XML.
