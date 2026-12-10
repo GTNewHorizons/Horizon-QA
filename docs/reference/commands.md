@@ -12,6 +12,7 @@ Primary command: **`/horizonqa`** (alias **`/qa`**). Requires permission level *
 | Subcommand  | Usage                           | Description                                                               |
 |-------------|---------------------------------|---------------------------------------------------------------------------|
 | `run`       | `/horizonqa run <testId>`       | Run a single test by full id                                              |
+| `close`     | `/horizonqa close`             | Manual labs only: close the session and confirm cleanup |
 | `runall`    | `/horizonqa runall [selector]`  | Run all tests, or filter by namespace, holder class, or test-ID prefix    |
 | `runfailed` | `/horizonqa runfailed`          | Re-run failures remembered by the current mode                            |
 | `tp`        | `/horizonqa tp <testId>`        | Teleport to the placed cell for a test ID                                 |
@@ -23,9 +24,11 @@ Primary command: **`/horizonqa`** (alias **`/qa`**). Requires permission level *
 | `clear`     | `/horizonqa clear`              | Clear Horizon Wand's selected positions and labels                        |
 | `export`    | `/horizonqa export [name]`      | Export the wand selection to `horizonqastructures/`                       |
 | `label`     | `/horizonqa label <name>`       | Label the coordinate currently targeted by the Horizon Wand               |
-| `labels`    | `/horizonqa labels <subcommand>` | List, remove, or clear labels on the current Horizon Wand                 |
+| `labels`    | `/horizonqa labels <subcommand>` | List fixture labels in a manual lab; otherwise manage wand labels                 |
 
 Tab-completion is wired for subcommands, full test ids on `run`, placed test ids on `tp`, namespaces, holder classes, holder ID prefixes, and full test IDs on `runall`, discovered template names on `load`, and label names on `labels remove`.
+
+A [manual laboratory client](../guide/client-tests.md#manual-laboratories) allows only `close`, `pos`, `tp` and `labels list`, including after the lab is closed. In a lab, `tp <namespace:template>` and its tab completion use structures placed by the open session. `pos` uses the containing or nearest lab fixture. `labels list` lists that same fixture's labels with absolute world coordinates, without requiring a wand. A closed lab has no placed fixtures.
 
 `runall` selectors use the same matching rules as `horizonqa.tests`:
 
@@ -116,7 +119,7 @@ Labels live on the Horizon Wand until the structure is exported.
 | Command                          | Purpose                                                       |
 |----------------------------------|---------------------------------------------------------------|
 | `/horizonqa label <name>`        | Label the targeted coordinate, or rename the label at it      |
-| `/horizonqa labels list`         | Show all labels on the wand and warn about outside labels     |
+| `/horizonqa labels list`         | In a lab, show world coordinates for the current fixture's labels. Otherwise show wand labels and warn about labels outside the selection     |
 | `/horizonqa labels remove <name>` | Remove one label                                             |
 | `/horizonqa labels clear`        | Remove all labels from the wand                              |
 
