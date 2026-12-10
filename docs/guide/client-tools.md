@@ -107,6 +107,12 @@ Use `runMultiplayerTests` when a scenario needs a dedicated server and separatel
     --tests mymod:MultiplayerTests.checkPlayerNames
 ```
 
+From the Horizon-QA repository root, run the chest example with two clients:
+
+```sh
+./gradlew -p scripts/client-tests runMultiplayerTests --project-root "$PWD" --accept-eula --players Alice,Bob --tests horizonqaexamples:MultiplayerChestTests.chestUpdateReachesSecondClient
+```
+
 The default development tasks are `:examples:runServer` and `:examples:runClient`. Use `--server-task` and `--client-task` to choose the consumer's RFG tasks. The normal EULA, preparation deadline, runtime retention and graphics requirements apply. Specify a comma-separated list of unique Minecraft usernames with `--players`. Client actions are dispatched through the private run directory and the game itself uses its real network connection.
 
 To prepare all clients once, pass `--prepare-client-task` instead of `--client-task`. The selected preparation task must expose the same RFG run-task properties as a direct client launch (`cmdlineJvmArgs`, `assetsDirectory`, a writable `workingDir` and JavaExec classpath). HQA supplies a fresh `runDir` and the same runtime mod inputs.
