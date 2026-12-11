@@ -85,12 +85,12 @@ instance, so they do not emit test events.
 
 | Record | Emitted when |
 |---|---|
-| `SequenceStepStarted` | A sequence step makes its first action or condition attempt |
-| `SequenceStepFinished` | A sequence step completes or fails |
+| `SequenceStepStarted` | A step becomes active, including an explicit `thenIdle` interval |
+| `SequenceStepFinished` | A step completes, fails or is interrupted |
 | `TickCallbackStateChanged` | A named callback is registered or actually changes enabled/removed state |
 
 Wait retries do not emit additional start events or one event per attempt. `SequenceStepFinished`
-contains the final outcome, attempts, and elapsed outer-test ticks. Unlabeled
+contains the final outcome, attempt count and inclusive elapsed outer-test ticks. Idle steps have zero attempts. Unlabeled
 steps use their declaration source as the event label.
 
 Callback state is one of `registered-enabled`, `registered-disabled`, `enabled`, `disabled`, or

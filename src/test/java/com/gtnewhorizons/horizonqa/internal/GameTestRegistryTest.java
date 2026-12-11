@@ -15,6 +15,8 @@ import java.util.stream.Stream;
 
 import org.junit.Test;
 
+import com.gtnewhorizons.horizonqa.HorizonQAProperties.SelectorType;
+import com.gtnewhorizons.horizonqa.HorizonQAProperties.TestSelector;
 import com.gtnewhorizons.horizonqa.api.GameTestArguments;
 import com.gtnewhorizons.horizonqa.api.GameTestHelper;
 import com.gtnewhorizons.horizonqa.api.annotation.AfterBatch;
@@ -26,6 +28,54 @@ import com.gtnewhorizons.horizonqa.api.annotation.MethodSource;
 import cpw.mods.fml.common.discovery.ASMDataTable;
 
 public class GameTestRegistryTest {
+
+    @Test
+    public void serverDiscoveryDoesNotLoadClientOnlyHolder() {
+        ASMDataTable table = new ASMDataTable();
+        Map<String, Object> metadata = new HashMap<>();
+        metadata.put("value", "testmod");
+        metadata.put("clientOnly", true);
+        table.addASMData(null, GameTestHolder.class.getName(), "unavailable.client.ScreenTests", "unused", metadata);
+        table.addASMData(
+            null,
+            GameTest.class.getName(),
+            "unavailable.client.ScreenTests",
+            "opens()V",
+            Collections.emptyMap());
+        GameTestCatalog server = GameTestRegistry.discoverTests(table, mod -> true, false);
+        assertEquals(
+            "CLIENT_ONLY_TEST_SELECTION",
+            server
+                .select(
+                    false,
+                    Collections
+                        .singletonList(new TestSelector(SelectorType.TEST_ID_PREFIX, "testmod:ScreenTests.opens")))
+                .infrastructureIssues()
+                .get(0)
+                .kind());
+        assertEquals(
+            "UNMATCHED_SELECTOR",
+            server
+                .select(
+                    false,
+                    Collections
+                        .singletonList(new TestSelector(SelectorType.TEST_ID_PREFIX, "testmod:ScreenTests.typo")))
+                .infrastructureIssues()
+                .get(0)
+                .kind());
+        assertTrue(
+            server.tests()
+                .isEmpty());
+        assertTrue(
+            server.diagnostics()
+                .issues()
+                .isEmpty());
+        GameTestCatalog client = GameTestRegistry.discoverTests(table, mod -> true, true);
+        assertFalse(
+            client.diagnostics()
+                .issues()
+                .isEmpty());
+    }
 
     @Test
     public void beforeBatchHooksMustReturnVoid() {
