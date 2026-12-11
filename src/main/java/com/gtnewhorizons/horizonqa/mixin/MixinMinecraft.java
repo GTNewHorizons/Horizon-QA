@@ -43,7 +43,7 @@ public abstract class MixinMinecraft {
 
     @Inject(method = "displayGuiScreen", at = @At("HEAD"))
     private void horizonqa$prepareScreenChange(GuiScreen requested, CallbackInfo ci) {
-        if (HorizonQAProperties.clientTestsEnabled()) LwjglInput.screenChanging(requested);
+        if (HorizonQAProperties.clientAutomationEnabled()) LwjglInput.screenChanging(requested);
         ClientTestRuntime.recordStartupScreenChange(requested);
         if (!HorizonQAProperties.clientTestsEnabled() || !(requested instanceof GuiIngameMenu)) return;
         Minecraft mc = Minecraft.getMinecraft();
@@ -69,7 +69,7 @@ public abstract class MixinMinecraft {
 
     @Inject(method = "setIngameFocus", at = @At("HEAD"), cancellable = true)
     private void horizonqa$leaveNativeCursorAlone(CallbackInfo ci) {
-        if (HorizonQAProperties.clientTestsEnabled()) ci.cancel();
+        if (HorizonQAProperties.clientAutomationEnabled()) ci.cancel();
     }
 
     @WrapOperation(
@@ -88,7 +88,7 @@ public abstract class MixinMinecraft {
 
     @WrapMethod(method = "runGameLoop")
     private void horizonqa$gameLoop(Operation<Void> original) {
-        if (!HorizonQAProperties.clientTestsEnabled()) {
+        if (!HorizonQAProperties.clientAutomationEnabled()) {
             original.call();
             return;
         }
