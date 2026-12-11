@@ -3,6 +3,7 @@ package com.gtnewhorizons.horizonqa.internal;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -136,6 +137,32 @@ public class ReportedRunTest {
         assertTrue(new File(temporaryFolder.getRoot(), "TEST-horizonqa.xml").isFile());
         assertTrue(new File(temporaryFolder.getRoot(), "horizonqa-result.json").isFile());
         assertFalse(GameTestRunner.isBatchActive());
+    }
+
+    @Test
+    public void fatalClientCrashReachesBothReportsEvenWithoutAnotherServerTick() throws Exception {
+        List<GameTestDefinition> tests = Collections.singletonList(definition("mod:Suite.pending", true));
+        ReportedRun run = new ReportedRun(
+            catalog(tests, Collections.emptyMap(), Collections.emptyMap()),
+            tests,
+            Collections.emptyList());
+        assertEquals(ReportedRun.StartStatus.STARTED, run.start());
+        Thread client = new Thread(() -> ReportedRun.clientCrashed(new NoClassDefFoundError("example/RenderWidget")));
+        client.start();
+        client.join();
+        assertNull(ReportedRun.lastResult());
+        assertTrue(ReportedRun.shutdown());
+        assertEquals(
+            2,
+            ReportedRun.lastResult()
+                .exitCode());
+        for (String file : Arrays.asList("TEST-horizonqa.xml", "horizonqa-result.json")) {
+            String report = new String(
+                java.nio.file.Files.readAllBytes(new File(temporaryFolder.getRoot(), file).toPath()),
+                java.nio.charset.StandardCharsets.UTF_8);
+            assertTrue(file, report.contains("NoClassDefFoundError: example/RenderWidget"));
+        }
+
     }
 
     @Test

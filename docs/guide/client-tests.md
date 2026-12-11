@@ -1,0 +1,301 @@
+---
+title: Client tests
+description: Author real-client scenarios with live targets, native input and bounded cleanup.
+---
+
+# Client tests
+
+Client tests run a real Minecraft 1.7.10 client and integrated server. They need a working graphics context. The default LWJGL 2 profile runs Minecraft on Java 8.
+
+Use `@GameTestHolder(value = "mymod", clientOnly = true)` for a holder that requires client classes. Its methods still receive `GameTestHelper` and run on the server thread. An integrated client can also execute ordinary holders without wrappers. Select their original test IDs to retain parameters, templates, batches and hooks. Normal server discovery filters client-only holders from Forge ASM metadata before class loading. Selecting an exact test ID declared by a client-only holder in server mode reports that it requires a client run. Unknown IDs still report an unmatched selector. Client scenarios share a world and run serially; reset state your scenario changes. Common tests in the same dedicated-server batch can run concurrently.
+
+Automatic bootstrap waits for Forge mod loading to complete and starts its scratch world from the client tick, independently of the main menu's class. Packs with a custom menu do not need to replace that menu or supply a bootstrap addon. The scratch overworld remains flat with seed `0`, under the `normal` world profile. Registered mod dimensions still follow their ordinary server-start lifecycle.
+
+## Write a client scenario
+
+Use the [direct Gradle command](#run-through-gradle) to run these scenarios. The [client API reference](../reference/client-api.md) provides method lookup. [CI and JUnit reports](ci.md) defines selectors, reports and exit codes.
+
+Add this class to your consumer's development test sources, replacing `com.example.mymod` and `mymod` with your package and mod ID. The holder is client-only because it imports Minecraft client classes. It opens the vanilla creative inventory, captures it, sends Escape and checks that the screen closed:
+
+```java
+package com.example.mymod;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.inventory.GuiContainerCreative;
+
+import com.gtnewhorizons.horizonqa.api.GameTestHelper;
+import com.gtnewhorizons.horizonqa.api.annotation.GameTest;
+import com.gtnewhorizons.horizonqa.api.annotation.GameTestHolder;
+import com.gtnewhorizons.horizonqa.api.client.ClientTest;
+
+@GameTestHolder(value = "mymod", clientOnly = true)
+public final class InventoryClientTests {
+    @GameTest(timeoutTicks = 400)
+    public static void opensAndClosesInventory(GameTestHelper helper) {
+        ClientTest.scenario(helper)
+            .client("open inventory", c -> {
+                Minecraft mc = Minecraft.getMinecraft();
+                mc.displayGuiScreen(new GuiContainerCreative(mc.thePlayer));
+            })
+            .awaitScreen(GuiContainerCreative.class)
+            .capture("inventory")
+            .escape()
+            .awaitClient("inventory closed", c -> {
+                if (c.screen() != null) throw new AssertionError("Screen is still open");
+            })
+            .succeed();
+    }
+}
+```
+
+This test needs no structure resource. Opening the vanilla screen directly makes a small framework smoke test. For a product scenario, enter your own screen through normal gameplay and assert the resulting state.
+
+Scenario methods register deferred steps on the existing server-owned `GameTestSequence`. Building the chain does not perform input. Each test can start only one sequence. Calling `helper.startSequence()` again after creating a scenario throws immediately. Finish registration with `succeed()`.
+
+## Run through Gradle
+
+With Horizon-QA configured as a development dependency, run the consumer project's RFG client task (`gradlew.bat` on Windows). This example uses a POSIX shell and puts reports in an explicit absolute directory:
+
+```sh
+./gradlew :runClient \
+    --mcJvmArgs=-Dhorizonqa.client=true \
+    --mcJvmArgs=-Dhorizonqa.mode=ci \
+    --mcJvmArgs=-Dhorizonqa.tests=mymod:InventoryClientTests.opensAndClosesInventory \
+    --mcJvmArgs="-Dhorizonqa.reportDir=$PWD/build/horizonqa/client-inventory"
+```
+
+Pass each JVM property separately. Replace the selector's namespace with your mod ID. Check `build/horizonqa/client-inventory/horizonqa-result.json` and `TEST-horizonqa.xml` for the outcome. The captured image is `build/horizonqa/client-inventory/artifacts/mymod_InventoryClientTests.opensAndClosesInventory/inventory.png`. The test ID in the directory replaces the colon with an underscore. On Windows, use an absolute path appropriate to your shell for `horizonqa.reportDir`.
+
+For unattended runs, enforce an external process deadline and retain the process log. A crash before HQA starts may leave no test report.
+
+## Automated session behavior
+
+Automatic clients are fully silent by default. To use configured sound levels with `runClient`, use `--mcJvmArgs=-Dhorizonqa.client.sound=true`. The mute overrides effective sound levels from startup without changing saved audio options. It has no effect on a normal interactive client.
+
+Automatic client sessions discard physical keyboard input and mouse movement, clicks and wheel input before they reach the game's event queues and polled state. Synthetic HQA keys, text, clicks, drags and scrolling continue through the usual game handlers. Native window controls and operating-system shortcuts are not blocked.
+
+Saving options during a test preserves configured sound levels. Finishing the run removes the in-memory mute override. Setting `horizonqa.client.sound=true` uses the configured level for every sound category.
+
+Clients use process-local LWJGL input, so inactive windows do not compete for the OS pointer. Keep their windows rendering. If a widget never reports ready under Xvfb, check whether the window has focus and run a window manager if the GUI requires it. Fully minimized windows may stop rendering with some renderer mods, which prevents frame-dependent steps from completing. Separate processes need enough memory and GPU capacity. Direct launches use the working directory configured by RFG. Give simultaneous games distinct working directories and keep their build outputs stable.
+
+Enable automatic client tests with `-Dhorizonqa.client=true` and `-Dhorizonqa.mode=ci`, each in its own `--mcJvmArgs`. The client defaults to a normal world and creates a flat creative save. An explicit void world, disabled auto-run or shutdown, or a turbo value other than 1 is rejected. Existing test selectors apply. No matching tests is an error even when `horizonqa.allowNoTests=true`.
+
+Bootstrap creates a new `horizonqa-<UUID>` scratch save under the client working directory. It never chooses an existing save. One launch reuses this world and client across the selected scenarios. Scenarios execute serially within their existing batch hooks. Bootstrap requests GUI scale 1, but GUI libraries may apply their own scale, so resolve targets using the active screen's dimensions and live widget geometry. Test mode suppresses the renderer's automatic focus-loss pause without changing the focus-pause setting, so closing a screen cannot reopen the pause menu just because the window is inactive. Test mode also suppresses native cursor grabbing. The client world and integrated server keep ticking and synchronizing even while an explicitly opened pausing screen is visible. The screen remains usable and is not automatically dismissed. The original GUI scale is restored during orderly shutdown. Scratch saves remain under the launch game directory for inspection.
+
+
+The reported run starts after the first world frame finishes rendering. World/player creation alone does not mark the client ready, so initial rendering does not consume the first scenario's execution or cleanup budget.
+
+## Server and client operations
+
+Mix server fixture work, native client input and client assertions in the same scenario:
+
+```java
+@GameTestHolder(value = "mymod", clientOnly = true)
+public final class ScreenTests {
+    @GameTest(template = "screen_fixture", timeoutTicks = 400)
+    public static void openAndReturn(GameTestHelper helper) {
+        ClientTarget next = ClientTarget.of("details.next", window -> findNextButton(window));
+        ClientTest.scenario(helper)
+            .server("prepare server fixture", () -> {
+                helper.setBlock("marker", Blocks.gold_block);
+            })
+            .afterTest(c -> removeTestOwnedClientState())
+            .client("open fixture screen", c -> {
+                Minecraft.getMinecraft().displayGuiScreen(new MyScreen());
+            })
+            .click(next)
+            .awaitScreen(DetailsScreen.class)
+            .capture("details")
+            .escape()
+            .server("verify server state", () -> {
+                helper.assertBlockPresent(Blocks.gold_block, "marker");
+            })
+            .succeed();
+    }
+}
+```
+
+The screen types and lookup methods above belong to the consumer. Opening a supplied fixture screen is appropriate for a framework input test. Product scenarios should enter their screen through normal gameplay, for example with `useHeldItem()`.
+
+`ClientScenario`, `ClientTarget` and `ClientTest` live in `com.gtnewhorizons.horizonqa.api.client`. Custom `client` actions execute at client END, and completion is consumed at server END. `server` actions execute on the server at END. Do not capture live server worlds or tile entities in a client action. Pass immutable values between the two sides and perform server assertions in `server` or `awaitServer`.
+
+See the [client API reference](../reference/client-api.md#scenario-methods) for these method contracts.
+
+### Budgets and step descriptions
+
+Client operations and assertion waits default to **100 test ticks per step**. The test's `@GameTest(timeoutTicks = ...)` still bounds the whole scenario. Native operations generate descriptions from the action and target name.
+
+```java
+ClientTest.scenario(helper)
+    .defaultTimeoutTicks(80)
+    .step("save the edited recipe")
+    .withinTicks(160)
+    .click(save)
+    .awaitClient("confirmation is visible", c -> assertConfirmation(c))
+    .succeed();
+```
+
+`step(label)` overrides only the next step's description, including an explicit custom label. `withinTicks(n)` overrides only the next bounded step's budget. In this example the click has 160 ticks, and the assertion returns to the 80-tick default. Budgets must be positive. A synchronous `server` action has no tick budget, so placing `withinTicks` before it is rejected. Consume pending options before `succeed()`.
+
+### Accelerating server-state waits
+
+Use an explicitly accelerated wait for long server-owned work such as construction or smelting:
+
+```java
+scenario.withinTicks(1200)
+    .awaitServerAccelerated("construction completed", 10, () -> assertConstructionComplete())
+    .awaitClient("completed module visible", c -> assertModuleVisible(c))
+    .capture("completed");
+```
+
+The multiplier is between 1 and 100, bounded by `HorizonQAProperties.MAX_TURBO_MULTIPLIER`. It requests that many full server ticks per normal server-loop iteration while the assertion is pending. World simulation, mod lifecycle callbacks and server test callbacks all run normally for each tick. It does not skip construction, change world time directly or accelerate client rendering. Actual speed depends on server workload.
+
+The assertion runs at server END and must only observe server state. Do not queue client operations or wait for client synchronization inside it. Follow it with a normal client wait to observe the result on screen. The step budget and whole-test timeout still count simulated server ticks, so size them for the real gameplay duration.
+
+The request belongs to the currently running sequence step. Success, failure, timeout, cancellation and cleanup remove its effect. The server loop checks the effective rate after every full tick before continuing its burst. Subsequent input and render steps run at the normal rate. If multiple tests share a server, acceleration is limited by the slowest active test, including cleanup. Ordinary scenarios remain at 1x.
+
+Scoped acceleration applies to CI batches. Keep the global `horizonqa.turbo=1` for client launches. Dedicated-server batches may still use global turbo, which takes precedence over individual step requests.
+
+### Custom asynchronous operations
+
+Use `client` and `awaitClient` for client observations and assertions. Use `async` when an operation already returns a completion stage or needs a specialized composition:
+
+```java
+scenario.async("verify a rejected input", c -> c.useHeldItem().handle((ignored, error) -> {
+    assertExpectedRejection(error);
+    return null;
+}));
+scenario.awaitAsync("external result is available", c -> checkExternalResultAsync());
+```
+
+The `async` and `awaitAsync` callbacks themselves begin on the **server thread**. Queue client work through the supplied `ClientTest`, such as `c.run(...)` or its input methods. Do not read Minecraft client state directly in these callbacks.
+
+`run(Consumer<ClientTest>)` returns `CompletableFuture<Void>` and queues work at client END. Its completion is consumed by the sequence on server END.
+
+See the [client API reference](../reference/client-api.md#low-level-main-window-operations) for these method contracts.
+
+Click once, then wait for the resulting state in a separate step. Async waits retry only completed `AssertionError`s. An operation still in flight is never resubmitted. Unexpected exceptions fail with their original cause. Step budgets include time spent waiting for client work. Never block either game thread with `join`, `get`, sleeps, or manual polling loops. Completion callbacks run on their completing thread, so use another sequence step for server work.
+
+GUI libraries can update hit-test caches on a clock separate from rendering. For those controls, pass a `ready` predicate based on the library's public observable state. For example, a ModularUI consumer can check whether its panel considers the uniquely located target widget below the mouse. False keeps the click pending without dispatching input. A thrown exception fails immediately. The enclosing sequence's tick budget bounds this readiness wait, and diagnostics retain the pending point. No extra frame count or fixed delay is required.
+
+## Input and rendering
+
+Use `scenario.resizeWindow(width, height)` for a real window resize. Dimensions are positive pixels. The operation requires a created, resizable, windowed LWJGL Display without an AWT parent. It requests native resizing of the existing window and waits for both LWJGL and Minecraft to observe the dimensions, followed by a normal completed frame. Its time budget comes from the existing scenario step.
+
+Do not use `Display.setDisplayMode` as a substitute. LWJGL 2 recreates the window for that call, and its Linux backend may never report a resize event when the new window already has the target dimensions. Horizon's narrow LWJGL adapter calls the backend's native `reshape` path under the library's display lock. It does not call `Minecraft.resize`, set resize flags or manually poll display events. Unsupported library layouts fail explicitly.
+
+The first resize records the session's original dimensions. Client teardown restores them through the same native path and waits for Minecraft and a frame before releasing the session. This runs even when a later test step fails. Remove manual `setDisplayMode` cleanup for scenarios using this operation. Custom code can await `ClientTest.resizeWindow(width, height)` through `scenario.async`. Do not enqueue it from a cleanup callback because teardown already owns restoration and ordinary operation submission is closed.
+
+For a race fixture that must resize during an already pending click, use `ClientTest.requestWindowResize(width, height)` from an active client-thread callback. It requests the same native resize immediately and retains automatic restoration, but does not wait for the event or a frame. Calling it from the server thread or a closed session fails. The target resolver and readiness predicate must only observe state. Queueing `resizeWindow` from a resolver and waiting for its future deadlocks the FIFO queue because the active click stays ahead of the resize.
+
+ClientTest has no separate render-callback registry. Register a one-shot `TickEvent.RenderTickEvent` listener on `FMLCommonHandler.instance().bus()` from a `scenario.client` setup action and unregister it with `c.afterTest(() -> bus.unregister(listener))`. At render END, observe that the target has been positioned, request the resize once, and let normal window events update the game. Keep click readiness false until that request has been sent and the new dimensions and actual hit test are ready. This exercises resize between positioning and dispatch without changing the queue's serial execution.
+
+The default input backend is LWJGL 2.9. Horizon supplies both queued events and polled button/key state, plus event and polled cursor coordinates. A click waits for a normal rendered frame at the target before pressing, so libraries that record hover coordinates during rendering observe the new pointer. Normal `GuiScreen.handleInput` dispatch invokes the screen lifecycle. There is no OS mouse automation and no direct widget business callback. Unsupported LWJGL layouts fail explicitly. Complete clicks, Shift-clicks, scrolling, straight drags and individual keys with typed characters are supported. Use `key` with an open screen. It does not activate arbitrary in-world key bindings. Shift-click is supported, but Ctrl/Alt chords, holding and releasing a key across steps, and grabbed-pointer deltas for camera movement are not. This input backend targets LWJGL 2; verify any replacement backend separately.
+
+## Sending a single key
+
+Use `.key(Keyboard.KEY_SPACE, ' ')` for a Space shortcut or `.key(Keyboard.KEY_B, 'b')` to type a character in a scenario:
+
+```java
+scenario.key(Keyboard.KEY_SPACE, ' ')
+    .click(searchField)
+    .key(Keyboard.KEY_B, 'b')
+    .client("search contains b", c -> assertSearchText(c, "b"));
+```
+
+The keycode is a nonzero LWJGL key constant. Pass `'\0'` for non-text keys. Horizon delivers the press with its character, then releases the key and clears held input even if a handler fails or closes the screen. An active GUI is required. The consumer selects focus through its own GUI interactions, such as clicking a text field, and separately asserts the result. This operation does not type whole strings or choose a focused widget. The scenario's `escape()` schedules the same dispatch path on the client thread. World interactions still use `useHeldItem()` and the configured use binding.
+
+## Dragging from a live target
+
+`drag(target).to(endpoint).overFrames(frames)` uses the same `ClientTarget` lookup and readiness as clicks for its start. The endpoint resolver returns a `java.awt.Point` in the active screen's coordinates and runs once immediately before the press. It can identify empty space and does not need a clickable widget. The positive `frames` argument controls the number of movement frames along a straight path. Each position is rendered with the button held before Horizon dispatches its motion event through normal screen input handling.
+
+```java
+ClientTarget handle = ClientTarget.of("toolbar handle", window -> findToolbarHandle(window));
+scenario.drag(handle)
+    .to(window -> new Point(window.screen().width / 2, window.screen().height / 2))
+    .overFrames(6);
+```
+
+`findToolbarHandle` belongs to the consumer and returns a live `ClickTarget`. The drag defaults to the left button. Use `.button(index)` to select another LWJGL mouse button or `.to(x, y)` for a fixed GUI-coordinate endpoint. `overFrames` registers the gesture and returns the scenario. Complete the drag with `overFrames` before registering another step or calling `succeed()`. The next step waits for the drag to finish. Assert the resulting state in a separate step. Completion confirms dispatch and release, not acceptance by the GUI. A replacement screen, resize or handler failure aborts the drag and clears held input. Test teardown also releases the gesture.
+
+## Scrolling a live target
+
+Use `scenario.scroll(panel, -120)` to scroll a live `ClientTarget` through the view's normal mouse handler. It uses the same live target lookup, rendered frame and hit-test readiness as semantic clicks. The delta is in raw signed LWJGL units, conventionally `120` upward or `-120` downward per notch. Horizon dispatches exactly one event with the supplied magnitude. Zero is rejected. The GUI decides what that event means, so wait for the resulting state in a separate sequence step. Completion confirms input dispatch and cleanup, not that the view moved.
+
+## Using an item from the world
+
+Use `.useHeldItem()` in a scenario to enter a GUI or perform a world interaction through normal input. A fixture may equip the player and prepare their position and aim. The operation requires an active world and player, a held item and no active screen. Missing prerequisites fail with a diagnostic instead of silently closing a screen or choosing an item.
+
+```java
+scenario.awaitClient("map equipped on client", c -> assertMapEquipped())
+    .useHeldItem()
+    .awaitClient("map visible", c -> assertMapScreen(c.screen()));
+```
+
+The assertions in this example belong to the consumer.
+
+Horizon reads the current use-item keybinding, which may be a mouse button or keyboard key. It supplies a press before a normal client tick and a release before the next tick. Minecraft processes those events through its normal input loop, including Forge input hooks. Horizon does not call the player controller, the item's use handler or a GUI factory to perform the action. Normal aiming still applies, so a block or entity under the crosshair may handle the interaction.
+
+The future completes at client END after release processing. It proves that the input action finished, not that the item use was accepted. A mod may cancel input. Always assert the resulting state separately. These two input phases describe a press/release lifecycle, not a fixed wait for gameplay to finish.
+
+Cleanup clears LWJGL state and Minecraft's cached keybinding state. A test failure invalidates pending work and releases input during client teardown before the next scenario. This action does not provide movement, arbitrary key gestures or continuous item use.
+
+Core has no ModularUI, NEI, or consumer dependency. Resolve controls using the consumer's actual widget tree, visibility and clipping rules. Ambiguous controls must fail before clicking. The generic helper checks screen bounds but cannot infer widget identity or whether a library-specific rectangle is occluded.
+
+## Targets that follow the live GUI
+
+Define a reusable `ClientTarget` when an element can appear later or move during rendering. The resolver runs on each client tick until the click can be dispatched. It returns a `ClickTarget` from `com.gtnewhorizons.horizonqa.api.client`, or `null` while the element is absent, hidden or disabled. Throw an exception when the lookup is ambiguous or invalid. Exceptions from discovery and hit testing fail immediately with their original cause.
+
+```java
+ClientTarget saveTarget = ClientTarget.of("recipe-editor.save", window -> {
+    if (!(window.screen() instanceof RecipeScreen)) return null;
+    RecipeScreen screen = (RecipeScreen) window.screen();
+    // These lookup and hit-test methods belong to the consumer's GUI integration
+    Control save = screen.findUniqueControl("recipe-editor.save");
+    if (save == null || !save.isVisible() || !save.isEnabled()) return null;
+    return new ClickTarget(save, save.visibleBounds(), () -> screen.isActualMouseTarget(save));
+});
+scenario.click(saveTarget);
+```
+
+The description identifies the pending target in failure diagnostics. Discovery uses stable widget names or domain keys, scoped to the correct panel, instead of translated labels or list indices. For example, two panels may both contain a Save button. The resolver must distinguish them and reject multiple matches within its scope.
+
+If a target ID comes from a fixture created during execution, compute that ID inside the resolver too. For example, use `ClientTarget.of("created asset action", c -> findAction(createdAssetId()))` rather than calling `createdAssetId()` while building the scenario. Java evaluates ordinary method arguments immediately, even when the called helper returns a deferred target. Wait for the fixture ID to be available and safely publish it before the client reads it. The target description can remain a stable label.
+
+`ClickTarget(identity, visibleBounds, ready)` represents one current observation:
+
+- `identity` is a live widget or a stable domain key compared with `Objects.equals`. Do not create a fresh identity object on every lookup.
+- `visibleBounds` is a `java.awt.Rectangle` in the current `GuiScreen` coordinate system. Apply parent clipping before returning it. Horizon copies it and intersects it with the screen. Empty or off-screen areas keep waiting.
+- `ready` checks the GUI's actual hit test for that element at the positioned pointer. It runs on the client thread after a normal rendered frame. Check overlap and cached hover state here. It must not invoke the element's action.
+
+For a self-scaled GUI, convert widget bounds to the active `GuiScreen.width` and `height` first, with the origin at top left. For a GUI point `(x, y)`, HQA computes the LWJGL pixel as `ceil(x * displayWidth / screen.width)` and `ceil((screen.height - 1 - y) * displayHeight / screen.height)`. Do not supply framebuffer pixels as GUI coordinates.
+
+Horizon positions the pointer at the center of the visible area, awaits a normal completed frame, and resolves the target again before dispatch. A changed screen, screen dimensions, identity, or area that no longer contains the pointer causes repositioning and another frame. A continuously moving target can still be clicked if the current area contains the pointer and the real hit test accepts it. Resolvers and readiness checks observe GUI state and must not change the active screen or perform input.
+
+The existing sequence budget bounds absence, clipping, motion and hit-test readiness together. Timeout diagnostics retain the target description and last wait reason. Horizon does not automatically scroll or open menus. Express those navigation actions explicitly before targeting an element outside the current view.
+
+For a point rather than a widget, use `ClientTarget.point("center", w -> new Point(w.screen().width / 2, w.screen().height / 2), w -> true)`. The callback runs on the client thread and follows resizes.
+
+Frame capture reads the completed display framebuffer immediately before Minecraft's buffer swap. Pixel acquisition stays on the render thread. PNG encoding and file writes run asynchronously, and the future completes only after the file is written. Use an explicit checkpoint for screenshots of passing tests. When the case has already failed or timed out at the start of client teardown, HQA also saves final.png before restoring the screen if a completed frame is available. Errors first discovered during later cleanup do not retroactively capture the screen. Horizon does not compare screenshots or prove texture correctness merely from screen presence.
+
+## Failure and cleanup
+
+Existing JUnit XML and status JSON include the scenario, labeled step, tick budget, original exception stack, last screen and artifact paths. A client update/render exception remains the primary failure. If no completed frame exists after that exception, capture is skipped with a diagnostic instead of presenting a partial frame as valid evidence.
+
+A request to open Minecraft's pause menu records the caller stack, previous screen, stored and reported pause state, display activity, logical game focus, focus-pause setting and GUI scale. These diagnostics are captured throughout the client-test run, including before a test attaches. They appear in the client log and in the active case's output when a case exists. An intentional pause-menu test remains valid. An unexpected menu is diagnostic evidence and is not silently closed.
+
+Ending a test invalidates queued client work immediately. An already claimed action may finish on the client thread. Client teardown then releases input, runs registered client cleanup and closes the screen. Server cleanup and the next test wait for teardown and final artifact writing. Teardown failure or its 100-tick deadline makes the run an infrastructure failure and prevents subsequent client scenarios from starting.
+
+Cleanup retains a fatal error independently of earlier ordinary cleanup failures. Available restoration and result finalization run before the original fatal error is rethrown. Later cleanup callbacks still get their restoration opportunity.
+
+
+The session remains active until teardown and any pending capture complete. A render failure after `succeed()` but before teardown finishes changes the result to an infrastructure error and retains the original cause.
+
+An integrated-server tick crash aborts the reported run with exit code `2`, retaining the original cause and the cases already observed. Unloading the test world also ends the client run as an infrastructure failure. These conditions stop further scenarios and close the test client after available cleanup. Ordinary assertion failures still follow the normal required/optional failure policy and allow the next test after successful cleanup.
+
+
+`GameTestHelper.afterTestAsync(maxTicks, supplier)` can be used alongside the client session. These callbacks start on the server thread in reverse registration order, each with its own deadline. To restore client state on the client thread, register `scenario.afterTest(c -> ...)` or call `ClientTest.afterTest` inside the client action that captures the state. Ordinary `helper.afterTest` callbacks run after all asynchronous teardown.
+
+After the reported run ends, final client teardown has a separate five-second wall-clock budget. Expiry records `CLIENT_SHUTDOWN`, performs available client restoration and ends the pending teardown without awaiting more frames or screenshot encoding. The result remains an infrastructure error. Tick budgets cannot detect a frozen game loop. When automating a direct client launch, enforce an external process deadline and retain the process log alongside normal reports.
+
+Client startup failures include the current screen, world/player/server availability and JVM thread stacks in the status JSON and JUnit XML.
