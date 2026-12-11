@@ -24,7 +24,7 @@ See [Client tests](../guide/client-tests.md) for bootstrap, isolation and runtim
 
 ## `horizonqa.client.sound`
 
-Automatic client sessions enabled by `-Dhorizonqa.client=true` silence all sound categories by default. Set `-Dhorizonqa.client.sound=true` to use the configured sound levels. The override applies to effective playback levels, including startup, and does not change saved user options or normal interactive gameplay. Pass each property through a separate `--mcJvmArgs` when invoking `runClient`. See [automatic session behavior](../guide/client-tests.md#automated-session-behavior) for isolated options and physical input handling.
+Automatic client sessions enabled by `-Dhorizonqa.client=true` silence all sound categories by default. Set `-Dhorizonqa.client.sound=true` to use the configured sound levels as the run default. A scenario can override this with `sound(true)` or `sound(false)`, and teardown restores the run default. The override applies to effective playback levels, including startup, and does not change saved user options or normal interactive gameplay. Pass each property through a separate `--mcJvmArgs` when invoking `runClient`. See [automatic session behavior](../guide/client-tests.md#automated-session-behavior) for isolated options and physical input handling.
 
 ## `horizonqa.mode`
 
@@ -203,6 +203,7 @@ horizonqa-result.json
 |------------------------|-----------------------------------------------------------|
 | `horizonqa.reportFile` | Exact JUnit XML output path                               |
 | `horizonqa.reportDir`  | Directory containing `TEST-horizonqa.xml`                 |
+| `horizonqa.launchId`   | Supervisor-supplied ID identifying both reports from one launch |
 | `horizonqa.statusFile` | Exact status JSON output path                             |
 
 `horizonqa.reportFile` wins over `horizonqa.reportDir` for the JUnit XML path. When `horizonqa.reportDir` is set and `horizonqa.statusFile` is not set, status JSON defaults to `horizonqa-result.json` in that same directory.
@@ -223,6 +224,7 @@ The status JSON is a machine-readable summary. Schema version `5` contains:
 | Top-level field | Meaning                                                                        |
 |-----------------|--------------------------------------------------------------------------------|
 | `schemaVersion` | Integer schema version, currently `5`                                          |
+| `launchId`      | Present when a launcher supplied `horizonqa.launchId` |
 | `status`        | `passed`, `failed`, or `error`                                                 |
 | `exitCode`      | Process exit code Horizon-QA requests                                          |
 | `configuration` | Effective property values and defaults                                         |

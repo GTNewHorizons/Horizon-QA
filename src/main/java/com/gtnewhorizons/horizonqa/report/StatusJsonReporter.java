@@ -35,6 +35,7 @@ public final class StatusJsonReporter {
     static String toJson(RunResult result, File outputFile) {
         JsonObject out = new JsonObject();
         out.addProperty("schemaVersion", SCHEMA_VERSION);
+        if (HorizonQAProperties.LAUNCH_ID != null) out.addProperty("launchId", HorizonQAProperties.LAUNCH_ID);
         out.addProperty("status", result.status());
         out.addProperty("exitCode", result.exitCode());
         out.add("configuration", configuration());
