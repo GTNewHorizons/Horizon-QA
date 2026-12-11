@@ -20,6 +20,8 @@ import com.gtnewhorizons.horizonqa.internal.GameTestRunner;
 import com.gtnewhorizons.horizonqa.internal.GameTestSelection;
 import com.gtnewhorizons.horizonqa.internal.GameTestSelection.SelectionIssue;
 import com.gtnewhorizons.horizonqa.internal.InteractiveTestSession;
+import com.gtnewhorizons.horizonqa.internal.MultiplayerFiles;
+import com.gtnewhorizons.horizonqa.internal.MultiplayerRun;
 import com.gtnewhorizons.horizonqa.internal.ReportedRun;
 import com.gtnewhorizons.horizonqa.item.ItemHorizonWand;
 import com.gtnewhorizons.horizonqa.network.HorizonQANetwork;
@@ -98,6 +100,12 @@ public class CommonProxy {
     public void postInit(FMLPostInitializationEvent event) {}
 
     public void serverStarting(FMLServerStartingEvent event) {
+        if (MultiplayerFiles.server()) {
+            FMLCommonHandler.instance()
+                .bus()
+                .register(new MultiplayerRun(() -> startTests(null)));
+            return;
+        }
         if (!HorizonQAProperties.manualSessionId()
             .isEmpty() && FMLCommonHandler.instance()
                 .getSide()
@@ -219,6 +227,7 @@ public class CommonProxy {
 
     /** Completes a reported run using the shutdown policy for this physical side */
     public void finishRun(RunResult result) {
+        if (MultiplayerFiles.server()) MultiplayerFiles.requestStop();
         FMLCommonHandler.instance()
             .exitJava(result.exitCode(), false);
     }

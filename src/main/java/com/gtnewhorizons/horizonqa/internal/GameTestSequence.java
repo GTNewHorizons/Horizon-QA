@@ -11,6 +11,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.function.Supplier;
 
 import com.gtnewhorizons.horizonqa.HorizonQAProperties;
+import com.gtnewhorizons.horizonqa.api.MultiplayerScenario;
 import com.gtnewhorizons.horizonqa.api.event.SequenceStepFinished;
 import com.gtnewhorizons.horizonqa.api.event.SequenceStepStarted;
 import com.gtnewhorizons.horizonqa.report.StepResult;
@@ -586,13 +587,11 @@ public class GameTestSequence {
         String sequenceClass = GameTestSequence.class.getName();
         String clientScenarioClass = "com.gtnewhorizons.horizonqa.api.client.ClientScenario";
         for (StackTraceElement frame : trace) {
-            if (!frame.getClassName()
-                .equals(sequenceClass)
-                && !frame.getClassName()
-                    .equals(clientScenarioClass)
-                && !frame.getClassName()
-                    .startsWith(clientScenarioClass + "$")) {
-                return new SourceLocation(frame.getClassName(), frame.getFileName(), frame.getLineNumber());
+            String owner = frame.getClassName();
+            if (!owner.equals(sequenceClass) && !owner.equals(clientScenarioClass)
+                && !owner.startsWith(clientScenarioClass + "$")
+                && !owner.equals(MultiplayerScenario.class.getName())) {
+                return new SourceLocation(owner, frame.getFileName(), frame.getLineNumber());
             }
         }
         return new SourceLocation("unknown", "Unknown Source", -1);

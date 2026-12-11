@@ -22,7 +22,17 @@ public final class ClientTest {
     private final Map<Integer, ClientWindow> additionalWindows = new LinkedHashMap<>();
 
     ClientTest(GameTestHelper helper) {
-        session = new ClientSession(helper, this::collectWindowDiagnostics);
+        this(ClientSession.artifacts(helper));
+    }
+
+    static ClientTest activate(File artifacts) {
+        ClientTest client = new ClientTest(artifacts);
+        ClientSession.activate(client.session);
+        return client;
+    }
+
+    private ClientTest(File artifacts) {
+        session = new ClientSession(artifacts, this::collectWindowDiagnostics);
         mainWindow = new ClientWindow(this, session.operations(), new MainWindowDriver(session::renderedFrames));
     }
 
