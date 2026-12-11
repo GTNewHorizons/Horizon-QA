@@ -1,7 +1,9 @@
 package com.gtnewhorizons.horizonqa.api.client;
 
 import java.io.File;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
@@ -10,20 +12,24 @@ import net.minecraft.client.gui.GuiScreen;
 import com.gtnewhorizons.horizonqa.api.GameTestHelper;
 import com.gtnewhorizons.horizonqa.client.ClientSession;
 import com.gtnewhorizons.horizonqa.client.ClientTaskQueue.Phase;
+import com.gtnewhorizons.horizonqa.client.MainWindowDriver;
 
 /** The client operations available inside a scenario callback */
 public final class ClientTest {
 
     private final ClientSession session;
     private final ClientWindow mainWindow;
+    private final Map<Integer, ClientWindow> additionalWindows = new LinkedHashMap<>();
 
     ClientTest(GameTestHelper helper) {
         session = new ClientSession(helper, this::collectWindowDiagnostics);
-        mainWindow = new ClientWindow(this, session.operations(), session::renderedFrames);
+        mainWindow = new ClientWindow(this, session.operations(), new MainWindowDriver(session::renderedFrames));
     }
 
     private void collectWindowDiagnostics(List<String> output) {
         mainWindow.addDiagnostic(output::add);
+        additionalWindows.values()
+            .forEach(window -> window.addDiagnostic(output::add));
     }
 
     /** Starts fluent authoring on this test's existing sequence and attaches its sole client session */
@@ -92,6 +98,13 @@ public final class ClientTest {
     /** Returns the main game window owned by this test */
     public ClientWindow mainWindow() {
         return mainWindow;
+    }
+
+    /** Binds an existing Offscreen window by SDL ID without taking ownership of it. Call on the client thread */
+    public ClientWindow offscreenWindow(int windowId) {
+        requireClientThread();
+        return additionalWindows
+            .computeIfAbsent(windowId, id -> new ClientWindow(this, session.operations(), session.bindOffscreen(id)));
     }
 
     /** Registers cleanup on the client thread, run even after failure or timeout. Call inside {@link #run} */
