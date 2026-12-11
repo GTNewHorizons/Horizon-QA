@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import org.junit.After;
 import org.junit.Test;
@@ -211,6 +212,50 @@ public class GameTestRunnerTest {
         assertFalse(GameTestRunner.isBatchActive());
         assertTrue(new GameTestRunner().tryStart(GameTestRunner.Kind.INTERACTIVE, () -> {}));
     }
+
+    @Test
+    public void abortRetainsOwnershipUntilAsynchronousCleanupSettles() throws Exception {
+        GameTestDefinition definition = new GameTestDefinition(
+            "horizonqatest:Runner.pending",
+            GameTestRunnerTest.class.getMethod("emptyTest", GameTestHelper.class),
+            "",
+            20,
+            "",
+            true,
+            0);
+        GameTestInstance instance = new GameTestInstance(definition, 0, 0, 0);
+        CompletableFuture<Void> clientCleanup = new CompletableFuture<>();
+        List<String> events = new ArrayList<>();
+        instance.addAsyncCleanup(10, () -> {
+            events.add("client cleanup requested");
+            return clientCleanup;
+        });
+        instance.addCleanup(() -> events.add("server cleanup"));
+        instance.start(null);
+        CompletableFuture<Void> operation = new CompletableFuture<>();
+        GameTestSequence sequence = new GameTestSequence(instance);
+        sequence.thenExecuteAsync("pending client action", 10, () -> operation);
+        instance.setSequence(sequence);
+        GameTestRunner runner = new GameTestRunner();
+        assertTrue(runner.tryStart(GameTestRunner.Kind.BATCH, () -> runner.addInstance(instance)));
+        tick();
+
+        runner.abortIfActive("cancelled", null, () -> {});
+
+        assertTrue(operation.isCancelled());
+        assertTrue(GameTestRunner.isBatchActive());
+        assertFalse(new GameTestRunner().tryStart(GameTestRunner.Kind.INTERACTIVE, () -> {}));
+        tick();
+        assertEquals(Collections.singletonList("client cleanup requested"), events);
+        clientCleanup.complete(null);
+        tick();
+        assertEquals(Arrays.asList("client cleanup requested", "server cleanup"), events);
+        assertFalse(GameTestRunner.isBatchActive());
+        tick();
+        assertEquals(2, events.size());
+    }
+
+    public static void emptyTest(GameTestHelper helper) {}
 
     @Test
     public void shutdownClearsOwnershipAndRunsInstanceCleanup() throws Exception {
