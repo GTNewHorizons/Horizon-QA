@@ -1,21 +1,13 @@
 package com.gtnewhorizons.horizonqa.client;
 
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Proxy;
-import java.nio.ByteBuffer;
-import java.nio.IntBuffer;
-
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.settings.KeyBinding;
 
-import org.apache.commons.lang3.reflect.FieldUtils;
-import org.lwjgl.BufferUtils;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
-import org.lwjgl.opengl.InputImplementation;
 
-/** LWJGL 2.9 event and polled-state injection for real screen dispatch, without native cursor movement */
+/** Event and polled-state injection for real screen dispatch, without native cursor movement */
 public final class LwjglInput {
 
     private static boolean hasPointer;
@@ -23,79 +15,54 @@ public final class LwjglInput {
     private static int pointerY;
     private static int heldButton = -1;
     private static GuiScreen dragScreen;
-    private static InputImplementation nativeMouse;
-    private static InputImplementation nativeKeyboard;
+    private static Backend backend;
+
+    interface Backend {
+
+        void isolate();
+
+        void restore();
+
+        default void applyButtons() {}
+
+        void pointer(int x, int y);
+
+        void mouse(int x, int y, int button, boolean down, int wheelDelta);
+
+        void key(int key, char character, boolean down);
+
+        void release();
+    }
 
     private LwjglInput() {}
 
-    /** Discards system input at the native boundary, preserving injected events and polled state */
-    public static void isolateInput() {
-        if (nativeMouse == null) {
-            nativeMouse = isolateDevice(Mouse.class, "buttons");
-            set(Mouse.class, "dx", 0);
-            set(Mouse.class, "dy", 0);
-            set(Mouse.class, "dwheel", 0);
-        }
-        if (nativeKeyboard == null) {
-            nativeKeyboard = isolateDevice(Keyboard.class, "keyDownBuffer");
-            KeyBinding.unPressAllKeys();
-        }
+    static boolean usesLwjgl3ify() {
+        return Mouse.class.getName()
+            .startsWith("org.lwjglx.");
     }
 
-    private static InputImplementation isolateDevice(Class<?> device, String stateField) {
-        InputImplementation original = (InputImplementation) get(device, "implementation");
-        IntBuffer coordinates = BufferUtils.createIntBuffer(3);
-        ByteBuffer state = BufferUtils.createByteBuffer(buffer(device, stateField).capacity());
-        ByteBuffer events = BufferUtils.createByteBuffer(buffer(device, "readBuffer").capacity());
-        Object isolated = Proxy.newProxyInstance(
-            InputImplementation.class.getClassLoader(),
-            new Class<?>[] { InputImplementation.class },
-            (proxy, method, arguments) -> {
-                switch (method.getName()) {
-                    case "pollMouse":
-                        coordinates.clear();
-                        state.clear();
-                        original.pollMouse(coordinates, state);
-                        IntBuffer target = (IntBuffer) arguments[0];
-                        target.put(0, Mouse.isGrabbed() ? 0 : Mouse.getX());
-                        target.put(1, Mouse.isGrabbed() ? 0 : Mouse.getY());
-                        target.put(2, 0);
-                        return null;
-                    case "readMouse":
-                        events.clear();
-                        original.readMouse(events);
-                        return null;
-                    case "pollKeyboard":
-                        state.clear();
-                        original.pollKeyboard(state);
-                        return null;
-                    case "readKeyboard":
-                        events.clear();
-                        original.readKeyboard(events);
-                        return null;
-                    default:
-                        try {
-                            return method.invoke(original, arguments);
-                        } catch (InvocationTargetException e) {
-                            throw e.getCause();
-                        }
-                }
-            });
-        set(device, "implementation", isolated);
-        clear(buffer(device, stateField));
-        buffer(device, "readBuffer").limit(0);
-        return original;
+    /** Discards system input at the native boundary, preserving injected events and polled state */
+    public static void isolateInput() {
+        if (backend != null) return;
+        backend = usesLwjgl3ify() ? new SdlInput() : new Lwjgl2Input();
+        try {
+            backend.isolate();
+            KeyBinding.unPressAllKeys();
+        } catch (RuntimeException | Error failure) {
+            restoreInput();
+            throw failure;
+        }
     }
 
     /** Restores native input after the automated session has drained its client work */
     public static void restoreInput() {
-        if (nativeMouse != null) {
-            set(Mouse.class, "implementation", nativeMouse);
-            nativeMouse = null;
-        }
-        if (nativeKeyboard != null) {
-            set(Keyboard.class, "implementation", nativeKeyboard);
-            nativeKeyboard = null;
+        if (backend == null) return;
+        try {
+            end();
+        } finally {
+            Backend isolated = backend;
+            backend = null;
+            isolated.restore();
         }
     }
 
@@ -113,10 +80,9 @@ public final class LwjglInput {
     }
 
     public static void applyPointer() {
-        if (!hasPointer) return;
-        set(Mouse.class, "x", pointerX);
-        set(Mouse.class, "y", pointerY);
-        if (heldButton >= 0) buffer(Mouse.class, "buttons").put(heldButton, (byte) 1);
+        if (backend == null) return;
+        backend.applyButtons();
+        if (hasPointer) backend.pointer(pointerX, pointerY);
     }
 
     public static void end() {
@@ -144,7 +110,7 @@ public final class LwjglInput {
     /** Delivers native motion with the existing button still held */
     public static void dragMove(GuiScreen screen, int x, int y) {
         move(screen, x, y);
-        writeMouseEvent(pointerX, pointerY, -1, false, 0);
+        backend.mouse(pointerX, pointerY, -1, false, 0);
         screen.handleInput();
     }
 
@@ -166,29 +132,13 @@ public final class LwjglInput {
     /** Delivers a single native wheel event and matching polled wheel delta to the real screen */
     public static void scroll(GuiScreen screen, int x, int y, int wheelDelta) {
         move(screen, x, y);
-        set(Mouse.class, "dwheel", wheelDelta);
-        writeMouseEvent(pointerX, pointerY, -1, false, wheelDelta);
+        backend.mouse(pointerX, pointerY, -1, false, wheelDelta);
         screen.handleInput();
     }
 
     private static void mouseEvent(int rawX, int rawY, int button, boolean down) {
         if (button < 0 || button >= Mouse.getButtonCount()) throw new IllegalArgumentException("Invalid mouse button");
-        writeMouseEvent(rawX, rawY, button, down, 0);
-        buffer(Mouse.class, "buttons").put(button, (byte) (down ? 1 : 0));
-    }
-
-    private static void writeMouseEvent(int rawX, int rawY, int button, boolean down, int wheelDelta) {
-        ByteBuffer event = buffer(Mouse.class, "readBuffer");
-        event.clear();
-        event.put((byte) button)
-            .put((byte) (down ? 1 : 0))
-            .putInt(rawX)
-            .putInt(rawY)
-            .putInt(wheelDelta)
-            .putLong(System.nanoTime())
-            .flip();
-        set(Mouse.class, "x", rawX);
-        set(Mouse.class, "y", rawY);
+        backend.mouse(rawX, rawY, button, down, 0);
     }
 
     public static void shift(GuiScreen screen, boolean down) {
@@ -206,50 +156,13 @@ public final class LwjglInput {
 
     private static void keyEvent(int key, char character, boolean down) {
         validateKey(key);
-        ByteBuffer event = buffer(Keyboard.class, "readBuffer");
-        event.clear();
-        event.putInt(key)
-            .put((byte) (down ? 1 : 0))
-            .putInt(down ? character : 0)
-            .putLong(System.nanoTime())
-            .put((byte) 0)
-            .flip();
-        buffer(Keyboard.class, "keyDownBuffer").put(key, (byte) (down ? 1 : 0));
+        backend.key(key, character, down);
     }
 
     public static void release() {
         heldButton = -1;
         dragScreen = null;
         KeyBinding.unPressAllKeys();
-        set(Mouse.class, "dwheel", 0);
-        clear(buffer(Mouse.class, "buttons"));
-        clear(buffer(Keyboard.class, "keyDownBuffer"));
-        buffer(Mouse.class, "readBuffer").limit(0);
-        buffer(Keyboard.class, "readBuffer").limit(0);
+        if (backend != null) backend.release();
     }
-
-    private static void clear(ByteBuffer buffer) {
-        for (int index = 0; index < buffer.capacity(); index++) buffer.put(index, (byte) 0);
-    }
-
-    private static ByteBuffer buffer(Class<?> owner, String name) {
-        return (ByteBuffer) get(owner, name);
-    }
-
-    private static Object get(Class<?> owner, String name) {
-        try {
-            return FieldUtils.readDeclaredStaticField(owner, name, true);
-        } catch (IllegalAccessException | IllegalArgumentException e) {
-            throw new IllegalStateException("Unsupported LWJGL 2 input layout: " + owner.getName() + "." + name, e);
-        }
-    }
-
-    private static void set(Class<?> owner, String name, Object value) {
-        try {
-            FieldUtils.writeDeclaredStaticField(owner, name, value, true);
-        } catch (IllegalAccessException | IllegalArgumentException e) {
-            throw new IllegalStateException("Unsupported LWJGL 2 input layout: " + owner.getName() + "." + name, e);
-        }
-    }
-
 }
