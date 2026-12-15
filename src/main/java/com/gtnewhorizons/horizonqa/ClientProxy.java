@@ -2,7 +2,9 @@ package com.gtnewhorizons.horizonqa;
 
 import net.minecraftforge.common.MinecraftForge;
 
+import com.gtnewhorizons.horizonqa.client.MultiplayerClientRuntime;
 import com.gtnewhorizons.horizonqa.internal.InteractiveTestSession;
+import com.gtnewhorizons.horizonqa.internal.MultiplayerFiles;
 import com.gtnewhorizons.horizonqa.internal.ScratchWorldMobs;
 import com.gtnewhorizons.horizonqa.visual.GameTestOverlayRenderer;
 import com.gtnewhorizons.horizonqa.visual.SelectionOutlineClientRenderer;
@@ -22,7 +24,11 @@ public class ClientProxy extends CommonProxy {
     @Override
     public void init(FMLInitializationEvent event) {
         super.init(event);
-        if (HorizonQAProperties.clientTestsEnabled()) {
+        if (MultiplayerFiles.client()) {
+            FMLCommonHandler.instance()
+                .bus()
+                .register(new MultiplayerClientRuntime());
+        } else if (HorizonQAProperties.clientTestsEnabled()) {
             clientTests = new com.gtnewhorizons.horizonqa.client.ClientTestRuntime(() -> startTests(null));
             FMLCommonHandler.instance()
                 .bus()

@@ -52,16 +52,24 @@ public final class ClientSession {
     private Throwable cleanupError;
     private Error fatalCleanupError;
 
-    public ClientSession(GameTestHelper helper, Consumer<List<String>> windowDiagnostics) {
+    public ClientSession(File artifacts, Consumer<List<String>> windowDiagnostics) {
         this.windowDiagnostics = windowDiagnostics;
-        frames = new FrameCapture(
-            new File(
-                HorizonQAProperties.junitReportFile()
-                    .getAbsoluteFile()
-                    .getParentFile(),
-                "artifacts/" + helper.getTestId()
-                    .replaceAll("[^a-zA-Z0-9._-]", "_")),
-            file -> diagnostics.add("artifact=" + file.getAbsolutePath()));
+        frames = new FrameCapture(artifacts, file -> diagnostics.add("artifact=" + file.getAbsolutePath()));
+    }
+
+    public static File artifacts(GameTestHelper helper) {
+        return new File(
+            HorizonQAProperties.junitReportFile()
+                .getAbsoluteFile()
+                .getParentFile(),
+            "artifacts/" + helper.getTestId()
+                .replaceAll("[^a-zA-Z0-9._-]", "_"));
+    }
+
+    public static synchronized void activate(ClientSession session) {
+        if (active != null) throw new IllegalStateException("Another client test still owns the screen");
+        session.clientThread = Thread.currentThread();
+        active = session;
     }
 
     /**
