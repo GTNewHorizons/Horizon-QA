@@ -5,7 +5,7 @@ description: Author real-client scenarios with live targets, native input and bo
 
 # Client tests
 
-Client tests run a real Minecraft 1.7.10 client and integrated server. They need a working graphics context. The default LWJGL 2 profile runs Minecraft on Java 8.
+Client tests run a real Minecraft 1.7.10 client and integrated server. They need a working graphics context. Horizon selects the input adapter from the loaded mouse class. Tested profiles include LWJGL 2.9 on Java 8 and LWJGL 3 through lwjgl3ify 3.0.20 and 3.1.0 with SDL on Java 25. The consuming project supplies the graphics libraries.
 
 Use `@GameTestHolder(value = "mymod", clientOnly = true)` for a holder that requires client classes. Its methods still receive `GameTestHelper` and run on the server thread. An integrated client can also execute ordinary holders without wrappers. Select their original test IDs to retain parameters, templates, batches and hooks. Normal server discovery filters client-only holders from Forge ASM metadata before class loading. Selecting an exact test ID declared by a client-only holder in server mode reports that it requires a client run. Unknown IDs still report an unmatched selector. Client scenarios share a world and run serially; reset state your scenario changes. Common tests in the same dedicated-server batch can run concurrently.
 
@@ -65,6 +65,8 @@ With Horizon-QA configured as a development dependency, run the consumer project
 ```
 
 Pass each JVM property separately. Replace the selector's namespace with your mod ID. Check `build/horizonqa/client-inventory/horizonqa-result.json` and `TEST-horizonqa.xml` for the outcome. The captured image is `build/horizonqa/client-inventory/artifacts/mymod_InventoryClientTests.opensAndClosesInventory/inventory.png`. The test ID in the directory replaces the colon with an underscore. On Windows, use an absolute path appropriate to your shell for `horizonqa.reportDir`.
+
+For a Java 25 consumer configured with lwjgl3ify and SDL, use `:runClient25` with the same JVM arguments. To check a graphics profile in this repository, use `:examples:runClient` or `:examples:runClient25` and select `horizonqaexamples:ClientInputTests.eventsMatchPolledState`. The probe resizes the window, compares typed input, raw scrolling and a drag against polled state, then checks that input was released.
 
 For unattended runs, enforce an external process deadline and retain the process log. A crash before HQA starts may leave no test report.
 
@@ -182,7 +184,7 @@ GUI libraries can update hit-test caches on a clock separate from rendering. For
 
 Use `scenario.resizeWindow(width, height)` for a real window resize. Dimensions are positive pixels. The operation requires a created, resizable, windowed LWJGL Display without an AWT parent. It requests native resizing of the existing window and waits for both LWJGL and Minecraft to observe the dimensions, followed by a normal completed frame. Its time budget comes from the existing scenario step.
 
-Do not use `Display.setDisplayMode` as a substitute. LWJGL 2 recreates the window for that call, and its Linux backend may never report a resize event when the new window already has the target dimensions. Horizon's narrow LWJGL adapter calls the backend's native `reshape` path under the library's display lock. It does not call `Minecraft.resize`, set resize flags or manually poll display events. Unsupported library layouts fail explicitly.
+Do not use `Display.setDisplayMode` as a substitute. LWJGL 2 recreates the window for that call, and its Linux backend may never report a resize event when the new window already has the target dimensions. On LWJGL 2, Horizon calls native `reshape` under the display lock. On lwjgl3ify, Horizon calls `SDL_SetWindowSize` on SDL's main thread. It does not call `Minecraft.resize`, set resize flags or manually poll display events. Unsupported library layouts fail explicitly.
 
 The first resize records the session's original dimensions. Client teardown restores them through the same native path and waits for Minecraft and a frame before releasing the session. This runs even when a later test step fails. Remove manual `setDisplayMode` cleanup for scenarios using this operation. Custom code can await `ClientTest.resizeWindow(width, height)` through `scenario.async`. Do not enqueue it from a cleanup callback because teardown already owns restoration and ordinary operation submission is closed.
 
@@ -190,7 +192,9 @@ For a race fixture that must resize during an already pending click, use `Client
 
 ClientTest has no separate render-callback registry. Register a one-shot `TickEvent.RenderTickEvent` listener on `FMLCommonHandler.instance().bus()` from a `scenario.client` setup action and unregister it with `c.afterTest(() -> bus.unregister(listener))`. At render END, observe that the target has been positioned, request the resize once, and let normal window events update the game. Keep click readiness false until that request has been sent and the new dimensions and actual hit test are ready. This exercises resize between positioning and dispatch without changing the queue's serial execution.
 
-The default input backend is LWJGL 2.9. Horizon supplies both queued events and polled button/key state, plus event and polled cursor coordinates. A click waits for a normal rendered frame at the target before pressing, so libraries that record hover coordinates during rendering observe the new pointer. Normal `GuiScreen.handleInput` dispatch invokes the screen lifecycle. There is no OS mouse automation and no direct widget business callback. Unsupported LWJGL layouts fail explicitly. Complete clicks, Shift-clicks, scrolling, straight drags and individual keys with typed characters are supported. Use `key` with an open screen. It does not activate arbitrary in-world key bindings. Shift-click is supported, but Ctrl/Alt chords, holding and releasing a key across steps, and grabbed-pointer deltas for camera movement are not. This input backend targets LWJGL 2; verify any replacement backend separately.
+Horizon supplies both queued events and polled button/key state, plus event and polled cursor coordinates. A click waits for a normal rendered frame at the target before pressing, so libraries that record hover coordinates during rendering observe the new pointer. Normal `GuiScreen.handleInput` dispatch invokes the screen lifecycle. There is no OS mouse automation and no direct widget business callback. Unsupported LWJGL layouts fail explicitly. Complete clicks, Shift-clicks, scrolling, straight drags and individual keys with typed characters are supported. Use `key` with an open screen. It does not activate arbitrary in-world key bindings. Shift-click is supported, but Ctrl/Alt chords, holding and releasing a key across steps, and grabbed-pointer deltas for camera movement are not.
+
+On lwjgl3ify, Horizon temporarily disables SDL mouse, keyboard and text events while leaving window events enabled. It queues input through lwjgl3ify and substitutes a private keyboard state buffer. Cleanup restores the native buffer and the previously enabled event types. The adapter depends on lwjgl3ify’s SDL queue layout. Other LWJGL 3 bindings, including GLFW-only profiles, are outside this support.
 
 ## Sending a single key
 

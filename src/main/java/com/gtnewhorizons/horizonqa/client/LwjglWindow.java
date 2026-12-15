@@ -6,7 +6,7 @@ import java.lang.reflect.Method;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.lwjgl.opengl.Display;
 
-/** Native resizing of the existing LWJGL 2 window. The normal event loop observes the resulting OS event */
+/** Native resizing of the existing LWJGL window. The normal event loop observes the resulting OS event */
 public final class LwjglWindow {
 
     private LwjglWindow() {}
@@ -17,6 +17,13 @@ public final class LwjglWindow {
 
     public static void resize(int width, int height) {
         validateSize(width, height);
+        if (LwjglInput.usesLwjgl3ify()) {
+            if (!Display.isCreated() || Display.isFullscreen() || !Display.isResizable()) {
+                throw new IllegalStateException("Window resize requires a created, resizable, windowed Display");
+            }
+            SdlInput.resize(width, height);
+            return;
+        }
         try {
             Class<?> lockClass = Class.forName("org.lwjgl.opengl.GlobalLock");
             synchronized (FieldUtils.readDeclaredStaticField(lockClass, "lock", true)) {
