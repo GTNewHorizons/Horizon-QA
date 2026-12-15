@@ -33,6 +33,7 @@ public final class ClientSession {
     private final List<Runnable> cleanup = new ArrayList<>();
     private final List<String> diagnostics = new CopyOnWriteArrayList<>();
     private final FrameCapture frames;
+    private final List<WindowDriver> boundWindows = new ArrayList<>();
     private final CompletableFuture<Void> teardown = new CompletableFuture<>();
     private volatile boolean closed;
     // Publishes the original client failure for the server tick to rethrow, not mutable test state
@@ -83,6 +84,13 @@ public final class ClientSession {
 
     public ClientTaskQueue operations() {
         return operations;
+    }
+
+    public WindowDriver bindOffscreen(int id) {
+        requireClientThread();
+        WindowDriver driver = new OffscreenWindowDriver(id, frames);
+        boundWindows.add(driver);
+        return driver;
     }
 
     public long renderedFrames() {
@@ -268,6 +276,7 @@ public final class ClientSession {
         captures = CompletableFuture.allOf(frames.pendingWrites(), finalCapture);
         List<Runnable> teardownActions = new ArrayList<>();
         teardownActions.add(LwjglInput::end);
+        for (WindowDriver window : boundWindows) teardownActions.add(window::detach);
         teardownActions.addAll(cleanup);
         teardownActions.add(
             () -> Minecraft.getMinecraft()
