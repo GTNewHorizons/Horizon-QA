@@ -11,6 +11,8 @@ import com.github.bsideup.jabel.Desugar;
 public final class HorizonQAProperties {
 
     public static final String MODE_PROPERTY = "horizonqa.mode";
+    public static final String CLIENT_PROPERTY = "horizonqa.client";
+    public static final String CLIENT_SOUND_PROPERTY = "horizonqa.client.sound";
     public static final String WORLD_PROPERTY = "horizonqa.world";
     public static final String AUTO_RUN_PROPERTY = "horizonqa.autoRun";
     public static final String STOP_SERVER_PROPERTY = "horizonqa.stopServer";
@@ -26,12 +28,23 @@ public final class HorizonQAProperties {
 
     private static final String DEFAULT_JUNIT_REPORT = "TEST-horizonqa.xml";
     private static final String DEFAULT_STATUS_REPORT = "horizonqa-result.json";
-    private static final int MAX_TURBO_MULTIPLIER = 100;
+    /** Maximum number of full server ticks requested per normal server-loop iteration */
+    public static final int MAX_TURBO_MULTIPLIER = 100;
     private static final GridOrigin DEFAULT_GRID_ORIGIN = new GridOrigin(0, 64, 0);
 
     private static final ParsedProperties PARSED = parse();
 
     private HorizonQAProperties() {}
+
+    /** Explicit opt-in for automated tests in an isolated integrated client */
+    public static boolean clientTestsEnabled() {
+        return PARSED.clientTests();
+    }
+
+    /** Enables configured sound levels in otherwise silent automated client sessions without changing saved options */
+    public static boolean clientSoundEnabled() {
+        return Boolean.getBoolean(CLIENT_SOUND_PROPERTY);
+    }
 
     public static Mode mode() {
         return PARSED.mode();
@@ -294,6 +307,9 @@ public final class HorizonQAProperties {
     private static ParsedProperties parse(PropertySource properties) {
         List<PropertyIssue> issues = new ArrayList<>();
 
+        BooleanParseResult client = parseStrictBoolean(CLIENT_PROPERTY, properties.getProperty(CLIENT_PROPERTY), false);
+        if (client.issue() != null) issues.add(client.issue());
+
         String rawMode = properties.getProperty(MODE_PROPERTY);
         ModeParseResult mode = parseMode(rawMode);
         if (mode.issue() != null) {
@@ -301,7 +317,8 @@ public final class HorizonQAProperties {
         }
 
         String rawWorld = properties.getProperty(WORLD_PROPERTY);
-        WorldPolicyParseResult world = parseWorldPolicy(rawWorld, defaultWorldPolicy(mode.mode()));
+        WorldPolicy defaultWorld = mode.mode() == Mode.CI && !client.value() ? WorldPolicy.VOID : WorldPolicy.NORMAL;
+        WorldPolicyParseResult world = parseWorldPolicy(rawWorld, defaultWorld);
         if (world.issue() != null) {
             issues.add(world.issue());
         }
@@ -369,6 +386,7 @@ public final class HorizonQAProperties {
         }
 
         return new ParsedProperties(
+            client.value(),
             rawMode,
             mode.mode(),
             mode.issue(),
@@ -420,10 +438,6 @@ public final class HorizonQAProperties {
                 MODE_PROPERTY,
                 "Invalid -D" + MODE_PROPERTY + "=" + value + " (expected one of: off, interactive, ci)",
                 true));
-    }
-
-    private static WorldPolicy defaultWorldPolicy(Mode mode) {
-        return mode == Mode.CI ? WorldPolicy.VOID : WorldPolicy.NORMAL;
     }
 
     private static boolean defaultAutoRun(Mode mode) {
@@ -706,7 +720,7 @@ public final class HorizonQAProperties {
     }
 
     @Desugar
-    record ParsedProperties(String rawMode, Mode mode, PropertyIssue modeIssue, String rawWorld,
+    record ParsedProperties(boolean clientTests, String rawMode, Mode mode, PropertyIssue modeIssue, String rawWorld,
         WorldPolicy worldPolicy, String rawAutoRun, boolean autoRunTests, String rawStopServer,
         boolean stopServerAfterRun, String rawTurbo, int turboMultiplier, String rawGridOrigin, GridOrigin gridOrigin,
         String rawTests, boolean selectsAllTests, List<TestSelector> testSelectors, String rawAllowNoTests,

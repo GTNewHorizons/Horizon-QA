@@ -3,7 +3,7 @@ package com.gtnewhorizons.horizonqa.api.event;
 import com.github.bsideup.jabel.Desugar;
 
 /**
- * A sequence step reached its first execution attempt.
+ * A sequence step became active, including an idle interval with no action to attempt.
  *
  * @param tick          logical event-log tick
  * @param index         one-based step index
