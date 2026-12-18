@@ -52,7 +52,15 @@ For a consumer checkout with Horizon QA already configured as a development depe
     --tests mymod:ScreenTests.openAndReturn
 ```
 
-The standalone supervisor uses the consumer's Gradle wrapper and existing RFG task. Keep client test classes out of normal published artifacts. During local framework development, `--horizon-qa-jar /path/to/horizonqa-dev.jar` forwards `-PhorizonQaJar` to a consumer that explicitly supports that override.
+The standalone supervisor uses the consumer's Gradle wrapper and existing RFG task. Keep client test classes out of normal published artifacts.
+
+If the consumer pins another Horizon-QA release, add `--horizon-qa-jar /absolute/path/to/horizonqa-dev.jar`.
+For this invocation the init script replaces direct `com.github.GTNewHorizons:Horizon-QA` dependencies for compilation and development runs. No change to the consumer's build is needed.
+It does not add a missing dependency or replace arbitrary file or transitive dependencies.
+For production runs, supply the matching production JAR separately with `--runtime-mod`.
+
+Before Minecraft starts, the init script checks for one Horizon-QA reporter and its status schema on the development classpath or in the production runtime mods.
+If the schema is missing or incompatible, check `launch.log` and use the JARs and tools from the same build.
 
 Client runs use turbo 1 to keep game ticks synchronized with rendering. Dedicated servers use the mod's default of 1.
 Pass `--gradle-argument=--mcJvmArgs=-Dhorizonqa.turbo=10` to `runServerTests` to accelerate reported batches.

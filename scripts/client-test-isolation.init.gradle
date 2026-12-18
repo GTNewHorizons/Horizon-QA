@@ -3,14 +3,51 @@
 
 def launchProperties = gradle.startParameter.projectProperties
 def launchReport = launchProperties['horizonQaClientReportDir'] ?: launchProperties['horizonQaServerReportDir']
+File developmentJar
 if (launchReport) {
     def game = new File(launchReport, 'game').canonicalFile
     if (launchProperties['runDir'] && new File(launchProperties['runDir']).canonicalFile != game) {
         throw new GradleException('runDir must match the supervised game directory: ' + game)
     }
+    if (launchProperties.containsKey('horizonQaJar')) {
+        developmentJar = gradle.startParameter.currentDir.toPath().resolve(launchProperties['horizonQaJar']).toFile().canonicalFile
+        if (!developmentJar.isFile() || !developmentJar.name.endsWith('.jar'))
+            throw new GradleException('Expected --horizon-qa-jar to point to a development JAR: ' + developmentJar)
+        HorizonQaRuntime.check([developmentJar])
+    }
     // Make the directory available before plugins configure preparation and launch tasks
     gradle.beforeProject { project ->
         project.extensions.extraProperties.set('runDir', game.path)
+        if (developmentJar == null) return
+        def replacement = project.dependencies.create(project.files(developmentJar))
+        project.configurations.configureEach { configuration ->
+            configuration.withDependencies { dependencies ->
+                boolean replaced = dependencies.removeAll { dep ->
+                    dep instanceof ExternalModuleDependency && dep.group == 'com.github.GTNewHorizons' && dep.name == 'Horizon-QA'
+                }
+                if (replaced) dependencies.add(replacement)
+            }
+        }
+    }
+}
+
+class HorizonQaRuntime {
+    static void check(Collection<File> entries, File expected = null) {
+        def urls = entries.collect { it.toURI().toURL() } as URL[]
+        // Inspect resources without loading the consumer's classes into Gradle
+        new URLClassLoader(urls, (ClassLoader) null).withCloseable { loader ->
+            def reporters = Collections.list(loader.getResources('com/gtnewhorizons/horizonqa/report/StatusJsonReporter.class'))
+            if (reporters.size() != 1)
+                throw new GradleException("Expected one Horizon-QA runtime, found ${reporters.size()}: ${reporters}")
+            if (expected != null && !entries.contains(expected))
+                throw new GradleException("The selected task did not use --horizon-qa-jar ${expected}: ${reporters}")
+            def schemas = Collections.list(loader.getResources('META-INF/horizonqa/status-schema'))
+            def reporter = reporters.first()
+            if (schemas.size() != 1 || (reporter.protocol == 'jar' && schemas.first() != new URL(reporter, '/META-INF/horizonqa/status-schema')) ||
+                    loader.getResourceAsStream('META-INF/horizonqa/status-schema').getText('UTF-8').trim() != '5')
+                throw new GradleException("Missing or incompatible Horizon-QA report schema in ${reporter}. " +
+                    'These tools require schema 5. Use the matching --horizon-qa-jar for development or --runtime-mod for production.')
+        }
     }
 }
 
@@ -70,6 +107,8 @@ gradle.projectsEvaluated {
         java.nio.file.Files.createDirectories(snapshotRoot.parentFile.toPath())
         java.nio.file.Files.createDirectory(snapshotRoot.toPath())
         def originalClasspath = task.classpath.files.toList()
+        if (runtimeMods != null) HorizonQaRuntime.check(runtimeMods.files)
+        else HorizonQaRuntime.check(originalClasspath, developmentJar)
         def isolatedClasspath = []
         int copiedEntries = 0
         originalClasspath.eachWithIndex { source, index ->
