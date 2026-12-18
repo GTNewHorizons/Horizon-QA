@@ -13,6 +13,8 @@ From the consumer directory, run:
 ```
 
 Use `gradlew.bat` on Windows and pass the consumer's absolute path to `--project-root`.
+If the consumer pins a different Horizon-QA version, add `--horizon-qa-jar /absolute/path/to/horizonqa-dev.jar` to replace direct Horizon-QA Maven dependencies for this build only.
+Use the matching production JAR via `--runtime-mod` for production tasks. A missing, duplicate or incompatible reporter stops the launch before Minecraft starts. Check `launch.log` for details.
 For an isolated dedicated server, select `runServerTests --server-task :runServer` instead and explicitly pass `--accept-eula` after accepting the Minecraft EULA at https://www.minecraft.net/eula.
 Server mode uses CI void-world behavior without client window/audio settings or interactive RFG setup prompts.
 In both modes, relative `--runtime-mod` paths start at `--project-root`. For dedicated servers, forward a turbo setting with `--gradle-argument=--mcJvmArgs=-Dhorizonqa.turbo=10`. Clients always use turbo 1.
