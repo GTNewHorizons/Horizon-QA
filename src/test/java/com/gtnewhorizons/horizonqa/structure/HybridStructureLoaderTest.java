@@ -12,9 +12,47 @@ import java.io.IOException;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 
+import org.junit.BeforeClass;
 import org.junit.Test;
 
+import com.gtnewhorizons.horizonqa.api.SchemeBlockNames;
+
 public class HybridStructureLoaderTest {
+
+    @BeforeClass
+    public static void registerTestScheme() {
+        SchemeBlockNames.register(
+            "test:",
+            name -> name.equals("test:a") ? new SchemeBlockNames.BlockRef("minecraft:stone", 3) : null,
+            (block, meta) -> null);
+    }
+
+    @Test
+    public void schemeNamesResolveToTheirBlock() throws Exception {
+        HybridStructureTemplate.PaletteEntry entry = HybridStructureLoader.load("horizonqatest:scheme_named")
+            .getPalette()[1];
+
+        assertEquals("minecraft:stone", entry.name);
+        assertEquals(3, entry.meta);
+        assertEquals("A", entry.label);
+    }
+
+    @Test
+    public void schemeNamesTakeNoMetaAndMustResolve() {
+        IOException withMeta = assertThrows(
+            TemplateException.class,
+            () -> HybridStructureLoader.load("horizonqatest:scheme_meta"));
+        assertTrue(
+            withMeta.getMessage()
+                .contains("which takes no meta"));
+
+        IOException unknown = assertThrows(
+            TemplateException.class,
+            () -> HybridStructureLoader.load("horizonqatest:scheme_unknown"));
+        assertTrue(
+            unknown.getMessage()
+                .contains("names unknown block test:missing"));
+    }
 
     @Test
     public void missingTemplateThrowsTemplateException() {
