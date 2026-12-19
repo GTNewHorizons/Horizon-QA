@@ -12,9 +12,9 @@ import com.ruling_0.materiallib.api.MaterialLibAPI;
 
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.TierEU;
+import gregtech.api.enums.materials.FluidShapes;
 import gregtech.api.enums.materials.Materials;
 import gregtech.api.enums.materials.Shapes;
-import gregtech.api.material.MaterialUtils;
 import gregtech.api.util.GTRecipeBuilder;
 
 @GameTestHolder(ExamplesMod.MODID)
@@ -190,12 +190,12 @@ public class GTNHExampleTests {
         dt.fixMaintenance();
 
         GTRecipeBuilder synthetic = GTValues.RA.stdBuilder()
-            .fluidInputs(MaterialUtils.gas(Materials.Helium, 120))
+            .fluidInputs(MaterialLibAPI.findFluidStack(Materials.Helium, FluidShapes.fluidGt, 120))
             .fluidOutputs(
-                MaterialUtils.gas(Materials.Oxygen, 1000),
-                MaterialUtils.gas(Materials.Hydrogen, 2000),
-                MaterialUtils.gas(Materials.Nitrogen, 500),
-                MaterialUtils.gas(Materials.Helium, 500))
+                MaterialLibAPI.findFluidStack(Materials.Oxygen, FluidShapes.fluidGt, 1000),
+                MaterialLibAPI.findFluidStack(Materials.Hydrogen, FluidShapes.fluidGt, 2000),
+                MaterialLibAPI.findFluidStack(Materials.Nitrogen, FluidShapes.fluidGt, 500),
+                MaterialLibAPI.findFluidStack(Materials.Helium, FluidShapes.fluidGt, 500))
             .duration(200)
             .eut(TierEU.EV);
 
@@ -207,13 +207,13 @@ public class GTNHExampleTests {
         dt.runRecipe();
 
         dt.outputHatch(0)
-            .assertContains(MaterialUtils.gas(Materials.Oxygen, 1000));
+            .assertContains(MaterialLibAPI.findFluidStack(Materials.Oxygen, FluidShapes.fluidGt, 1000));
         dt.outputHatch(1)
-            .assertContains(MaterialUtils.gas(Materials.Hydrogen, 2000));
+            .assertContains(MaterialLibAPI.findFluidStack(Materials.Hydrogen, FluidShapes.fluidGt, 2000));
         dt.outputHatch(2)
-            .assertContains(MaterialUtils.gas(Materials.Nitrogen, 500));
+            .assertContains(MaterialLibAPI.findFluidStack(Materials.Nitrogen, FluidShapes.fluidGt, 500));
         dt.outputHatch(3)
-            .assertContains(MaterialUtils.gas(Materials.Helium, 500));
+            .assertContains(MaterialLibAPI.findFluidStack(Materials.Helium, FluidShapes.fluidGt, 500));
 
         helper.succeed();
     }
