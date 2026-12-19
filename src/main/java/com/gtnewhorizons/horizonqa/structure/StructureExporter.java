@@ -27,6 +27,7 @@ import net.minecraft.world.WorldServer;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.gtnewhorizons.horizonqa.api.SchemeBlockNames;
 import com.gtnewhorizons.horizonqa.internal.ItemStackExportCapture;
 
 public final class StructureExporter {
@@ -113,10 +114,11 @@ public final class StructureExporter {
                         blockNames[x][y][z] = "minecraft:air";
                         blockMetas[x][y][z] = 0;
                     } else {
-                        blockNames[x][y][z] = regName;
-                        blockMetas[x][y][z] = meta;
+                        String schemeName = SchemeBlockNames.name(block, meta);
+                        blockNames[x][y][z] = schemeName != null ? schemeName : regName;
+                        blockMetas[x][y][z] = schemeName != null ? 0 : meta;
 
-                        String palKey = regName + "@" + meta;
+                        String palKey = blockNames[x][y][z] + "@" + blockMetas[x][y][z];
                         if (!sortedUniqueBlocks.containsKey(palKey)) {
                             sortedUniqueBlocks.put(palKey, resolveLabel(block, meta));
                         }
@@ -201,8 +203,11 @@ public final class StructureExporter {
                     writer.write(palKeys.get(i));
                     writer.write("\": {\"name\": \"");
                     writer.write(palNames.get(i));
-                    writer.write("\", \"meta\": ");
-                    writer.write(String.valueOf(palMetas.get(i)));
+                    writer.write("\"");
+                    if (!SchemeBlockNames.isSchemeName(palNames.get(i))) {
+                        writer.write(", \"meta\": ");
+                        writer.write(String.valueOf(palMetas.get(i)));
+                    }
                     if (palLabels.get(i) != null) {
                         writer.write(", \"label\": \"");
                         writer.write(escapeJson(palLabels.get(i)));
