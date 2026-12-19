@@ -22,6 +22,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.gtnewhorizons.horizonqa.HorizonQAProperties;
+import com.gtnewhorizons.horizonqa.api.SchemeBlockNames;
 
 public final class HybridStructureLoader {
 
@@ -134,6 +135,19 @@ public final class HybridStructureLoader {
                     .getAsInt() : 0;
                 String label = val.has("label") ? val.get("label")
                     .getAsString() : null;
+                if (SchemeBlockNames.isSchemeName(name)) {
+                    if (val.has("meta")) {
+                        throw malformed(
+                            templateName,
+                            "palette key '" + keyStr + "' names " + name + ", which takes no meta");
+                    }
+                    SchemeBlockNames.BlockRef ref = SchemeBlockNames.resolve(name);
+                    if (ref == null) {
+                        throw malformed(templateName, "palette key '" + keyStr + "' names unknown block " + name);
+                    }
+                    name = ref.name;
+                    meta = ref.meta;
+                }
 
                 paletteList.add(new HybridStructureTemplate.PaletteEntry(name, meta, label));
                 keyList.add(key);
