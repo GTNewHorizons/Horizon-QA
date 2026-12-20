@@ -48,7 +48,9 @@ public final class SchemeBlockNames {
 
     /// Registers a scheme whose names start with `prefix`, separator included (e.g. `ml:`).
     public static void register(String prefix, Resolver resolver, Namer namer) {
-        RESOLVERS.put(prefix, resolver);
+        if (RESOLVERS.putIfAbsent(prefix, resolver) != null) {
+            throw new IllegalArgumentException("Block naming scheme already registered: " + prefix);
+        }
         NAMERS.add(namer);
     }
 
