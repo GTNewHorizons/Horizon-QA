@@ -1,2 +1,2 @@
-* @Worive
-/.github/CODEOWNERS @Worive
+# Any GitHub changes require admin approval
+/.github/** @GTNewHorizons/admin
