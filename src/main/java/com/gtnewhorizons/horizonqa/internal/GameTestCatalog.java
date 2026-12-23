@@ -23,11 +23,29 @@ public final class GameTestCatalog {
     private final Map<String, List<Method>> beforeBatchMethods;
     private final Map<String, List<Method>> afterBatchMethods;
     private final DiscoveryDiagnostics diagnostics;
+    private final Set<String> clientOnlyIds;
 
     GameTestCatalog(List<GameTestDefinition> tests, Map<String, List<Method>> beforeBatchMethods,
         Map<String, List<Method>> afterBatchMethods, List<InvalidTestDefinition> invalidTests,
         List<InvalidBatchHook> invalidHooks, List<DuplicateTestId> duplicateIds, List<DiscoveryIssue> issues) {
 
+        this(
+            tests,
+            beforeBatchMethods,
+            afterBatchMethods,
+            invalidTests,
+            invalidHooks,
+            duplicateIds,
+            issues,
+            Collections.emptySet());
+    }
+
+    GameTestCatalog(List<GameTestDefinition> tests, Map<String, List<Method>> beforeBatchMethods,
+        Map<String, List<Method>> afterBatchMethods, List<InvalidTestDefinition> invalidTests,
+        List<InvalidBatchHook> invalidHooks, List<DuplicateTestId> duplicateIds, List<DiscoveryIssue> issues,
+        Set<String> clientOnlyIds) {
+
+        this.clientOnlyIds = new HashSet<>(clientOnlyIds);
         this.tests = immutableList(tests);
         this.beforeBatchMethods = immutableHookMap(beforeBatchMethods);
         this.afterBatchMethods = immutableHookMap(afterBatchMethods);
@@ -224,7 +242,7 @@ public final class GameTestCatalog {
             .startsWith(baseTestId + "[");
     }
 
-    private static SelectionIssue unmatchedIssue(TestSelector selector, InvalidTestDefinition matchedInvalid,
+    private SelectionIssue unmatchedIssue(TestSelector selector, InvalidTestDefinition matchedInvalid,
         boolean matchedDuplicate) {
         boolean invalid = matchedInvalid != null;
         String selectorKind = selector.type() == SelectorType.NAMESPACE_OR_HOLDER ? "namespace or holder"
@@ -253,6 +271,10 @@ public final class GameTestCatalog {
                 + " selector '"
                 + selector.value()
                 + "' matched only duplicate test ids excluded during discovery; fix the duplicate id diagnostics before selecting it.";
+        } else if (selector.type() == SelectorType.TEST_ID_PREFIX && clientOnlyIds.contains(selector.value())) {
+            issueKind = "clientOnly";
+            diagnosticKind = "CLIENT_ONLY_TEST_SELECTION";
+            message = "Test '" + selector.value() + "' requires a client test run.";
         } else {
             issueKind = "unmatched";
             diagnosticKind = "UNMATCHED_SELECTOR";

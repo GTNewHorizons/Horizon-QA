@@ -14,6 +14,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 import net.minecraft.server.MinecraftServer;
@@ -23,6 +25,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import com.github.bsideup.jabel.Desugar;
+import com.google.common.base.Ticker;
 import com.gtnewhorizons.horizonqa.HorizonQAMod;
 import com.gtnewhorizons.horizonqa.HorizonQAProperties;
 import com.gtnewhorizons.horizonqa.api.GameTestInfrastructureException;
@@ -34,8 +37,6 @@ import com.gtnewhorizons.horizonqa.report.ReportPathPreflight;
 import com.gtnewhorizons.horizonqa.report.RunReportWriter;
 import com.gtnewhorizons.horizonqa.report.RunResult;
 
-import cpw.mods.fml.common.FMLCommonHandler;
-
 public final class ReportedRun {
 
     private static final Logger LOG = LogManager.getLogger("GameTest");
@@ -46,8 +47,14 @@ public final class ReportedRun {
 
     private static ReportedRun currentRun;
     private static RunResult lastResult;
+    private static volatile String progressText;
 
     private final List<Batch> batches;
+    private final ElapsedTimer elapsed = new ElapsedTimer(Ticker.systemTicker());
+    private int totalTests;
+    private long lastProgressNanos;
+    private IssueResult abortIssue;
+    private final AtomicReference<AbortRequest> abortRequest = new AtomicReference<>();
     private final List<GameTestDefinition> runnableTests;
     private final GameTestRunner runner;
     private final FixturePreparation fixturePreparation;
@@ -72,6 +79,7 @@ public final class ReportedRun {
         Supplier<List<IssueResult>> configurationIssues) {
         runner = new GameTestRunner();
         fixturePreparation = new FixturePreparation();
+        totalTests = tests.size();
         this.configurationIssues = Objects.requireNonNull(configurationIssues, "configurationIssues");
         runnableTests = new ArrayList<>();
         for (GameTestDefinition test : tests) {
@@ -120,11 +128,46 @@ public final class ReportedRun {
         return finished ? StartStatus.COMPLETED : StartStatus.STARTED;
     }
 
+    @Desugar
+    private record AbortRequest(String message, Throwable cause) {}
+
     public static boolean shutdown() {
         ReportedRun run = current();
         if (run == null) return false;
-        run.abortAndFinish("Server stopped before reported run completion", null, false);
+        AbortRequest request = run.abortRequest.get();
+        if (request == null) run.stopAndFinish("Server stopped before reported run completion", null, false);
+        else run.stopAndFinish(request.message(), request.cause(), false);
         return true;
+    }
+
+    /** Records an integrated-server crash before its tick loop and lifecycle callbacks stop */
+    public static void crashed(Throwable cause) {
+        ReportedRun run = current();
+        if (run != null) run.stopAndFinish("Integrated server crashed before reported run completion", cause, true);
+    }
+
+    /** Publishes a cancellation request from another thread without touching tests or report files */
+    public static boolean requestAbort(String message) {
+        ReportedRun run = current();
+        if (run == null) return false;
+        run.abortRequest.compareAndSet(null, new AbortRequest(Objects.requireNonNull(message, "message"), null));
+        return true;
+    }
+
+    /** Hands the crash to the server thread even when shutdown happens before the next tick */
+    public static void clientCrashed(Throwable cause) {
+        ReportedRun run = current();
+        if (run != null) {
+            AbortRequest crash = new AbortRequest("Client crashed before reported run completion", cause);
+            run.abortRequest.updateAndGet(previous -> previous == null || previous.cause() == null ? crash : previous);
+        }
+    }
+
+    static void pollAbortRequest() {
+        ReportedRun run = current();
+        if (run == null) return;
+        AbortRequest request = run.abortRequest.getAndSet(null);
+        if (request != null) run.abortAndFinish(request.message(), request.cause(), true);
     }
 
     public static synchronized RunResult lastResult() {
@@ -136,6 +179,7 @@ public final class ReportedRun {
     }
 
     private void startClaimed() {
+        elapsed.start();
         List<IssueResult> blockingIssues = Objects
             .requireNonNull(configurationIssues.get(), "configurationIssues.get()");
         if (!blockingIssues.isEmpty()) {
@@ -253,6 +297,10 @@ public final class ReportedRun {
             batchInstances.add(inst);
         }
 
+        if (HorizonQAProperties.clientTestsEnabled()) {
+            runClientTest(batchInstances, 0, idx, world);
+            return;
+        }
         runner.run(batchInstances, () -> {
             invokeOwedAfterHooks();
             runNextBatchOrFinish(idx);
@@ -272,29 +320,68 @@ public final class ReportedRun {
         }
     }
 
+    private void runClientTest(List<GameTestInstance> instances, int index, int batchIndex, WorldServer world) {
+        if (index == instances.size()) {
+            invokeOwedAfterHooks();
+            runNextBatchOrFinish(batchIndex);
+            return;
+        }
+        GameTestInstance instance = instances.get(index);
+        runner.run(Collections.singletonList(instance), () -> {
+            if (instance.getCleanupFailureCause() != null) {
+                abortAndFinish("Client teardown failed", instance.getCleanupFailureCause(), true);
+                return;
+            }
+            runClientTest(instances, index + 1, batchIndex, world);
+        });
+        resultEntries.add(ResultEntry.instance(instance));
+        instance.start(world);
+    }
+
     private void abortAndFinish(String message, Throwable cause, boolean allowExit) {
-        if (finishing || finished) return;
-        IssueResult rootIssue = executionAbortedIssue(message, cause);
-        issues.add(rootIssue);
+        if (finishing || finished || abortIssue != null) return;
+        abortIssue = executionAbortedIssue(message, cause);
+        issues.add(abortIssue);
         try {
-            runner.abortIfActive(message, cause);
+            runner.abortIfActive(message, cause, () -> finishAbort(allowExit));
         } catch (Error e) {
             if (FatalErrors.isFatal(e)) {
                 cleanupAfterFatal(message, e);
                 throw e;
             }
             issues.add(cleanupIssue("Execution cleanup failed: " + errorMessage(e), e));
+            stopAndFinish(message, cause, allowExit);
         } catch (RuntimeException e) {
             issues.add(cleanupIssue("Execution cleanup failed: " + errorMessage(e), e));
+            stopAndFinish(message, cause, allowExit);
         }
+    }
+
+    private void stopAndFinish(String message, Throwable cause, boolean allowExit) {
+        if (finishing || finished) return;
+        try {
+            runner.abortAndRelease(message, cause);
+        } catch (RuntimeException | Error cleanupError) {
+            FatalErrors.rethrow(cleanupError);
+            issues.add(cleanupIssue("Execution cleanup failed: " + errorMessage(cleanupError), cleanupError));
+        }
+        if (abortIssue == null) {
+            abortAndFinish(message, cause, allowExit);
+        } else {
+            finishAbort(allowExit);
+        }
+    }
+
+    private void finishAbort(boolean allowExit) {
+        if (finishing || finished) return;
         invokeOwedAfterHooks();
-        addUnstartedCases(rootIssue);
+        addUnstartedCases(abortIssue);
         finish(reportOutputsReady, allowExit && exitWhenComplete);
     }
 
     private void cleanupAfterFatal(String message, Error cause) {
         try {
-            runner.abortIfActive(message, cause);
+            runner.abortAndRelease(message, cause);
         } catch (Throwable ignored) {}
         try {
             invokeOwedAfterHooks();
@@ -336,7 +423,9 @@ public final class ReportedRun {
             invokeOwedAfterHooks();
             releaseChunks();
 
-            RunResult result = RunResult.completedCases(mode, collectCaseResults(), issues, junitReportFile.getPath());
+            elapsed.finish(abortIssue != null);
+            RunResult result = RunResult.completedCases(mode, collectCaseResults(), issues, junitReportFile.getPath())
+                .withElapsed(elapsed.snapshot());
             result = writeFiles ? RunReportWriter.write(result, junitReportFile, statusReportFile, LOG)
                 : RunReportWriter.writeConsole(result, LOG);
             publish(result);
@@ -349,8 +438,7 @@ public final class ReportedRun {
                     result.requiredFailures(),
                     result.incomplete(),
                     result.infrastructureErrors());
-                FMLCommonHandler.instance()
-                    .exitJava(result.exitCode(), false);
+                HorizonQAMod.proxy.finishRun(result);
             }
         } finally {
             finishing = false;
@@ -638,7 +726,39 @@ public final class ReportedRun {
     }
 
     private static synchronized void clearCurrent(ReportedRun run) {
-        if (currentRun == run) currentRun = null;
+        if (currentRun == run) {
+            currentRun = null;
+            progressText = null;
+        }
+    }
+
+    /** Safely published text for the client window title. No live server objects cross threads */
+    public static String progressText() {
+        return progressText;
+    }
+
+    static void updateProgress() {
+        ReportedRun run = current();
+        if (run == null || run.finishing || run.finished) return;
+        long now = System.nanoTime();
+        if (run.lastProgressNanos != 0 && now - run.lastProgressNanos < TimeUnit.SECONDS.toNanos(2)) return;
+        run.lastProgressNanos = now;
+        int completed = 0;
+        int active = 0;
+        GameTestInstance observed = null;
+        for (ResultEntry entry : run.resultEntries) {
+            if (entry.instance == null || entry.instance.isDone()) {
+                completed++;
+            } else {
+                active++;
+                if (observed == null) observed = entry.instance;
+            }
+        }
+        String text = "Horizon QA " + Math.min(completed + 1, run.totalTests) + "/" + run.totalTests;
+        if (observed != null) text += " " + observed.describeProgress();
+        if (active > 1) text += " | " + active + " active tests";
+        progressText = text;
+        LOG.info(text);
     }
 
     private static synchronized void publish(RunResult result) {
