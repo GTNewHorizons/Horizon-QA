@@ -120,6 +120,7 @@ final class GridSweeper {
                 }
             }
             modified = true;
+            StructureObserverCompat.notifySectionChanged(world, cx, sy, cz);
         }
 
         Map<ChunkPosition, TileEntity> teMap = chunk.chunkTileEntityMap;
