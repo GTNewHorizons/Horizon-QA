@@ -226,6 +226,18 @@ public final class HorizonQAProperties {
         return resolveServerFile(workingDirectory, DEFAULT_JUNIT_REPORT);
     }
 
+    /** Directory for files written by one test, next to the JUnit report */
+    public static File artifactDirectory(String testId) {
+        return artifactDirectory(junitReportFile(), testId);
+    }
+
+    static File artifactDirectory(File junitReport, String testId) {
+        return new File(
+            junitReport.getAbsoluteFile()
+                .getParentFile(),
+            "artifacts/" + testId.replaceAll("[^a-zA-Z0-9._-]", "_"));
+    }
+
     public static File statusReportFile() {
         return statusReportFile(PARSED, new File(System.getProperty("user.dir", ".")));
     }

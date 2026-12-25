@@ -29,7 +29,7 @@ abstract class RunTests extends DefaultTask {
     abstract Property<String> getReportDir()
     @Optional @Input @Option(option = 'retained-runs', description = 'Completed runs to retain per report parent, default 5')
     abstract Property<String> getRetainedRuns()
-    @Optional @Input @Option(option = 'keep-runtime-files', description = 'Retain the game directory and classpath snapshot until the run expires')
+    @Optional @Input @Option(option = 'keep-runtime-files', description = 'Retain the full game directory and classpath to inspect a failure. Tests keep files with helper.artifact(...)')
     abstract Property<Boolean> getKeepRuntimeFiles()
     @Input @Option(option = 'timeout-seconds', description = 'Deadline including build preparation')
     abstract Property<String> getTimeoutSeconds()

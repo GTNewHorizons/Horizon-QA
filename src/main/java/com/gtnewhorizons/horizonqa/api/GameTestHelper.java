@@ -1,9 +1,15 @@
 package com.gtnewhorizons.horizonqa.api;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletionStage;
 import java.util.function.BooleanSupplier;
@@ -28,6 +34,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.IFluidHandler;
 
+import com.gtnewhorizons.horizonqa.HorizonQAProperties;
 import com.gtnewhorizons.horizonqa.api.event.EventLog;
 import com.gtnewhorizons.horizonqa.api.gt.GTNHGameTestHelper;
 import com.gtnewhorizons.horizonqa.internal.GameTestInstance;
@@ -54,6 +61,7 @@ public class GameTestHelper {
     private final int originX;
     private final int originY;
     private final int originZ;
+    private final Set<String> artifacts = new HashSet<>();
     private GTNHGameTestHelper gtnh;
 
     public GameTestHelper(GameTestInstance instance, WorldServer world, int originX, int originY, int originZ) {
@@ -203,6 +211,33 @@ public class GameTestHelper {
     /** Adds a diagnostic line to this test's report. Call only from the server test thread */
     public void recordDiagnostic(String message) {
         instance.addDiagnostic(message);
+    }
+
+    /**
+     * Returns where this test should write a file that must outlive the run, such as measurements or a data dump.
+     * The file belongs to this test and lies in {@code artifacts/<test id>/} next to the reports. Its path is added
+     * to the test's report. This method creates the directory but not the file.
+     *
+     * <p>
+     * Don't write such files by a relative path. They end up in the game directory, which the portable launcher
+     * removes after the run. Call only from the server test thread.
+     *
+     * @param name simple file name of letters, digits, dots, dashes and underscores, such as {@code "energy.csv"}
+     */
+    public File artifact(String name) {
+        if (name == null || !name.matches("[a-zA-Z0-9][a-zA-Z0-9._-]*")) {
+            throw new IllegalArgumentException("Artifact must be a simple file name: " + name);
+        }
+        File file = new File(HorizonQAProperties.artifactDirectory(getTestId()), name);
+        try {
+            Files.createDirectories(
+                file.getParentFile()
+                    .toPath());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot create the artifact directory for " + file, e);
+        }
+        if (artifacts.add(name)) recordDiagnostic("artifact=" + file);
+        return file;
     }
 
     /**

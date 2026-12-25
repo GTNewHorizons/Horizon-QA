@@ -102,7 +102,20 @@ Both supervised tasks default to fresh directories under the consumer's `build/h
 
 ## Storage and retention
 
-The portable launcher removes `game/` and `classpath/` after its owned processes stop, for successful and failed launches alike. JSON/XML reports, screenshots, launch logs and thread dumps remain. Game logs and crash reports are copied to `diagnostics/logs/` and `diagnostics/crash-reports/` before removal. Use `--keep-runtime-files` to retain the full game and classpath for debugging, or `--no-keep-runtime-files` to override a repository default.
+The portable launcher removes `game/` and `classpath/` after its owned processes stop, for successful and failed launches alike. JSON/XML reports, `artifacts/`, launch logs and thread dumps remain. Game logs and crash reports are copied to `diagnostics/logs/` and `diagnostics/crash-reports/` before removal.
+
+To keep a file written by a test, use [`helper.artifact(...)`](writing-tests.md#keeping-files-from-a-test). Don't use `--keep-runtime-files` for that. It retains the full game and classpath, often over 1 GB per run, and is meant for inspecting a specific failure. Don't set it permanently in scripts. `--no-keep-runtime-files` overrides a repository default.
+
+The server saves its world completely only while shutting down, after the tests end. If another run needs that world, copy it from `game/` in a `doLast` action of the launched Gradle task. It runs after the server exits and before the launcher removes `game/`:
+
+```groovy
+def savedWorld = providers.gradleProperty('savedWorld')
+tasks.named('runServer') {
+    doLast {
+        if (savedWorld.present) ant.copy(todir: savedWorld.get()) { fileset(dir: new File(workingDir, 'world')) }
+    }
+}
+```
 
 By default, only the five most recently completed runs are retained for the same consumer project under the same report parent directory. Older runs are removed in full, including their reports and any retained game. Successful and failed runs share this limit. Set a positive `--retained-runs N` to change it.
 

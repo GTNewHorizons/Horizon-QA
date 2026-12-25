@@ -387,6 +387,21 @@ public class HorizonQAPropertiesTest {
                 .toPath());
     }
 
+    @Test
+    public void artifactsOfEachTestLieNextToTheReport() {
+        Properties properties = new Properties();
+        properties.setProperty(HorizonQAProperties.REPORT_DIR_PROPERTY, "reports/ci");
+        HorizonQAProperties.ParsedProperties parsed = HorizonQAProperties.parse(properties);
+
+        assertEquals(
+            expectedPath("reports/ci/artifacts/mymod_Tests.energy_1_"),
+            HorizonQAProperties
+                .artifactDirectory(
+                    HorizonQAProperties.junitReportFile(parsed, temporaryFolder.getRoot()),
+                    "mymod:Tests.energy[1]")
+                .toPath());
+    }
+
     private void assertConfigIssue(HorizonQAProperties.ParsedProperties parsed, String property) {
         PropertyIssue issue = issueForProperty(parsed, property);
         assertEquals("config:" + property, issue.id());
