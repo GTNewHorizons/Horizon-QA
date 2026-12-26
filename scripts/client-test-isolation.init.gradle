@@ -147,6 +147,7 @@ gradle.projectsEvaluated {
             def serverSettings = new Properties()
             if (serverFile.isFile()) serverFile.withInputStream { serverSettings.load(it) }
             serverSettings.setProperty('online-mode', 'false')
+            serverSettings.setProperty('white-list', 'false')
             serverFile.withOutputStream { serverSettings.store(it, null) }
         }
         // The supervisor can let another build prepare now that this launch owns its project outputs
