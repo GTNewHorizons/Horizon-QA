@@ -23,6 +23,8 @@ import com.gtnewhorizons.horizonqa.internal.MultiplayerFiles.Reply;
 import com.gtnewhorizons.horizonqa.internal.MultiplayerFiles.Request;
 import com.gtnewhorizons.horizonqa.structure.TemplateException;
 
+import cpw.mods.fml.common.Loader;
+import cpw.mods.fml.common.LoaderState;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedInEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
@@ -133,6 +135,8 @@ public final class MultiplayerRun {
             return;
         }
         if (!listening) {
+            if (!Loader.instance()
+                .hasReachedState(LoaderState.SERVER_STARTED)) return;
             if (HorizonQAProperties.usesVoidWorld()) waitingPosition = prepareArrivalPad(
                 MinecraftServer.getServer()
                     .worldServerForDimension(0));
