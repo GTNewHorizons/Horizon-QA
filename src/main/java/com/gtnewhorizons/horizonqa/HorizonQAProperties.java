@@ -32,6 +32,9 @@ public final class HorizonQAProperties {
     public static final int MAX_TURBO_MULTIPLIER = 100;
     private static final GridOrigin DEFAULT_GRID_ORIGIN = new GridOrigin(0, 64, 0);
 
+    /** Identifies reports from the same supervised game process, or null for a direct launch */
+    public static final String LAUNCH_ID = System.getProperty("horizonqa.launchId");
+
     private static final ParsedProperties PARSED = parse();
 
     private HorizonQAProperties() {}
@@ -221,6 +224,18 @@ public final class HorizonQAProperties {
                 .toFile();
         }
         return resolveServerFile(workingDirectory, DEFAULT_JUNIT_REPORT);
+    }
+
+    /** Directory for files written by one test, next to the JUnit report */
+    public static File artifactDirectory(String testId) {
+        return artifactDirectory(junitReportFile(), testId);
+    }
+
+    static File artifactDirectory(File junitReport, String testId) {
+        return new File(
+            junitReport.getAbsoluteFile()
+                .getParentFile(),
+            "artifacts/" + testId.replaceAll("[^a-zA-Z0-9._-]", "_"));
     }
 
     public static File statusReportFile() {

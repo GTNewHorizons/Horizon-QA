@@ -1,5 +1,8 @@
 package com.gtnewhorizons.horizonqa.examples.tests;
 
+import java.io.IOException;
+import java.io.PrintWriter;
+
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.passive.EntityChicken;
 import net.minecraft.init.Blocks;
@@ -233,6 +236,21 @@ public class HelperApiTests {
             }
             return false;
         });
+    }
+
+    @GameTest(timeoutTicks = 20)
+    public static void keepsMeasurements(GameTestHelper helper) throws IOException {
+        helper.setBlock(0, 0, 0, Blocks.chest);
+        helper.insertItem(0, 0, 0, new ItemStack(Items.diamond, 5));
+        IInventory chest = (IInventory) helper.assertTileEntityPresent(0, 0, 0);
+        try (PrintWriter csv = new PrintWriter(helper.artifact("chest.csv"), "UTF-8")) {
+            csv.println("slot,items");
+            for (int slot = 0; slot < chest.getSizeInventory(); slot++) {
+                ItemStack stack = chest.getStackInSlot(slot);
+                csv.println(slot + "," + (stack == null ? 0 : stack.stackSize));
+            }
+        }
+        helper.succeed();
     }
 
     @GameTest(timeoutTicks = 5, required = false)

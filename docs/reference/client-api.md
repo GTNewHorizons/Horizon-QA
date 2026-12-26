@@ -5,7 +5,7 @@ description: Look up scenario, live-target, window and low-level client contract
 
 # Client API
 
-Client types live in `com.gtnewhorizons.horizonqa.api.client`. Use the [client test guide](../guide/client-tests.md) for examples and its [direct Gradle command](../guide/client-tests.md#run-through-gradle) to run them. Javadoc contains every overload.
+Client types live in `com.gtnewhorizons.horizonqa.api.client`. Use the [client test guide](../guide/client-tests.md) for examples and [portable tools](../guide/client-tools.md) for launch and verification. Javadoc contains every overload.
 
 ## Sessions and target observations
 
@@ -25,6 +25,8 @@ A `ClientTarget` resolver receives the window currently being observed and runs 
 
 | Scenario method | Contract |
 |---|---|
+| `sound(enabled)` | Override effective playback on the client thread, restore the run default at teardown, and leave saved volumes intact |
+| `mobs(enabled)` | Allow or block living mobs across scratch-world dimensions on the server thread, remove existing mobs when disabling, and disable again at teardown |
 | `useHeldItem()` | Use the equipped item through its configured world-input binding |
 | `awaitScreen(type)` | Wait until the active screen has the requested type |
 | `hover(target)` | Move to a live target and wait for its rendered hit test without pressing a button |
@@ -35,6 +37,7 @@ A `ClientTarget` resolver receives the window currently being observed and runs 
 | `capture(checkpoint)` | Wait for a rendered PNG checkpoint to be written |
 | `resizeWindow(width, height)` | Resize the existing OS window, await normal game resize handling and a rendered frame |
 | `client(label, action)`, `server(label, action)` | Run a custom action once on the indicated thread |
+| `waitTicks(n)` | Delay the next step by a positive number of integrated-server ticks. Accepts `step(label)` and rejects `withinTicks(n)` |
 | `awaitClient(label, assertion)`, `awaitServer(label, assertion)` | Retry assertions on the indicated thread |
 | `awaitServerAccelerated(label, multiplier, assertion)` | Retry server assertions while requesting accelerated full server ticks |
 | `async(label, action)`, `awaitAsync(label, assertion)` | Await custom asynchronous work once or retry completed assertion failures |

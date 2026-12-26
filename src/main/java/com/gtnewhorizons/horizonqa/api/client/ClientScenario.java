@@ -8,6 +8,7 @@ import java.util.function.Function;
 
 import net.minecraft.client.gui.GuiScreen;
 
+import com.gtnewhorizons.horizonqa.client.ClientTestRuntime;
 import com.gtnewhorizons.horizonqa.client.FrameCapture;
 import com.gtnewhorizons.horizonqa.client.LwjglInput;
 import com.gtnewhorizons.horizonqa.client.LwjglWindow;
@@ -46,7 +47,7 @@ public final class ClientScenario {
         return this;
     }
 
-    /** Overrides the budget of the next bounded step only. Synchronous server actions have no tick budget */
+    /** Overrides the next bounded step's budget. Synchronous server actions and fixed intervals have no step budget */
     public ClientScenario withinTicks(int ticks) {
         checkOpen();
         validateTicks(ticks);
@@ -59,6 +60,23 @@ public final class ClientScenario {
         checkOpen();
         nextLabel = Objects.requireNonNull(label, "label");
         return this;
+    }
+
+    /**
+     * Enables configured audio levels or silences playback without changing saved options.
+     * Teardown restores the run's default, silent unless horizonqa.client.sound=true was explicitly supplied
+     */
+    public ClientScenario sound(boolean enabled) {
+        return client("sound " + enabled, c -> ClientTestRuntime.setSoundEnabled(enabled));
+    }
+
+    /**
+     * Allows or blocks animals and monsters, including explicit and modded spawns, in the scratch world.
+     * Initially disabled. Disabling also removes existing mobs in loaded dimensions, leaving players and other
+     * entity types untouched. Teardown disables mobs again, including after failure or cancellation
+     */
+    public ClientScenario mobs(boolean enabled) {
+        return server("mobs " + enabled, () -> ClientTestRuntime.setMobsEnabled(enabled));
     }
 
     /** Uses the equipped item through its configured world-input binding */
@@ -182,6 +200,23 @@ public final class ClientScenario {
         Objects.requireNonNull(action, "action");
         if (nextTimeout != null) throw new IllegalStateException("A synchronous server action has no tick budget");
         sequence.thenServerAction(takeLabel(label), action);
+        return this;
+    }
+
+    /**
+     * Delays the next step by the given number of integrated-server ticks from the preceding step's completion.
+     * Both game threads keep running. Use {@link #awaitClient} or {@link #awaitServer} for a readiness condition.
+     * The whole-test timeout still applies.
+     *
+     * @throws IllegalArgumentException if the interval is not positive
+     * @throws IllegalStateException    if a {@link #withinTicks} override is pending
+     */
+    public ClientScenario waitTicks(int ticks) {
+        checkOpen();
+        if (ticks <= 0) throw new IllegalArgumentException("Wait duration must be positive");
+        if (nextTimeout != null) throw new IllegalStateException("A fixed wait has no tick budget");
+        sequence.thenIdle(nextLabel, ticks);
+        nextLabel = null;
         return this;
     }
 

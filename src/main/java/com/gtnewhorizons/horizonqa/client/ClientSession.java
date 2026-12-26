@@ -53,12 +53,7 @@ public final class ClientSession {
     public ClientSession(GameTestHelper helper, Consumer<List<String>> windowDiagnostics) {
         this.windowDiagnostics = windowDiagnostics;
         frames = new FrameCapture(
-            new File(
-                HorizonQAProperties.junitReportFile()
-                    .getAbsoluteFile()
-                    .getParentFile(),
-                "artifacts/" + helper.getTestId()
-                    .replaceAll("[^a-zA-Z0-9._-]", "_")),
+            HorizonQAProperties.artifactDirectory(helper.getTestId()),
             file -> diagnostics.add("artifact=" + file.getAbsolutePath()));
     }
 
@@ -70,6 +65,7 @@ public final class ClientSession {
         if (!HorizonQAProperties.clientTestsEnabled()) throw new IllegalStateException("Client test mode is disabled");
         if (active != null) throw new IllegalStateException("Another client test still owns the screen");
         helper.afterTestAsync(100, () -> session.close(helper.hasFailed()));
+        helper.afterTest(() -> ClientTestRuntime.setMobsEnabled(false));
         helper.afterTest(() -> session.diagnostics.forEach(helper::recordDiagnostic));
         helper.onEachTick("client lifecycle", () -> {
             Throwable error = session.failure;
@@ -269,6 +265,7 @@ public final class ClientSession {
         List<Runnable> teardownActions = new ArrayList<>();
         teardownActions.add(LwjglInput::end);
         teardownActions.addAll(cleanup);
+        teardownActions.add(() -> ClientTestRuntime.setSoundEnabled(HorizonQAProperties.clientSoundEnabled()));
         teardownActions.add(
             () -> Minecraft.getMinecraft()
                 .displayGuiScreen(null));
