@@ -76,7 +76,7 @@ public abstract class MixinDedicatedServer {
 
     @Inject(method = "getAllowNether", at = @At("HEAD"), cancellable = true)
     private void gametest$disableNether(CallbackInfoReturnable<Boolean> cir) {
-        if (HorizonQAProperties.usesHeadlessServerBehavior()) {
+        if (HorizonQAProperties.usesHeadlessServerBehavior() && !MultiplayerFiles.server()) {
             cir.setReturnValue(false);
         }
     }

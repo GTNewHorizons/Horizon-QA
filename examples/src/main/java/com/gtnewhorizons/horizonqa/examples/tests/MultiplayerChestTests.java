@@ -21,7 +21,7 @@ public final class MultiplayerChestTests {
     static final String DEPOSIT_APPLE = "horizonqaexamples:depositApple";
     static final String SEES_APPLE = "horizonqaexamples:seeApple";
 
-    // A FullPack client may spend several seconds per frame initializing mods after joining
+    // A heavily modded client may spend several seconds per frame initializing mods after joining
     private static final int ARRIVAL_TICKS = 400;
 
     private MultiplayerChestTests() {}
