@@ -435,7 +435,7 @@ public class GameTestSequence {
                 try {
                     step.inFlight.join();
                 } catch (CompletionException e) {
-                    throwOriginal(e);
+                    GameTestSequence.<RuntimeException>rethrow(unwrapCompletion(e));
                 }
                 long delay = currentTick - step.scheduledTick;
                 step.complete(currentTick);
@@ -469,13 +469,13 @@ public class GameTestSequence {
         setFailureContext(step);
     }
 
-    private static void throwOriginal(Throwable error) {
+    static Throwable unwrapCompletion(Throwable error) {
         Throwable cause = error;
         while ((cause instanceof CompletionException || cause instanceof java.util.concurrent.ExecutionException)
             && cause.getCause() != null) {
             cause = cause.getCause();
         }
-        GameTestSequence.<RuntimeException>rethrow(cause);
+        return cause;
     }
 
     @SuppressWarnings("unchecked")

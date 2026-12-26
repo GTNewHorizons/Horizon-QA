@@ -71,7 +71,7 @@ public final class MultiplayerScenario {
         return await(player, id, argument, DEFAULT_TIMEOUT_TICKS);
     }
 
-    /** Retries only assertion failures within the given budget. Other exceptions fail the step immediately. */
+    /** Retries only assertion failures within the given budget. Other exceptions end the wait immediately. */
     public MultiplayerScenario await(EntityPlayerMP player, String id, String argument, int ticks) {
         String name = participant(player, id, argument);
         steps().thenWaitUntilAsync(

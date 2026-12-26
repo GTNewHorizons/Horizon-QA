@@ -10,9 +10,14 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.regex.Pattern;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
+
 import com.google.gson.Gson;
+import com.gtnewhorizons.horizonqa.api.GameTestAssumptionException;
+import com.gtnewhorizons.horizonqa.api.GameTestInfrastructureException;
 
 /** Exchanges requests and replies through the private directory of one supervised run. */
 public final class MultiplayerFiles {
@@ -121,14 +126,49 @@ public final class MultiplayerFiles {
 
     public static final class Reply {
 
-        public final String id;
-        public final String error;
-        public final boolean assertion;
+        private enum Outcome {
+            SUCCESS,
+            ASSERTION,
+            ASSUMPTION,
+            INFRASTRUCTURE,
+            FAILURE
+        }
 
-        public Reply(String id, String error, boolean assertion) {
+        public final String id;
+        private final Outcome outcome;
+        private final String error;
+        private final String infrastructureKind;
+
+        public Reply(String id, Throwable failure) {
             this.id = id;
-            this.error = error;
-            this.assertion = assertion;
+            Throwable cause = GameTestSequence.unwrapCompletion(failure);
+            if (cause == null) outcome = Outcome.SUCCESS;
+            else if (cause instanceof GameTestInfrastructureException) outcome = Outcome.INFRASTRUCTURE;
+            else if (cause instanceof GameTestAssumptionException) outcome = Outcome.ASSUMPTION;
+            else if (cause instanceof AssertionError) outcome = Outcome.ASSERTION;
+            else outcome = Outcome.FAILURE;
+            infrastructureKind = cause instanceof GameTestInfrastructureException infrastructure ? infrastructure.kind()
+                : null;
+            error = switch (outcome) {
+                case SUCCESS -> null;
+                case ASSUMPTION -> cause.getMessage();
+                default -> ExceptionUtils.getStackTrace(cause);
+            };
+        }
+
+        void complete(CompletableFuture<Void> result, String player, String action) {
+            if (outcome == Outcome.SUCCESS) {
+                result.complete(null);
+                return;
+            }
+            String message = player + " / " + action + ": " + error;
+            result.completeExceptionally(switch (outcome) {
+                case ASSERTION -> new AssertionError(message);
+                case ASSUMPTION -> new GameTestAssumptionException(message);
+                case INFRASTRUCTURE -> new GameTestInfrastructureException(infrastructureKind, message);
+                case FAILURE -> new IllegalStateException(message);
+                default -> throw new IllegalStateException("Unexpected client outcome: " + outcome);
+            });
         }
     }
 }

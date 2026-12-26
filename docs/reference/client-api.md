@@ -111,7 +111,9 @@ MultiplayerClient.registerSync(SEES_PLAYER, (client, name) -> {
 });
 ```
 
-Use `act(player, id)` for a click or other change that must happen once. Use `await(player, id)` for a check: only an `AssertionError` is retried, with at most one attempt in flight. Any other exception fails the step. Both accept an optional string argument and use a 100-server-tick budget. To override one step, pass the argument and tick count, for example `await(alice, SEES_PLAYER, "Bob", 150)`. Use `register` instead of `registerSync` when client work returns a completion stage, such as a queued click or screenshot.
+Use `act(player, id)` for a click or other change that must happen once. Use `await(player, id)` for a check. Only an `AssertionError` is retried, with at most one attempt in flight. Both accept an optional string argument and use a 100-server-tick budget. To override one step, pass the argument and tick count, for example `await(alice, SEES_PLAYER, "Bob", 150)`. Use `register` instead of `registerSync` when client work returns a completion stage, such as a queued click or screenshot.
+
+Client actions preserve the same verdicts as server steps, including when a completion stage fails. A `GameTestAssumptionException` skips the case. A `GameTestInfrastructureException` reports its original `kind` and sets exit code 2 even for an optional case. Other exceptions fail the step immediately.
 
 Use `server(label, action)` for fixture setup and `awaitServer(label, assertion)` for checks on the server. Each scenario positions its own players. The scenario registers cleanup for the participating clients. Action IDs must be namespaced and arguments must be non-null. The builder checks these when you schedule the step.
 

@@ -166,13 +166,7 @@ public final class MultiplayerRun {
                     .completeExceptionally(new IllegalStateException("Multiplayer client disconnected: " + player));
             } else if (reply != null && action.id.equals(reply.id)) {
                 pending.remove(player);
-                if (reply.error == null) {
-                    action.result.complete(null);
-                } else {
-                    String message = player + " / " + action.action + ": " + reply.error;
-                    action.result.completeExceptionally(
-                        reply.assertion ? new AssertionError(message) : new IllegalStateException(message));
-                }
+                reply.complete(action.result, player, action.action);
             }
         }
     }

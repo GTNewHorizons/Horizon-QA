@@ -3,7 +3,6 @@ package com.gtnewhorizons.horizonqa.client;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
 
@@ -13,8 +12,6 @@ import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.network.NetworkManager;
 import net.minecraft.util.IChatComponent;
-
-import org.apache.commons.lang3.exception.ExceptionUtils;
 
 import com.gtnewhorizons.horizonqa.HorizonQAMod;
 import com.gtnewhorizons.horizonqa.api.client.ClientTest;
@@ -155,13 +152,6 @@ public final class MultiplayerClientRuntime {
     }
 
     private void reply(Request request, Throwable failure) {
-        Throwable cause = failure;
-        while (cause instanceof CompletionException && cause.getCause() != null) cause = cause.getCause();
-        MultiplayerFiles.publish(
-            directory.resolve(request.id + ".reply.json"),
-            new Reply(
-                request.id,
-                cause == null ? null : ExceptionUtils.getStackTrace(cause),
-                cause instanceof AssertionError));
+        MultiplayerFiles.publish(directory.resolve(request.id + ".reply.json"), new Reply(request.id, failure));
     }
 }
