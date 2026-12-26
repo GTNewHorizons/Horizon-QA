@@ -34,9 +34,11 @@ import cpw.mods.fml.common.gameevent.TickEvent;
 /** Connects a test client to its owned loopback server and dispatches only registered local actions. */
 public final class MultiplayerClientRuntime {
 
+    private static final int MAX_LOGIN_ATTEMPTS = 3;
+
     private final Path directory = MultiplayerFiles.participant();
     private final Path previousReady = MultiplayerFiles.previousParticipantReady();
-    private boolean connecting;
+    private int loginAttempts;
     private NetworkManager playConnection;
     private long nextRequest = 1;
     private ClientTest session;
@@ -69,10 +71,15 @@ public final class MultiplayerClientRuntime {
                 .exitJava(failure == null ? 0 : 2, false);
             return;
         }
-        if (connecting && mc.currentScreen instanceof GuiDisconnected) {
-            disconnected(
-                ((GuiDisconnectedAccessor) mc.currentScreen).horizonqa$getDisconnectReason()
-                    .getUnformattedText());
+        if (loginAttempts > 0 && mc.currentScreen instanceof GuiDisconnected) {
+            String reason = ((GuiDisconnectedAccessor) mc.currentScreen).horizonqa$getDisconnectReason()
+                .getUnformattedText();
+            if (playConnection == null && loginAttempts < MAX_LOGIN_ATTEMPTS) {
+                HorizonQAMod.LOG.warn("Multiplayer login attempt {} failed: {}", loginAttempts, reason);
+                connect();
+            } else {
+                disconnected(reason);
+            }
             return;
         }
         if (playConnection != null && mc.theWorld == null
@@ -81,23 +88,27 @@ public final class MultiplayerClientRuntime {
             disconnected(reason == null ? "Client left the multiplayer world" : reason.getUnformattedText());
             return;
         }
-        if (!connecting && Loader.instance()
+        if (loginAttempts == 0 && Loader.instance()
             .hasReachedState(LoaderState.AVAILABLE)
             && (previousReady == null || Files.isRegularFile(previousReady))
             && Files.isRegularFile(
                 MultiplayerFiles.directory()
                     .resolve("server-ready"))) {
-            connecting = true;
             mc.gameSettings.guiScale = 1;
-            FMLClientHandler forge = FMLClientHandler.instance();
-            forge.setupServerList();
-            forge.connectToServer(
-                new GuiMainMenu(),
-                new ServerData("Horizon-QA", "127.0.0.1:" + MultiplayerFiles.port()));
+            FMLClientHandler.instance()
+                .setupServerList();
+            connect();
         }
         if (playConnection == null && mc.thePlayer != null && mc.theWorld != null) mc.displayGuiScreen(null);
         if (playConnection != null && mc.theWorld != null) dispatch();
         ClientSession.tick(ClientTaskQueue.Phase.END);
+    }
+
+    private void connect() {
+        loginAttempts++;
+        HorizonQAMod.LOG.info("Multiplayer login attempt {}/{}", loginAttempts, MAX_LOGIN_ATTEMPTS);
+        FMLClientHandler.instance()
+            .connectToServer(new GuiMainMenu(), new ServerData("Horizon-QA", "127.0.0.1:" + MultiplayerFiles.port()));
     }
 
     @SubscribeEvent
@@ -107,7 +118,7 @@ public final class MultiplayerClientRuntime {
             return;
         }
         Minecraft mc = Minecraft.getMinecraft();
-        if (playConnection == null && connecting && mc.theWorld != null && mc.thePlayer != null) {
+        if (playConnection == null && loginAttempts > 0 && mc.theWorld != null && mc.thePlayer != null) {
             playConnection = mc.getNetHandler()
                 .getNetworkManager();
             MultiplayerFiles.publish(directory.resolve("ready"), true);
