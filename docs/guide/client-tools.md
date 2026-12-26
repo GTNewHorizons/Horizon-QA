@@ -73,7 +73,6 @@ A production pack task can expose a `runtimeMods` task property of type `Configu
 before launch. For such tasks, pass the production HQA JAR through `--runtime-mod`, without the `-dev` classifier.
 Repeat `--runtime-mod` for additional production JARs. Relative paths start at the consumer build root (`--project-root`), even for a subproject task such as `:pack:runClient`. The init script adds them to `runtimeMods`, leaving
 development dependencies unchanged. Build the consumer's scenarios into its production test artifact as well.
-For example, select `--client-task :runFullPack` or `--server-task :runFullPackServer` when those tasks are available.
 The pack task owns materializing the pack, while HQA owns the report directory, process supervision and cleanup.
 
 Use repeatable `--gradle-argument=-PusesMixinDebug=false` options for additional target build arguments. Each value remains one argument, without shell interpolation. Do not override client mode, selection, game directory, launch identity or report directory. The target build uses a private, single-use Gradle daemon so the supervisor never terminates a shared daemon.
