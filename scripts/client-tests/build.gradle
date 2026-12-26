@@ -146,8 +146,10 @@ abstract class RunTests extends DefaultTask {
             owned.put(worker.pid(), worker.toHandle())
             if (preparedReport != null && waitForSnapshot(report, worker, clients.values(), owned, deadline)) {
                 Files.createDirectory(preparedReport.toPath())
-                Process preparation = startRuntime(root, preparedReport, preparationTask, true,
-                    managedArguments.findAll { name, value -> !name.startsWith('--mcJvmArgs=') }, null)
+                Path descriptor = preparedReport.toPath().resolve('classpath/launch/client.json')
+                def preparationArguments = managedArguments.findAll { name, value -> !name.startsWith('--mcJvmArgs=') }
+                preparationArguments['-PhorizonQaClientLaunchFile'] = descriptor.toString()
+                Process preparation = startRuntime(root, preparedReport, preparationTask, true, preparationArguments, null)
                 owned.put(preparation.pid(), preparation.toHandle())
                 while (preparation.isAlive() && worker.isAlive() && System.nanoTime() < deadline) {
                     collectDescendants(owned)
@@ -159,7 +161,7 @@ abstract class RunTests extends DefaultTask {
                     } else {
                         preparationLock.release()
                         preparationLock = null
-                        def plan = PreparedClientLaunch.read(new File(preparedReport, 'game').toPath())
+                        def plan = PreparedClientLaunch.read(preparedReport.toPath().resolve('game'), descriptor)
                         Map<String, ProcessBuilder> launches = plan.prepareClients(clientReports, managedArguments, deadline)
                         if (launches == null) {
                             summary.timedOut = true
@@ -457,6 +459,7 @@ abstract class RunTests extends DefaultTask {
         parsed.option('P').values.each { argument ->
             String name = '-P' + argument.split('=', 2)[0]
             if (managed.containsKey(name) || name in ['-PhorizonQaClientTask', '-PhorizonQaClientReportDir',
+                '-PhorizonQaClientLaunchFile',
                 '-PhorizonQaServerTask', '-PhorizonQaServerReportDir', '-PhorizonQaAcceptEula'])
                 throw new GradleException('The launcher manages ' + name)
         }
@@ -564,14 +567,12 @@ abstract class RunTests extends DefaultTask {
 
 class PreparedClientLaunch {
     private final Path game
-    private final Path launchFiles
     private final String javaExecutable
     private final List<String> jvmArguments
     private final List<String> javaEntry
     private final List<String> gameArguments
 
-    static PreparedClientLaunch read(Path game) {
-        Path descriptor = game.resolve('.gtnh/launch/client.json')
+    static PreparedClientLaunch read(Path game, Path descriptor) {
         if (!Files.isRegularFile(descriptor))
             throw new GradleException('Client preparation did not write ' + descriptor)
         def plan = new JsonSlurper().parse(descriptor.toFile(), 'UTF-8')
@@ -582,12 +583,11 @@ class PreparedClientLaunch {
                 }) {
             throw new GradleException('Invalid prepared client descriptor: ' + descriptor)
         }
-        new PreparedClientLaunch(game, plan)
+        new PreparedClientLaunch(game, descriptor.parent, plan)
     }
 
-    private PreparedClientLaunch(Path game, Map plan) {
+    private PreparedClientLaunch(Path game, Path launchFiles, Map plan) {
         this.game = game
-        launchFiles = game.resolve('.gtnh/launch')
         javaExecutable = plan.javaExecutable
         gameArguments = plan.args
         Path java = Path.of(javaExecutable)
@@ -641,11 +641,9 @@ class PreparedClientLaunch {
 
     private void copyGame(Path instance) {
         Path source = game
-        Path shared = launchFiles
         Files.walkFileTree(source, new SimpleFileVisitor<Path>() {
             @Override
             FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) {
-                if (directory == shared) return FileVisitResult.SKIP_SUBTREE
                 Files.createDirectory(instance.resolve(source.relativize(directory)))
                 return FileVisitResult.CONTINUE
             }
