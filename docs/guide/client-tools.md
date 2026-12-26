@@ -97,7 +97,9 @@ Use the same distribution and supervisor for server tests:
     --tests mymod:MachineTests --accept-eula
 ```
 
-`--accept-eula` explicitly accepts the [Minecraft EULA](https://www.minecraft.net/eula) for the fresh test server. Without it, the launcher refuses to start a server. The owned game directory receives `eula.txt` and `server.properties` with `online-mode=false`, avoiding RFG's interactive setup prompts. Horizon-QA automatic CI server behavior skips network binding.
+`--accept-eula` explicitly accepts the [Minecraft EULA](https://www.minecraft.net/eula) for the fresh test server. Without it, the launcher refuses to start a server.
+
+In the isolated game directory, the launcher writes `eula.txt` and sets `online-mode=false` and `white-list=false` in `server.properties`. This avoids RFG's interactive setup prompts and lets test players join even when the pack enables a whitelist. Other server properties are preserved. `runServerTests` skips network binding. `runMultiplayerTests` binds only to loopback.
 
 Server launches use `horizonqa.client=false`, CI mode, a void world, automatic execution and shutdown. Their default target is `:examples:runServer`, configurable with `--server-task` or `horizonQaServerTask`. `horizonQaServerReportDir` configures their report directory. They share selectors, deadlines, process ownership, verification, storage options and retention with `runClientTests`. Window arguments and audio options apply only to clients. A server that exceeds its external deadline is terminated after the shutdown grace period, without the client's orderly-cancellation marker.
 
