@@ -14,6 +14,7 @@ import com.gtnewhorizons.horizonqa.client.LwjglInput;
 import com.gtnewhorizons.horizonqa.client.LwjglWindow;
 import com.gtnewhorizons.horizonqa.internal.GameTestSequence;
 import com.gtnewhorizons.horizonqa.internal.GameTestSequence.StepOperation;
+import com.gtnewhorizons.horizonqa.internal.ScratchWorldMobs;
 
 /**
  * Fluent authoring for one client test, backed by its existing server-owned sequence.
@@ -76,7 +77,7 @@ public final class ClientScenario {
      * entity types untouched. Teardown disables mobs again, including after failure or cancellation
      */
     public ClientScenario mobs(boolean enabled) {
-        return server("mobs " + enabled, () -> ClientTestRuntime.setMobsEnabled(enabled));
+        return server("mobs " + enabled, () -> ScratchWorldMobs.INSTANCE.setEnabled(enabled));
     }
 
     /** Uses the equipped item through its configured world-input binding */
