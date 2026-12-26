@@ -15,6 +15,7 @@ import javax.annotation.Nonnull;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.world.WorldServer;
 
+import com.gtnewhorizons.horizonqa.HorizonQAProperties;
 import com.gtnewhorizons.horizonqa.internal.GameTestRunner;
 import com.gtnewhorizons.horizonqa.internal.ScratchWorldMobs;
 
@@ -36,10 +37,20 @@ public final class ManualSession implements AutoCloseable {
         this.player = player;
     }
 
-    /** Acquires execution before setup. Call on the server thread after the integrated player is ready. */
+    /**
+     * Acquires execution before setup. Call on the server thread after the integrated player is ready.
+     *
+     * @throws IllegalArgumentException if the world and player do not belong to the active manual laboratory
+     */
     @Nonnull
     public static ManualSession open(@Nonnull WorldServer world, @Nonnull EntityPlayerMP player,
         @Nonnull Consumer<ManualSession> setup) {
+        if (!ScratchWorldMobs.INSTANCE.owns(world) || player.worldObj != world
+            || HorizonQAProperties.manualSessionId()
+                .isEmpty()) {
+            throw new IllegalArgumentException(
+                "Manual sessions require the player and scratch world of an active laboratory");
+        }
         ManualSession session = new ManualSession(world, player);
         if (!session.runner.tryStartManual(() -> {
             session.onClose(() -> ScratchWorldMobs.INSTANCE.setEnabled(false));

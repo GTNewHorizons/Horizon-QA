@@ -379,6 +379,8 @@ Do not launch labs through `runClientTests`, which owns a finite automated CI ru
 
 ### Session ownership and cleanup
 
+The launcher opens the session for the selected setup. `ManualSession.open` rejects a world outside the active laboratory's scratch save or a player in another world before it runs setup. Mob rule changes and cleanup affect only dimensions of that scratch save.
+
 Setup, `onTick` callbacks and `onClose` callbacks run on the server thread. `world()` and `player()` expose real server objects. Queue client work through the consumer's client-thread mechanism instead of touching client state on the server thread. Automated `ClientTest` sessions cannot attach in lab mode.
 
 Register `onClose` before changing a fixture or global state. A lab does not automatically snapshot and restore arbitrary mutations. Callbacks run in reverse registration order, including after failed setup, and all callbacks are attempted even if one fails. Keep shared registries and player data recoverable.
