@@ -48,7 +48,7 @@ public final class ClientScenario {
         return this;
     }
 
-    /** Overrides the budget of the next bounded step only. Synchronous server actions have no tick budget */
+    /** Overrides the next bounded step's budget. Synchronous server actions and fixed intervals have no step budget */
     public ClientScenario withinTicks(int ticks) {
         checkOpen();
         validateTicks(ticks);
@@ -201,6 +201,23 @@ public final class ClientScenario {
         Objects.requireNonNull(action, "action");
         if (nextTimeout != null) throw new IllegalStateException("A synchronous server action has no tick budget");
         sequence.thenServerAction(takeLabel(label), action);
+        return this;
+    }
+
+    /**
+     * Delays the next step by the given number of integrated-server ticks from the preceding step's completion.
+     * Both game threads keep running. Use {@link #awaitClient} or {@link #awaitServer} for a readiness condition.
+     * The whole-test timeout still applies.
+     *
+     * @throws IllegalArgumentException if the interval is not positive
+     * @throws IllegalStateException    if a {@link #withinTicks} override is pending
+     */
+    public ClientScenario waitTicks(int ticks) {
+        checkOpen();
+        if (ticks <= 0) throw new IllegalArgumentException("Wait duration must be positive");
+        if (nextTimeout != null) throw new IllegalStateException("A fixed wait has no tick budget");
+        sequence.thenIdle(nextLabel, ticks);
+        nextLabel = null;
         return this;
     }
 

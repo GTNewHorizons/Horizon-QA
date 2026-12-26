@@ -32,6 +32,14 @@ public class GameTestSequence {
     }
 
     public GameTestSequence thenIdle(int ticks) {
+        return thenIdle(null, ticks);
+    }
+
+    /**
+     * Advances the schedule by a nonnegative tick count. A positive interval appears in reports under the supplied
+     * label.
+     */
+    public GameTestSequence thenIdle(String label, int ticks) {
         if (ticks < 0) throw new IllegalArgumentException("ticks must not be negative");
         currentScheduledTick += ticks;
         if (ticks > 0) {
@@ -41,7 +49,7 @@ public class GameTestSequence {
                 -1,
                 TestPhase.END,
                 StepKind.IDLE,
-                "idle " + ticks + " ticks",
+                label == null ? "idle " + ticks + " ticks" : normalizeLabel(label),
                 captureSource(),
                 () -> {},
                 false,

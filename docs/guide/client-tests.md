@@ -160,6 +160,24 @@ ClientTest.scenario(helper)
 
 `step(label)` overrides only the next step's description, including an explicit custom label. `withinTicks(n)` overrides only the next bounded step's budget. In this example the click has 160 ticks, and the assertion returns to the 80-tick default. Budgets must be positive. A synchronous `server` action has no tick budget, so placing `withinTicks` before it is rejected. Consume pending options before `succeed()`.
 
+### Waiting a fixed number of ticks
+
+Use `waitTicks(n)` when the interval itself matters. For example, `ClientInputTests.probeStaysOpenAcrossServerTicks` checks the same screen before and after a measured interval.
+
+```java
+scenario.awaitScreen(Probe.class)
+    .step("keep the probe open for five server ticks")
+    .waitTicks(5)
+    .client("check the probe", client -> client.screen(Probe.class))
+    .succeed();
+```
+
+The [sequence](sequences.md) counts simulated server ticks from the preceding step's completion. The client continues rendering independently. The interval must be positive and counts toward the whole-test timeout. It has no separate step budget, so `withinTicks` before `waitTicks` is rejected.
+
+If `waitTicks(5)` starts at tick 10, the next step can run at tick 15. The [report](ci.md) counts both endpoints in `simulationTicks`, so this interval appears as 6 ticks.
+
+For readiness, use `awaitScreen`, `awaitClient` or `awaitServer` to check the actual state. A fixed interval cannot guarantee that a screen rendered or a machine finished.
+
 ### Accelerating server-state waits
 
 Use an explicitly accelerated wait for long server-owned work such as construction or smelting:
