@@ -20,6 +20,31 @@ public final class ClientInputTests {
 
     private ClientInputTests() {}
 
+    @GameTest(timeoutTicks = 200)
+    public static void probeStaysOpenAcrossServerTicks(GameTestHelper helper) {
+        long[] openedAt = new long[1];
+        ClientTest.scenario(helper)
+            .client(
+                "open input probe",
+                c -> Minecraft.getMinecraft()
+                    .displayGuiScreen(new Probe()))
+            .awaitScreen(Probe.class)
+            .server(
+                "record the server tick",
+                () -> openedAt[0] = helper.getWorld()
+                    .getTotalWorldTime())
+            .step("keep the probe open for five server ticks")
+            .waitTicks(5)
+            .server(
+                "check elapsed ticks",
+                () -> helper.assertEquals(
+                    5L,
+                    helper.getWorld()
+                        .getTotalWorldTime() - openedAt[0]))
+            .client("check the probe", c -> c.screen(Probe.class))
+            .succeed();
+    }
+
     @GameTest(timeoutTicks = 400)
     public static void eventsMatchPolledState(GameTestHelper helper) {
         ClientTarget handle = ClientTarget
