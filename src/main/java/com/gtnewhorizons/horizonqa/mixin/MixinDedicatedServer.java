@@ -17,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.gtnewhorizons.horizonqa.HorizonQAMod;
 import com.gtnewhorizons.horizonqa.HorizonQAProperties;
+import com.gtnewhorizons.horizonqa.internal.MultiplayerFiles;
 import com.gtnewhorizons.horizonqa.world.GameTestWorldType;
 
 @Mixin(DedicatedServer.class)
@@ -43,11 +44,11 @@ public abstract class MixinDedicatedServer {
             value = "INVOKE",
             target = "Lnet/minecraft/network/NetworkSystem;addLanEndpoint(Ljava/net/InetAddress;I)V"))
     private void gametest$skipBind(NetworkSystem net, InetAddress address, int port) throws IOException {
-        if (HorizonQAProperties.autoRunTests() && HorizonQAProperties.stopServerAfterRun()) {
+        if (MultiplayerFiles.server()) {
+            net.addLanEndpoint(InetAddress.getByName("127.0.0.1"), MultiplayerFiles.port());
+        } else if (HorizonQAProperties.autoRunTests() && HorizonQAProperties.stopServerAfterRun()) {
             HorizonQAMod.LOG.info("GameTest: skipping dedicated server network bind (would have used port {})", port);
-            return;
-        }
-        net.addLanEndpoint(address, port);
+        } else net.addLanEndpoint(address, port);
     }
 
     @Inject(
@@ -75,7 +76,7 @@ public abstract class MixinDedicatedServer {
 
     @Inject(method = "getAllowNether", at = @At("HEAD"), cancellable = true)
     private void gametest$disableNether(CallbackInfoReturnable<Boolean> cir) {
-        if (HorizonQAProperties.usesHeadlessServerBehavior()) {
+        if (HorizonQAProperties.usesHeadlessServerBehavior() && !MultiplayerFiles.server()) {
             cir.setReturnValue(false);
         }
     }

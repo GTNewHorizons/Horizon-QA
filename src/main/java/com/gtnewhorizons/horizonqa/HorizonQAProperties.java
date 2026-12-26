@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Properties;
 
 import com.github.bsideup.jabel.Desugar;
+import com.gtnewhorizons.horizonqa.internal.MultiplayerFiles;
 
 public final class HorizonQAProperties {
 
@@ -45,9 +46,9 @@ public final class HorizonQAProperties {
         return PARSED.clientTests() || !manualSessionId().isEmpty();
     }
 
-    /** Enables automated input isolation and cursor control in the integrated client. */
+    /** Enables automated input isolation and cursor control in test clients. */
     public static boolean clientAutomationEnabled() {
-        return clientTestsEnabled() && manualSessionId().isEmpty();
+        return MultiplayerFiles.client() || clientTestsEnabled() && manualSessionId().isEmpty();
     }
 
     /** Explicit laboratory selector, using the same namespace:Holder.method identity as test discovery. */
