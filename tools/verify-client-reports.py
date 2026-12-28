@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+import re
 from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
@@ -38,6 +39,13 @@ def verify(directory, selectors, earliest=0, launch_id=None):
         and math.isfinite(test["timeSeconds"]) and type(test.get("output", [])) is list
         and all(type(line) is str for line in test.get("output", [])) for test in tests), "missing/invalid case metadata")
     require(all(":" in value and value.count(":") == 1 and all(value.split(":")) for value in ids), "invalid case id")
+    for test in tests:
+        # Split the base ID before the row suffix, which may itself contain dots.
+        name = test["name"]
+        require(re.fullmatch(r"[^.\[\]#:]+(?:\[[A-Za-z0-9_.-]{1,128}\])?", name)
+                and test["id"] == test["classname"] + "." + name
+                and re.fullmatch(r"[a-z0-9_.-]+:[^.\[\]#:]+", test["classname"]),
+                f"case ID does not match class and method: {test['id']}")
     failures = lambda test: test["status"] in {"failed", "timedOut"}
     tally = {"selectedTests": len(tests), "issues": len(issues)}
     for name, state in (("passed", "passed"), ("failed", "failed"), ("timedOut", "timedOut"), ("skipped", "skipped")):
@@ -53,6 +61,9 @@ def verify(directory, selectors, earliest=0, launch_id=None):
     code = result.get("exitCode")
     require(type(code) is int and code in (0, 1, 2), "invalid exit code")
     require(result.get("status") == {0: "passed", 1: "failed", 2: "error"}[code], "incorrect run status")
+    infrastructure = tally["diagnosticErrors"] or tally["incomplete"] or any(t["status"] == "error" for t in tests)
+    expected_code = 2 if infrastructure else 1 if tally["requiredFailures"] else 0
+    require(code == expected_code, "exit code contradicts the reported cases or fatal issues")
     report_id = result.get("launchId")
     if report_id is not None or launch_id is not None:
         require(type(report_id) is str and report_id and (launch_id is None or launch_id == report_id), "incorrect JSON launch ID")

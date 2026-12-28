@@ -162,7 +162,7 @@ The verifier accepts schema `5` only and checks:
 - Matching JSON/JUnit identities, outcomes and counts
 - The selected namespace, holder, ID prefix or parameter row
 - Legitimate missing-mod family skips and explicitly permitted empty all-test runs
-- The mod's reported outcome, without reapplying its exit-code policy
+- Agreement of the reported outcome with required failures, timeouts, incomplete cases, errors and fatal issues
 - Report paths belonging to the invocation and modification times after its start
 
 Verification returns the report's exit code: `0` for success including optional failures, `1` for required failures,

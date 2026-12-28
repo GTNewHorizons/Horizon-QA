@@ -26,7 +26,7 @@ A `ClientTarget` resolver receives the window currently being observed and runs 
 | Scenario method | Contract |
 |---|---|
 | `sound(enabled)` | Override effective playback on the client thread, restore the run default at teardown, and leave saved volumes intact |
-| `mobs(enabled)` | Allow or block living mobs across scratch-world dimensions on the server thread, remove existing mobs when disabling, and disable again at teardown |
+| `mobs(enabled)` | Allow or block living mobs except template and helper spawns across scratch-world dimensions on the server thread, remove existing mobs when disabling, and disable again at teardown |
 | `useHeldItem()` | Use the equipped item through its configured world-input binding |
 | `awaitScreen(type)` | Wait until the active screen has the requested type |
 | `hover(target)` | Move to a live target and wait for its rendered hit test without pressing a button |

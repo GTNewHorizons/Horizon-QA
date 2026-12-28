@@ -265,20 +265,53 @@ public final class ReportedRun {
             return;
         }
 
-        List<FixturePreparation.Result> prepared;
-        try {
-            prepared = fixturePreparation.prepare(world, batch.tests);
-        } catch (GameTestInfrastructureException e) {
-            IssueResult rootIssue = fixturePreparationIssue(batch.name, batch.tests.size(), e);
-            issues.add(rootIssue);
-            for (CaseResult skippedCase : skippedCasesForIssue(batch.tests, rootIssue, CaseResult.TEMPLATE_ERROR)) {
-                resultEntries.add(ResultEntry.result(skippedCase));
+        runCases(idx, world, 0);
+    }
+
+    private void runCases(int idx, WorldServer world, int index) {
+        Batch batch = batches.get(idx);
+        boolean client = HorizonQAProperties.clientTestsEnabled();
+        // A previous scenario can remove all living mobs at teardown. Place the next fixture only afterwards
+        while (index < batch.tests.size()) {
+            int next = client ? index + 1 : batch.tests.size();
+            List<GameTestInstance> instances;
+            try {
+                instances = prepare(world, batch.tests.subList(index, next));
+            } catch (GameTestInfrastructureException e) {
+                List<GameTestDefinition> remaining = batch.tests.subList(index, batch.tests.size());
+                IssueResult issue = fixturePreparationIssue(batch.name, remaining.size(), e);
+                issues.add(issue);
+                for (CaseResult skipped : skippedCasesForIssue(remaining, issue, CaseResult.TEMPLATE_ERROR)) {
+                    resultEntries.add(ResultEntry.result(skipped));
+                }
+                break;
             }
-            invokeOwedAfterHooks();
-            runNextBatchOrFinish(idx);
+            index = next;
+            if (instances.isEmpty()) continue;
+            runner.run(instances, () -> {
+                if (client && instances.get(0)
+                    .getCleanupFailureCause() != null) {
+                    abortAndFinish(
+                        "Client teardown failed",
+                        instances.get(0)
+                            .getCleanupFailureCause(),
+                        true);
+                    return;
+                }
+                runCases(idx, world, next);
+            });
+            for (GameTestInstance instance : instances) {
+                resultEntries.add(ResultEntry.instance(instance));
+                instance.start(world);
+            }
             return;
         }
+        invokeOwedAfterHooks();
+        runNextBatchOrFinish(idx);
+    }
 
+    private List<GameTestInstance> prepare(WorldServer world, List<GameTestDefinition> selected) {
+        List<FixturePreparation.Result> prepared = fixturePreparation.prepare(world, selected);
         List<GameTestInstance> batchInstances = new ArrayList<>(prepared.size());
         for (FixturePreparation.Result result : prepared) {
             if (!result.isReady()) {
@@ -297,18 +330,7 @@ public final class ReportedRun {
             batchInstances.add(inst);
         }
 
-        if (HorizonQAProperties.clientTestsEnabled()) {
-            runClientTest(batchInstances, 0, idx, world);
-            return;
-        }
-        runner.run(batchInstances, () -> {
-            invokeOwedAfterHooks();
-            runNextBatchOrFinish(idx);
-        });
-        for (GameTestInstance instance : batchInstances) {
-            resultEntries.add(ResultEntry.instance(instance));
-            instance.start(world);
-        }
+        return batchInstances;
     }
 
     private void runNextBatchOrFinish(int idx) {
@@ -318,24 +340,6 @@ public final class ReportedRun {
         } else {
             finish(true, exitWhenComplete);
         }
-    }
-
-    private void runClientTest(List<GameTestInstance> instances, int index, int batchIndex, WorldServer world) {
-        if (index == instances.size()) {
-            invokeOwedAfterHooks();
-            runNextBatchOrFinish(batchIndex);
-            return;
-        }
-        GameTestInstance instance = instances.get(index);
-        runner.run(Collections.singletonList(instance), () -> {
-            if (instance.getCleanupFailureCause() != null) {
-                abortAndFinish("Client teardown failed", instance.getCleanupFailureCause(), true);
-                return;
-            }
-            runClientTest(instances, index + 1, batchIndex, world);
-        });
-        resultEntries.add(ResultEntry.instance(instance));
-        instance.start(world);
     }
 
     private void abortAndFinish(String message, Throwable cause, boolean allowExit) {

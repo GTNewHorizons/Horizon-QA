@@ -37,6 +37,7 @@ import net.minecraftforge.fluids.IFluidHandler;
 import com.gtnewhorizons.horizonqa.HorizonQAProperties;
 import com.gtnewhorizons.horizonqa.api.event.EventLog;
 import com.gtnewhorizons.horizonqa.api.gt.GTNHGameTestHelper;
+import com.gtnewhorizons.horizonqa.internal.FixtureEntities;
 import com.gtnewhorizons.horizonqa.internal.GameTestInstance;
 import com.gtnewhorizons.horizonqa.internal.GameTestSequence;
 import com.mojang.authlib.GameProfile;
@@ -1174,7 +1175,7 @@ public class GameTestHelper {
     public <T extends Entity> T spawnEntity(T entity, double x, double y, double z) {
         entity.dimension = world.provider.dimensionId;
         entity.setPosition(originX + x, originY + y, originZ + z);
-        if (!world.spawnEntityInWorld(entity)) {
+        if (!FixtureEntities.spawn(world, entity)) {
             String entityType = entityTypeName(entity.getClass());
             throw new GameTestAssertException(
                 "World refused to spawn " + entityType + " at (" + x + "," + y + "," + z + ")",

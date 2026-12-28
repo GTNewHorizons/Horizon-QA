@@ -27,6 +27,7 @@ import org.lwjgl.opengl.Display;
 import com.gtnewhorizons.horizonqa.HorizonQAMod;
 import com.gtnewhorizons.horizonqa.HorizonQAProperties;
 import com.gtnewhorizons.horizonqa.internal.FatalErrors;
+import com.gtnewhorizons.horizonqa.internal.FixtureEntities;
 import com.gtnewhorizons.horizonqa.internal.ReportedRun;
 import com.gtnewhorizons.horizonqa.report.IssueResult;
 import com.gtnewhorizons.horizonqa.report.RunReportWriter;
@@ -113,7 +114,9 @@ public final class ClientTestRuntime {
 
     @SubscribeEvent
     public void entityJoin(EntityJoinWorldEvent event) {
-        if (!event.world.isRemote && !mobsEnabled && event.entity instanceof EntityLiving) event.setCanceled(true);
+        if (!event.world.isRemote && !mobsEnabled
+            && event.entity instanceof EntityLiving
+            && !FixtureEntities.isSpawning(event.entity)) event.setCanceled(true);
     }
 
     /** Records the actual local connection returned by Minecraft's integrated-server bootstrap */

@@ -9,6 +9,62 @@ jobs:
   build-and-test:
     uses: GTNewHorizons/GTNH-Actions-Workflows/.github/workflows/build-and-test.yml@master
 
+  portable-tools:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: |
+            8
+            17
+            21
+            25
+      - uses: gradle/actions/setup-gradle@4c125117fe7c5aed11272ec4213f602f012f89f2
+      - name: Verify the packaged tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth x11-xserver-utils libgl1-mesa-dri
+          ./gradlew :hqaTools :examples:classes
+          unzip -q build/libs/*-tools.zip -d build/unpacked
+          HQA_VERIFIER="$PWD/build/unpacked/tools/verify-client-reports.py" python3 -B tools/test_verify_client_reports.py
+      - name: Run both launchers in parallel and check retention
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          launch() {
+            ./gradlew -p build/unpacked/scripts/client-tests "$1" --project-root "$PWD" \
+              --report-dir "$PWD/build/portable/$2" --tests "$3" "${@:4}"
+          }
+          export -f launch
+          launch runServerTests server horizonqaexamples:BasicTests.simpleFail,horizonqaexamples:ParameterizedTests --accept-eula &
+          server=$!
+          xvfb-run -a bash -ec 'launch runClientTests client horizonqaexamples:ClientMobTests.explicitSpawns,horizonqaexamples:HelperApiTests.testChicken'
+          wait "$server"
+          test -f build/portable/server/verification.log
+          test -f build/portable/client/verification.log
+          if launch runServerTests missing horizonqaexamples:Missing.case --accept-eula --retained-runs 1; then
+            exit 1
+          fi
+          python3 -c 'import json; assert json.load(open("build/portable/missing/launch-result.json"))["exitCode"] == 2'
+          test -f build/portable/missing/verification.log
+          test ! -d build/portable/server
+          test ! -d build/portable/client
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: portable-reports
+          path: |
+            build/portable/*/*.json
+            build/portable/*/*.xml
+            build/portable/*/*.log
+
   sonar:
     name: SonarCloud
     needs: build-and-test

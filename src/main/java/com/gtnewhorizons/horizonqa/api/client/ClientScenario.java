@@ -71,7 +71,7 @@ public final class ClientScenario {
     }
 
     /**
-     * Allows or blocks animals and monsters, including explicit and modded spawns, in the scratch world.
+     * Allows or blocks animals and monsters, except template and helper spawns, in the scratch world.
      * Initially disabled. Disabling also removes existing mobs in loaded dimensions, leaving players and other
      * entity types untouched. Teardown disables mobs again, including after failure or cancellation
      */
