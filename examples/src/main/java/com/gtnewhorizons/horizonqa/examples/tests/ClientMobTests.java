@@ -29,7 +29,7 @@ public final class ClientMobTests {
             .server("allow world spawns", () -> {
                 var world = helper.getWorld();
                 EntityChicken other = new EntityChicken(world);
-                other.setPosition(helper.getOriginX() + 0.5, helper.getOriginY() + 1, helper.getOriginZ() + 0.5);
+                other.setPosition(helper.getOriginX() + 0.5, helper.getOriginY() + 1.0, helper.getOriginZ() + 0.5);
                 helper.assertTrue(world.spawnEntityInWorld(other));
             })
             .succeed();
