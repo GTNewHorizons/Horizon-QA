@@ -211,7 +211,11 @@ public class GTNHGameTestHelper {
     /**
      * Same as {@link #fastForwardTicks(int)} but registers {@code watchedControllersAbs} (world-absolute positions)
      * with the warp differ so per-tick recipe / formation / maintenance / explosion transitions are emitted as
-     * {@link com.gtnewhorizons.horizonqa.api.event.TestEvent}s into the per-test recorder.
+     * {@link com.gtnewhorizons.horizonqa.api.event.TestEvent}s into the per-test recorder. Each distinct position
+     * is watched once, in the order of its first appearance.
+     *
+     * @throws IllegalArgumentException if a watched GregTech meta tile is not a multiblock controller
+     *                                  at warp start, even with event recording disabled
      */
     public void fastForwardTicks(int ticks, java.util.List<TestPos> watchedControllersAbs) {
         GTAdapter gt = gtAdapter();
