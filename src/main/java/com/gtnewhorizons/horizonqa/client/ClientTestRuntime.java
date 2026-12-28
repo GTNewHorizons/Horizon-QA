@@ -14,6 +14,7 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.network.NetworkManager;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
+import net.minecraftforge.client.event.GuiScreenEvent;
 
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.lwjgl.opengl.Display;
@@ -155,6 +156,11 @@ public final class ClientTestRuntime {
             failStartup("Integrated client/player did not become ready within 120 seconds");
         }
         ClientSession.tick(ClientTaskQueue.Phase.END);
+    }
+
+    @SubscribeEvent
+    public void screenDrawFinished(GuiScreenEvent.DrawScreenEvent.Post event) {
+        ClientSession.screenDrawFinished(event.gui);
     }
 
     /** Publish readiness only after the first world frame, so bootstrap does not consume test or cleanup budgets */

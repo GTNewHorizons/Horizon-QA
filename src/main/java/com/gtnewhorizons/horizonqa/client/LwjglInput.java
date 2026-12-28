@@ -7,6 +7,8 @@ import net.minecraft.client.settings.KeyBinding;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
+import com.gtnewhorizons.horizonqa.mixin.GuiScreenAccessor;
+
 /** Real screen dispatch through LWJGL 2.9 buffers or lwjgl3ify SDL events, without native cursor movement */
 public final class LwjglInput {
 
@@ -14,7 +16,8 @@ public final class LwjglInput {
     private static final Backend BACKEND = USES_SDL ? new SdlMainInput() : new Lwjgl2Input();
 
     private static int heldButton = -1;
-    private static GuiScreen dragScreen;
+    private static GuiScreen gestureScreen;
+    private static boolean dragging;
 
     interface Backend {
 
@@ -99,16 +102,30 @@ public final class LwjglInput {
 
     public static void mouse(GuiScreen screen, int x, int y, int button, boolean down) {
         move(screen, x, y);
+        mouse(screen, button, down);
+    }
+
+    /** Dispatch at the current pointer without reinterpreting pre-resize GUI coordinates */
+    private static void mouse(GuiScreen screen, int button, boolean down) {
         BACKEND.button(button, down);
         handleInput(screen);
     }
 
-    /** Starts a held gesture whose polled state survives native input polling between frames */
+    /** A stationary press can survive a resize, while a drag's path is no longer valid. */
+    public static void beginClick(GuiScreen screen, int x, int y, int button) {
+        press(screen, x, y, button, false);
+    }
+
     public static void beginDrag(GuiScreen screen, int x, int y, int button) {
-        if (isDragging()) throw new IllegalStateException("A drag is already active");
+        press(screen, x, y, button, true);
+    }
+
+    private static void press(GuiScreen screen, int x, int y, int button, boolean drag) {
+        if (heldButton >= 0) throw new IllegalStateException("A mouse button is already held");
         if (button < 0 || button >= Mouse.getButtonCount()) throw new IllegalArgumentException("Invalid mouse button");
         heldButton = button;
-        dragScreen = screen;
+        gestureScreen = screen;
+        dragging = drag;
         mouse(screen, x, y, button, true);
     }
 
@@ -119,12 +136,35 @@ public final class LwjglInput {
     }
 
     public static boolean isDragging() {
-        return heldButton >= 0;
+        return dragging;
+    }
+
+    /** Includes the positioning phase of a Shift-click before the mouse button goes down. */
+    public static boolean hasActiveClick() {
+        return !dragging && hasActiveGesture();
+    }
+
+    private static boolean hasActiveGesture() {
+        return gestureScreen != null && gestureScreen == Minecraft.getMinecraft().currentScreen;
+    }
+
+    /** A rescale keeps the gesture on the same screen. A replacement invalidates it even if the screen reopens. */
+    public static void finishGesture() {
+        if (gestureScreen == null) return;
+        try {
+            if (heldButton >= 0 && hasActiveGesture()) {
+                mouse(gestureScreen, heldButton, false);
+                heldButton = -1;
+            }
+            if (hasActiveGesture() && Keyboard.isKeyDown(Keyboard.KEY_LSHIFT)) shift(gestureScreen, false);
+        } finally {
+            release();
+        }
     }
 
     /** A replacement screen must never inherit the previous screen's held gesture */
     public static void screenChanging(GuiScreen next) {
-        if (isDragging() && next != dragScreen) release();
+        if (gestureScreen != null && next != gestureScreen) release();
     }
 
     /** Supplies a configured Minecraft binding for consumption by the normal input loop */
@@ -141,6 +181,7 @@ public final class LwjglInput {
     }
 
     public static void shift(GuiScreen screen, boolean down) {
+        if (down) gestureScreen = screen;
         key(screen, Keyboard.KEY_LSHIFT, '\0', down);
     }
 
@@ -154,8 +195,16 @@ public final class LwjglInput {
     }
 
     public static void release() {
+        if (heldButton >= 0) {
+            // GuiScreen normally resets these on mouse-up. A closed screen must not receive that event.
+            GuiScreenAccessor screen = (GuiScreenAccessor) gestureScreen;
+            screen.horizonqa$setEventButton(-1);
+            screen.horizonqa$setTouchValue(0);
+            screen.horizonqa$setSelectedButton(null);
+        }
         heldButton = -1;
-        dragScreen = null;
+        gestureScreen = null;
+        dragging = false;
         KeyBinding.unPressAllKeys();
         BACKEND.release();
     }

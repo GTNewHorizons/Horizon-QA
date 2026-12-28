@@ -43,6 +43,8 @@ public final class ClientSession {
     private Thread clientThread;
     private String waitingForInput = "";
     private long renderedFrames;
+    private long screenDraws;
+    private GuiScreen lastVanillaScreen;
     private final Consumer<List<String>> windowDiagnostics;
     private Point originalWindowSize;
     private WindowResize restoringWindow;
@@ -87,6 +89,28 @@ public final class ClientSession {
 
     public long renderedFrames() {
         return renderedFrames;
+    }
+
+    public long screenDraws() {
+        return screenDraws;
+    }
+
+    /** A vanilla draw identifies screens where cancelling Pre can skip input polling in drawScreen. */
+    public static void screenDrawn(GuiScreen screen) {
+        ClientSession session = active;
+        if (session != null && screen == Minecraft.getMinecraft().currentScreen) {
+            session.lastVanillaScreen = screen;
+            session.screenDraws++;
+        }
+    }
+
+    // Some GUI libraries render entirely inside Pre and cancel the vanilla call. Post is their frame boundary.
+    static void screenDrawFinished(GuiScreen screen) {
+        ClientSession session = active;
+        if (session != null && screen != session.lastVanillaScreen
+            && screen == Minecraft.getMinecraft().currentScreen) {
+            session.screenDraws++;
+        }
     }
 
     private synchronized CompletableFuture<Void> close(boolean captureFailureFrame) {
@@ -292,7 +316,8 @@ public final class ClientSession {
 
         private void request() {
             Point previous = new Point(Display.getWidth(), Display.getHeight());
-            LwjglInput.end();
+            // Abort drags now, before another move can run against the old dimensions.
+            if (!LwjglInput.hasActiveClick()) LwjglInput.end();
             LwjglWindow.resize(width, height);
             if (originalWindowSize == null) originalWindowSize = previous;
         }
