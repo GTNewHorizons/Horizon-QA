@@ -74,6 +74,8 @@ ItemStacks anywhere in the exported tile entity or entity data use an explicit r
 
 Coordinate labels are written into the JSON as optional `annotations.labels` entries. Tests can read them with `helper.pos("name")` for test-local coordinates or `helper.absolute("name")` for world coordinates. Missing labels are reported as infrastructure errors with type `LABEL_ERROR`.
 
+To [inspect or validate an export offline](../guide/structures.md#inspect-and-validate-offline), run `python3 -m tools.hqa_fixture inspect <path-to-json>` or `python3 -m tools.hqa_fixture validate <path-to-json>` from the Horizon-QA repository root. Both support `--json`.
+
 ## Template edit loop
 
 Use `load` when an existing template needs a quick in-world fix.

@@ -1,0 +1,19 @@
+{
+  tiles: [
+    {
+      id: "TestTile",
+      tag: {
+        : "empty key",
+        "a\"b": 7,
+        "slot [0]": 42,
+        Silk Touch: 1b,
+        Text: "path\\" end",
+        Values: [1,2,-3,],
+         HorizonQAItemId: 10
+      },
+      x: 0,
+      y: 0,
+      z: 0
+    }
+  ]
+}
