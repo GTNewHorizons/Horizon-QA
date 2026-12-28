@@ -5,11 +5,12 @@ import java.util.Collections;
 import java.util.List;
 
 import com.github.bsideup.jabel.Desugar;
+import com.gtnewhorizons.horizonqa.HorizonQAProperties;
 import com.gtnewhorizons.horizonqa.internal.GameTestInstance;
 
 @Desugar
 public record RunResult(String mode, List<CaseResult> cases, List<IssueResult> issues, String junitReport,
-    ElapsedTime elapsed) {
+    ElapsedTime elapsed, String selectionMode) {
 
     private static final int EXIT_PASSED = 0;
     private static final int EXIT_REQUIRED_TEST_FAILURE = 1;
@@ -22,13 +23,19 @@ public record RunResult(String mode, List<CaseResult> cases, List<IssueResult> i
         junitReport = junitReport == null ? "" : junitReport;
     }
 
+    /** Automatic runs use the configured selector policy. Commands supply their own selection. */
+    public RunResult(String mode, List<CaseResult> cases, List<IssueResult> issues, String junitReport,
+        ElapsedTime elapsed) {
+        this(mode, cases, issues, junitReport, elapsed, HorizonQAProperties.selectionMode());
+    }
+
     /** Creates a result without an observed suite interval, such as startup failure before a run exists */
     public RunResult(String mode, List<CaseResult> cases, List<IssueResult> issues, String junitReport) {
         this(mode, cases, issues, junitReport, ElapsedTime.unavailable());
     }
 
     public RunResult withElapsed(ElapsedTime measurement) {
-        return new RunResult(mode, cases, issues, junitReport, measurement);
+        return new RunResult(mode, cases, issues, junitReport, measurement, selectionMode);
     }
 
     public static RunResult completed(String mode, List<GameTestInstance> instances, List<IssueResult> issues,
@@ -55,7 +62,7 @@ public record RunResult(String mode, List<CaseResult> cases, List<IssueResult> i
         }
         List<IssueResult> updated = new ArrayList<>(issues);
         updated.add(issue);
-        return new RunResult(mode, cases, updated, junitReport, elapsed);
+        return new RunResult(mode, cases, updated, junitReport, elapsed, selectionMode);
     }
 
     public int exitCode() {

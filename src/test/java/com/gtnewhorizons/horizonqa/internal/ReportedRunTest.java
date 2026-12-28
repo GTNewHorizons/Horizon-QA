@@ -11,6 +11,8 @@ import static org.junit.Assert.assertTrue;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -137,6 +139,28 @@ public class ReportedRunTest {
         assertTrue(new File(temporaryFolder.getRoot(), "TEST-horizonqa.xml").isFile());
         assertTrue(new File(temporaryFolder.getRoot(), "horizonqa-result.json").isFile());
         assertFalse(GameTestRunner.isBatchActive());
+    }
+
+    @Test
+    public void commandSelectionIsDistinctFromTheAutomaticPolicyInBothReports() throws Exception {
+        ReportedRun run = new ReportedRun(
+            catalog(Collections.emptyList(), Collections.emptyMap(), Collections.emptyMap()),
+            Collections.emptyList(),
+            Collections.emptyList());
+        assertEquals(ReportedRun.StartStatus.COMPLETED, run.startCommand());
+        assertEquals(
+            "manual",
+            ReportedRun.lastResult()
+                .selectionMode());
+        File directory = temporaryFolder.getRoot();
+        String json = new String(
+            Files.readAllBytes(new File(directory, "horizonqa-result.json").toPath()),
+            StandardCharsets.UTF_8);
+        String junit = new String(
+            Files.readAllBytes(new File(directory, "TEST-horizonqa.xml").toPath()),
+            StandardCharsets.UTF_8);
+        assertTrue(json.contains("\"selectionMode\": \"manual\""));
+        assertTrue(junit.contains("name=\"horizonqa.selectionMode\" value=\"manual\""));
     }
 
     @Test

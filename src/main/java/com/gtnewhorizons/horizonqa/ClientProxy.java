@@ -22,7 +22,7 @@ public class ClientProxy extends CommonProxy {
     public void init(FMLInitializationEvent event) {
         super.init(event);
         if (HorizonQAProperties.clientTestsEnabled()) {
-            clientTests = new com.gtnewhorizons.horizonqa.client.ClientTestRuntime(() -> startTests(null));
+            clientTests = new com.gtnewhorizons.horizonqa.client.ClientTestRuntime(() -> startTests(null), preview);
             FMLCommonHandler.instance()
                 .bus()
                 .register(clientTests);

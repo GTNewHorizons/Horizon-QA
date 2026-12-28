@@ -41,6 +41,7 @@ public class StatusJsonReporterTest {
             "  \"status\": \"failed\"",
             "  \"exitCode\": 1",
             "  \"configuration\": {",
+            "    \"selectionMode\": \"prefix\"",
             "  \"counts\": {",
             "    \"selectedTests\": 1",
             "    \"requiredFailures\": 1",

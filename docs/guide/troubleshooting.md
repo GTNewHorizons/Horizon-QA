@@ -75,7 +75,7 @@ Discovery logs every invalid definition with its reason. See [Annotations](../re
 -Dhorizonqa.tests=mymod:SmokeTests.emptyCellPasses
 ```
 
-Unqualified selectors match a namespace or the simple or fully qualified name of a holder class. Selectors containing `:` are test-ID prefixes. Wildcards are not supported. A valid selector that matches nothing is an infrastructure issue in automatic CI. Use `horizonqa.allowNoTests=true` only when an empty selection is expected.
+By default, unqualified selectors match a namespace or the simple or fully qualified name of a holder class. Selectors containing `:` are test-ID prefixes. Wildcards are unsupported. For `horizonqa.selectionMode=exact`, copy a full registered ID from a [selection preview](ci.md#preview-a-selection), including any row suffix. An unmatched selector remains an infrastructure issue even with `horizonqa.allowNoTests=true`.
 
 ## A template cannot be loaded
 

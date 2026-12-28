@@ -112,4 +112,6 @@ Every row inherits the same `@GameTest` attributes, including `template`, `timeo
 
 When a holder is skipped by `@GameTestHolder(requiredMods = ...)`, Horizon-QA deliberately does not load the holder or
 invoke its source. It reports one skipped base test placeholder because the row names cannot be known safely without
-loading the optional-mod-dependent class.
+loading the optional-mod-dependent class. A [selection preview](ci.md#preview-a-selection) marks that group with
+`unresolvedCaseFamily: true`. Prefix matching retains the group skip even for a row selector. Exact mode requires a
+registered row ID and returns code `2` when the group cannot be expanded.

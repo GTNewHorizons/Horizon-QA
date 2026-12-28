@@ -68,6 +68,7 @@ public final class ReportedRun {
     private File junitReportFile = new File("TEST-horizonqa.xml");
     private File statusReportFile = new File("horizonqa-result.json");
     private String mode = "";
+    private String selectionMode;
     private boolean reportOutputsReady;
     private boolean exitWhenComplete;
 
@@ -110,7 +111,17 @@ public final class ReportedRun {
     }
 
     public StartStatus start() {
+        return start(HorizonQAProperties.selectionMode());
+    }
+
+    /** Command-selected batches ignore automatic JVM selectors, including on a server left up after CI. */
+    public StartStatus startCommand() {
+        return start("manual");
+    }
+
+    private StartStatus start(String selectionMode) {
         boolean acquired = runner.tryStart(GameTestRunner.Kind.BATCH, () -> {
+            this.selectionMode = selectionMode;
             setCurrent(this);
             try {
                 startClaimed();
@@ -424,8 +435,13 @@ public final class ReportedRun {
             releaseChunks();
 
             elapsed.finish(abortIssue != null);
-            RunResult result = RunResult.completedCases(mode, collectCaseResults(), issues, junitReportFile.getPath())
-                .withElapsed(elapsed.snapshot());
+            RunResult result = new RunResult(
+                mode,
+                collectCaseResults(),
+                issues,
+                junitReportFile.getPath(),
+                elapsed.snapshot(),
+                selectionMode);
             result = writeFiles ? RunReportWriter.write(result, junitReportFile, statusReportFile, LOG)
                 : RunReportWriter.writeConsole(result, LOG);
             publish(result);

@@ -3,7 +3,6 @@ package com.gtnewhorizons.horizonqa.internal;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -23,7 +22,8 @@ public final class GameTestCatalog {
     private final Map<String, List<Method>> beforeBatchMethods;
     private final Map<String, List<Method>> afterBatchMethods;
     private final DiscoveryDiagnostics diagnostics;
-    private final Set<String> clientOnlyIds;
+    private final List<GameTestDefinition> excludedClientTests;
+    private final Map<String, HolderRequirements> requirements;
 
     GameTestCatalog(List<GameTestDefinition> tests, Map<String, List<Method>> beforeBatchMethods,
         Map<String, List<Method>> afterBatchMethods, List<InvalidTestDefinition> invalidTests,
@@ -37,15 +37,17 @@ public final class GameTestCatalog {
             invalidHooks,
             duplicateIds,
             issues,
-            Collections.emptySet());
+            Collections.emptyList(),
+            Collections.emptyMap());
     }
 
     GameTestCatalog(List<GameTestDefinition> tests, Map<String, List<Method>> beforeBatchMethods,
         Map<String, List<Method>> afterBatchMethods, List<InvalidTestDefinition> invalidTests,
         List<InvalidBatchHook> invalidHooks, List<DuplicateTestId> duplicateIds, List<DiscoveryIssue> issues,
-        Set<String> clientOnlyIds) {
+        List<GameTestDefinition> excludedClientTests, Map<String, HolderRequirements> requirements) {
 
-        this.clientOnlyIds = new HashSet<>(clientOnlyIds);
+        this.excludedClientTests = immutableList(excludedClientTests);
+        this.requirements = new LinkedHashMap<>(requirements);
         this.tests = immutableList(tests);
         this.beforeBatchMethods = immutableHookMap(beforeBatchMethods);
         this.afterBatchMethods = immutableHookMap(afterBatchMethods);
@@ -56,41 +58,89 @@ public final class GameTestCatalog {
         return tests;
     }
 
+    public HolderRequirements requirements(GameTestDefinition test) {
+        return requirements.getOrDefault(test.getHolderClassName(), HolderRequirements.NONE);
+    }
+
+    @Desugar
+    public record HolderRequirements(List<String> requiredMods, boolean clientOnly) {
+
+        private static final HolderRequirements NONE = new HolderRequirements(Collections.emptyList(), false);
+
+        public HolderRequirements {
+            requiredMods = immutableList(requiredMods);
+        }
+    }
+
     public GameTestSelection select(boolean selectAll, List<TestSelector> selectors) {
         Objects.requireNonNull(selectors, "selectors");
         if (selectAll) {
-            return new GameTestSelection(tests, Collections.emptyList());
+            return new GameTestSelection(tests, Collections.emptyList(), excludedClientTests);
         }
 
-        Set<String> selectedIds = new LinkedHashSet<>();
-        List<SelectionIssue> issues = new ArrayList<>();
-        Set<String> emittedIssueIds = new HashSet<>();
-
+        Set<GameTestDefinition> selected = new LinkedHashSet<>();
+        Set<GameTestDefinition> unavailable = new LinkedHashSet<>();
+        Map<String, SelectionIssue> issues = new LinkedHashMap<>();
+        boolean rejectSelection = false;
         for (TestSelector selector : selectors) {
-            boolean matchedValid = false;
-            for (GameTestDefinition def : tests) {
-                if (matches(selector, def)) {
-                    matchedValid = true;
-                    selectedIds.add(def.getTestId());
-                }
+            boolean clientOnly = addMatches(selector, excludedClientTests, unavailable);
+            SelectionIssue issue = null;
+            if (selector.type() == SelectorType.EXACT_TEST_ID) {
+                issue = selectExact(selector, selected, unavailable, clientOnly);
+                if (issue != null) rejectSelection = true;
+            } else if (!addMatches(selector, tests, selected)) {
+                issue = unmatchedIssue(selector, clientOnly);
             }
-
-            if (!matchedValid) {
-                InvalidTestDefinition matchedInvalid = matchingInvalid(selector);
-                SelectionIssue issue = unmatchedIssue(selector, matchedInvalid, matchesDuplicate(selector));
-                if (emittedIssueIds.add(issue.id())) {
-                    issues.add(issue);
-                }
-            }
+            if (issue != null) issues.put(issue.id(), issue);
         }
 
-        List<GameTestDefinition> selected = new ArrayList<>();
-        for (GameTestDefinition def : tests) {
-            if (selectedIds.contains(def.getTestId())) {
-                selected.add(def);
+        List<GameTestDefinition> ordered = new ArrayList<>();
+        if (!rejectSelection) {
+            for (GameTestDefinition test : tests) {
+                if (selected.contains(test)) ordered.add(test);
             }
         }
-        return new GameTestSelection(selected, issues);
+        return new GameTestSelection(ordered, new ArrayList<>(issues.values()), new ArrayList<>(unavailable));
+    }
+
+    private boolean addMatches(TestSelector selector, List<GameTestDefinition> source, Set<GameTestDefinition> target) {
+        boolean matched = false;
+        for (GameTestDefinition test : source) {
+            if (matches(selector, test)) {
+                matched = true;
+                target.add(test);
+            }
+        }
+        return matched;
+    }
+
+    private SelectionIssue selectExact(TestSelector selector, Set<GameTestDefinition> selected,
+        Set<GameTestDefinition> unavailable, boolean clientOnly) {
+        String id = selector.value();
+        GameTestDefinition test = findTest(id);
+        if (test != null && !test.isUnresolvedCaseFamily()) {
+            if (selected.add(test)) return null;
+            return new SelectionIssue(
+                "selection:duplicate:" + id,
+                "DUPLICATE_SELECTOR",
+                id,
+                "Repeated exact test ID '" + id + "'.");
+        }
+
+        int row = id.indexOf('[');
+        GameTestDefinition group = row > 0 ? findTest(id.substring(0, row)) : test;
+        if (group == null || !group.isUnresolvedCaseFamily()) return unmatchedIssue(selector, clientOnly);
+
+        unavailable.add(group);
+        return new SelectionIssue(
+            "selection:unresolved:" + id,
+            "UNRESOLVED_TEST_SELECTION",
+            id,
+            "Cannot resolve exact test '" + id
+                + "' in group '"
+                + group.getBaseTestId()
+                + "'. "
+                + group.getDiscoverySkipReason());
     }
 
     public List<GameTestDefinition> matchingTests(String selectorValue) {
@@ -189,6 +239,9 @@ public final class GameTestCatalog {
     }
 
     private static boolean matches(TestSelector selector, String testId, String holderClassName) {
+        if (selector.type() == SelectorType.EXACT_TEST_ID) {
+            return testId.equals(selector.value());
+        }
         if (selector.type() == SelectorType.TEST_ID_PREFIX) {
             return testId.startsWith(selector.value());
         }
@@ -238,15 +291,19 @@ public final class GameTestCatalog {
     }
 
     private static boolean isCaseSelectorForBase(TestSelector selector, String baseTestId) {
-        return selector.type() == SelectorType.TEST_ID_PREFIX && selector.value()
+        return selector.type() != SelectorType.NAMESPACE_OR_HOLDER && selector.value()
             .startsWith(baseTestId + "[");
     }
 
-    private SelectionIssue unmatchedIssue(TestSelector selector, InvalidTestDefinition matchedInvalid,
-        boolean matchedDuplicate) {
+    private SelectionIssue unmatchedIssue(TestSelector selector, boolean clientOnly) {
+        InvalidTestDefinition matchedInvalid = matchingInvalid(selector);
+        boolean matchedDuplicate = matchesDuplicate(selector);
         boolean invalid = matchedInvalid != null;
-        String selectorKind = selector.type() == SelectorType.NAMESPACE_OR_HOLDER ? "namespace or holder"
-            : "test id prefix";
+        String selectorKind = switch (selector.type()) {
+            case NAMESPACE_OR_HOLDER -> "namespace or holder";
+            case EXACT_TEST_ID -> "exact test ID";
+            case TEST_ID_PREFIX -> "test id prefix";
+        };
         String issueKind;
         String diagnosticKind;
         String message;
@@ -271,10 +328,10 @@ public final class GameTestCatalog {
                 + " selector '"
                 + selector.value()
                 + "' matched only duplicate test ids excluded during discovery; fix the duplicate id diagnostics before selecting it.";
-        } else if (selector.type() == SelectorType.TEST_ID_PREFIX && clientOnlyIds.contains(selector.value())) {
+        } else if (clientOnly) {
             issueKind = "clientOnly";
             diagnosticKind = "CLIENT_ONLY_TEST_SELECTION";
-            message = "Test '" + selector.value() + "' requires a client test run.";
+            message = "Selection '" + selector.value() + "' requires a client test run.";
         } else {
             issueKind = "unmatched";
             diagnosticKind = "UNMATCHED_SELECTOR";

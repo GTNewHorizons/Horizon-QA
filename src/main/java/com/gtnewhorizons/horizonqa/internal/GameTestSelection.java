@@ -8,11 +8,17 @@ import com.github.bsideup.jabel.Desugar;
 import com.gtnewhorizons.horizonqa.HorizonQAProperties;
 
 @Desugar
-public record GameTestSelection(List<GameTestDefinition> selectedTests, List<SelectionIssue> infrastructureIssues) {
+public record GameTestSelection(List<GameTestDefinition> selectedTests, List<SelectionIssue> infrastructureIssues,
+    List<GameTestDefinition> unavailableTests) {
 
     public GameTestSelection {
         selectedTests = immutableList(selectedTests);
         infrastructureIssues = immutableList(infrastructureIssues);
+        unavailableTests = immutableList(unavailableTests);
+    }
+
+    public static GameTestSelection empty() {
+        return new GameTestSelection(Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
     }
 
     public static SelectionIssue noSelectedTests(boolean selectedAllTests, String rawSelectors) {

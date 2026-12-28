@@ -1,11 +1,14 @@
 package com.gtnewhorizons.horizonqa;
 
+import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import net.minecraftforge.common.ForgeChunkManager;
 import net.minecraftforge.common.MinecraftForge;
 
+import com.gtnewhorizons.horizonqa.HorizonQAProperties.ParsedProperties;
 import com.gtnewhorizons.horizonqa.HorizonQAProperties.PropertyIssue;
 import com.gtnewhorizons.horizonqa.command.HorizonQACommand;
 import com.gtnewhorizons.horizonqa.internal.GameTestCatalog;
@@ -19,6 +22,7 @@ import com.gtnewhorizons.horizonqa.item.ItemHorizonWand;
 import com.gtnewhorizons.horizonqa.network.HorizonQANetwork;
 import com.gtnewhorizons.horizonqa.report.IssueResult;
 import com.gtnewhorizons.horizonqa.report.RunResult;
+import com.gtnewhorizons.horizonqa.report.SelectionPreviewReporter;
 import com.gtnewhorizons.horizonqa.visual.SelectionBoxRenderer;
 import com.gtnewhorizons.horizonqa.world.GameTestWorldType;
 
@@ -33,7 +37,26 @@ import cpw.mods.fml.common.registry.GameRegistry;
 
 public class CommonProxy {
 
+    private final ParsedProperties options;
+    final SelectionPreviewReporter preview;
     private ASMDataTable asmData;
+
+    public CommonProxy() {
+        this(HorizonQAProperties.parsed());
+    }
+
+    CommonProxy(ParsedProperties options) {
+        this.options = options;
+        File workingDirectory = new File(System.getProperty("user.dir", "."));
+        preview = options.preview()
+            ? new SelectionPreviewReporter(
+                options.selectionMode(),
+                options.clientTests(),
+                options.previewReportFile(),
+                HorizonQAProperties.junitReportFile(options, workingDirectory),
+                HorizonQAProperties.statusReportFile(options, workingDirectory))
+            : null;
+    }
 
     public void preInit(FMLPreInitializationEvent event) {
         Config.synchronizeConfiguration(event.getSuggestedConfigurationFile());
@@ -52,7 +75,11 @@ public class CommonProxy {
             HorizonQAProperties.interactiveFeaturesEnabled());
         if (HorizonQAProperties.hasModeError()) {
             HorizonQAMod.LOG.error(HorizonQAProperties.modeError());
-        } else if (!HorizonQAProperties.autoRunTests()) {
+        } else if (!options.autoRunTests()) {
+            if (preview != null && !options.clientTests()) {
+                HorizonQAMod.LOG.warn(
+                    "Selection preview requires automatic startup. Use -Dhorizonqa.mode=ci or -Dhorizonqa.autoRun=true in interactive mode.");
+            }
             logNonFatalPropertyIssues();
         }
         if (HorizonQAProperties.allowLegacyNumericItemIds()) {
@@ -92,36 +119,47 @@ public class CommonProxy {
     public void postInit(FMLPostInitializationEvent event) {}
 
     public void serverStarting(FMLServerStartingEvent event) {
-        if (HorizonQAProperties.clientTestsEnabled()) {
+        if (options.clientTests()) {
             if (FMLCommonHandler.instance()
                 .getSide()
                 .isServer()) {
-                ReportedRun
-                    .configurationFailure(
-                        () -> java.util.Collections.singletonList(
-                            new IssueResult(
-                                "client:dedicatedServer",
-                                "CLIENT_UNAVAILABLE",
-                                "horizonqa.client",
-                                "startup",
-                                "Client test mode requires runClient, not a dedicated server",
-                                "horizonqa.client=true",
-                                true)))
-                    .start();
+                startupFailure(
+                    Collections.singletonList(
+                        new IssueResult(
+                            "client:dedicatedServer",
+                            "CLIENT_UNAVAILABLE",
+                            "horizonqa.client",
+                            "startup",
+                            "Client test mode requires runClient, not a dedicated server",
+                            "horizonqa.client=true",
+                            true)));
             }
             return;
         }
         startTests(event);
     }
 
-    protected void startTests(FMLServerStartingEvent event) {
-        ReportedRun.clearLastResult();
-        if (HorizonQAProperties.hasModeError()) {
-            ReportedRun.configurationFailure(CommonProxy::ciConfigurationIssues)
+    private void startupFailure(List<IssueResult> issues) {
+        if (preview == null) {
+            ReportedRun.configurationFailure(() -> issues)
                 .start();
             return;
         }
-        if (HorizonQAProperties.isOff()) return;
+        publishPreview(issues);
+    }
+
+    private void publishPreview(List<IssueResult> issues) {
+        RunResult result = preview.write(RunResult.preRun("preview", issues, ""));
+        if (options.stopServerAfterRun() || options.modeIssue() != null) finishRun(result);
+    }
+
+    protected void startTests(FMLServerStartingEvent event) {
+        ReportedRun.clearLastResult();
+        if (options.modeIssue() != null) {
+            startupFailure(ciConfigurationIssues());
+            return;
+        }
+        if (options.mode() == HorizonQAProperties.Mode.OFF) return;
 
         InteractiveTestSession.reset();
 
@@ -129,34 +167,39 @@ public class CommonProxy {
         GameTestCatalog catalog = GameTestRegistry.discoverTests(asmData);
         if (event != null) event.registerServerCommand(new HorizonQACommand(catalog));
 
-        if (!HorizonQAProperties.autoRunTests()) return;
+        if (options.autoRunTests()) startAutomaticTests(catalog);
+    }
 
-        GameTestSelection selection = catalog
-            .select(HorizonQAProperties.selectsAllTests(), HorizonQAProperties.testSelectors());
+    void startAutomaticTests(GameTestCatalog catalog) {
+        List<IssueResult> issues = ciConfigurationIssues();
+        GameTestSelection selection = issues.isEmpty()
+            ? catalog.select(options.selectsAllTests(), options.testSelectors())
+            : GameTestSelection.empty();
         List<SelectionIssue> infrastructureIssues = new ArrayList<>(selection.infrastructureIssues());
         if (selection.selectedTests()
             .isEmpty() && infrastructureIssues.isEmpty()
-            && (HorizonQAProperties.clientTestsEnabled() || !HorizonQAProperties.allowNoTests())) {
-            infrastructureIssues.add(
-                GameTestSelection
-                    .noSelectedTests(HorizonQAProperties.selectsAllTests(), HorizonQAProperties.rawTests()));
+            && issues.isEmpty()
+            && (options.clientTests() || !options.allowNoTests())) {
+            infrastructureIssues.add(GameTestSelection.noSelectedTests(options.selectsAllTests(), options.rawTests()));
         }
-        logSelectionIssues(infrastructureIssues);
-        List<IssueResult> issues = toIssueResults(infrastructureIssues);
+        if (preview == null) logSelectionIssues(infrastructureIssues);
+        for (SelectionIssue issue : infrastructureIssues) issues.add(IssueResult.selection(issue));
+
+        if (preview != null) {
+            preview.describe(catalog, selection);
+            publishPreview(issues);
+            return;
+        }
 
         if (selection.selectedTests()
             .isEmpty()) {
-            if (infrastructureIssues.isEmpty()) {
+            if (issues.isEmpty()) {
                 HorizonQAMod.LOG.warn("No tests found. Nothing to run.");
             } else {
                 HorizonQAMod.LOG.error("No selected valid tests. Nothing to run.");
             }
         }
-        ReportedRun.StartStatus status = new ReportedRun(
-            catalog,
-            selection.selectedTests(),
-            issues,
-            CommonProxy::ciConfigurationIssues).start();
+        ReportedRun.StartStatus status = new ReportedRun(catalog, selection.selectedTests(), issues).start();
         if (status == ReportedRun.StartStatus.ALREADY_ACTIVE) {
             HorizonQAMod.LOG.error("Could not start automatic reported run because execution is already active.");
         } else if (status == ReportedRun.StartStatus.STARTED) {
@@ -178,9 +221,9 @@ public class CommonProxy {
         ReportedRun.clearLastResult();
     }
 
-    private static List<IssueResult> ciConfigurationIssues() {
-        List<PropertyIssue> issues = HorizonQAProperties.ciInfrastructureIssues();
-        logInfrastructureIssues(issues);
+    private List<IssueResult> ciConfigurationIssues() {
+        List<PropertyIssue> issues = options.automaticIssues();
+        if (preview == null) logInfrastructureIssues(issues);
         return toPropertyIssueResults(issues);
     }
 
@@ -210,14 +253,6 @@ public class CommonProxy {
                 HorizonQAProperties.TESTS_PROPERTY,
                 issue.message());
         }
-    }
-
-    private static List<IssueResult> toIssueResults(List<SelectionIssue> issues) {
-        List<IssueResult> results = new ArrayList<>();
-        for (SelectionIssue issue : issues) {
-            results.add(IssueResult.selection(issue));
-        }
-        return results;
     }
 
     private static List<IssueResult> toPropertyIssueResults(List<PropertyIssue> issues) {

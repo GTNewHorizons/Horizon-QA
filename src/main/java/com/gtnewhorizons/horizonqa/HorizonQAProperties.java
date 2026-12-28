@@ -19,6 +19,10 @@ public final class HorizonQAProperties {
     public static final String TURBO_PROPERTY = "horizonqa.turbo";
     public static final String GRID_ORIGIN_PROPERTY = "horizonqa.gridOrigin";
     public static final String TESTS_PROPERTY = "horizonqa.tests";
+    /** Set to {@code exact} to require a nonempty list of distinct registered IDs for automatic runs. */
+    public static final String SELECTION_MODE_PROPERTY = "horizonqa.selectionMode";
+    /** Set to {@code true} to publish automatic selection as text and JSON without starting any batches. */
+    public static final String PREVIEW_PROPERTY = "horizonqa.preview";
     public static final String ALLOW_NO_TESTS_PROPERTY = "horizonqa.allowNoTests";
     public static final String ALLOW_LEGACY_NUMERIC_ITEM_IDS_PROPERTY = "horizonqa.allowLegacyNumericItemIds";
     public static final String REPORT_FILE_PROPERTY = "horizonqa.reportFile";
@@ -171,6 +175,15 @@ public final class HorizonQAProperties {
         return PARSED.rawTests();
     }
 
+    /** Automatic selector policy, or {@code invalid} when configuration was rejected. */
+    public static String selectionMode() {
+        return PARSED.selectionMode();
+    }
+
+    static ParsedProperties parsed() {
+        return PARSED;
+    }
+
     public static boolean selectsAllTests() {
         return PARSED.selectsAllTests();
     }
@@ -252,7 +265,7 @@ public final class HorizonQAProperties {
     }
 
     public static List<PropertyIssue> ciInfrastructureIssues() {
-        return infrastructureIssues(PARSED, autoRunTests(), true);
+        return PARSED.automaticIssues();
     }
 
     public static List<PropertyIssue> reportInfrastructureIssues() {
@@ -290,7 +303,9 @@ public final class HorizonQAProperties {
     }
 
     private static boolean isAutomaticOnlyIssue(PropertyIssue issue) {
-        return TESTS_PROPERTY.equals(issue.property()) || ALLOW_NO_TESTS_PROPERTY.equals(issue.property());
+        return TESTS_PROPERTY.equals(issue.property()) || SELECTION_MODE_PROPERTY.equals(issue.property())
+            || PREVIEW_PROPERTY.equals(issue.property())
+            || ALLOW_NO_TESTS_PROPERTY.equals(issue.property());
     }
 
     private static ParsedProperties parse() {
@@ -350,8 +365,28 @@ public final class HorizonQAProperties {
             issues.add(gridOrigin.issue());
         }
 
+        String selectionMode = properties.getProperty(SELECTION_MODE_PROPERTY);
+        if (selectionMode == null) selectionMode = "prefix";
+        if (!"prefix".equals(selectionMode) && !"exact".equals(selectionMode)) {
+            issues.add(
+                configIssue(
+                    "config:" + SELECTION_MODE_PROPERTY,
+                    SELECTION_MODE_PROPERTY,
+                    "Invalid -D" + SELECTION_MODE_PROPERTY
+                        + "="
+                        + renderRawValue(selectionMode)
+                        + " (expected prefix or exact)",
+                    true));
+            selectionMode = "invalid";
+        }
+        BooleanParseResult preview = parseStrictBoolean(
+            PREVIEW_PROPERTY,
+            properties.getProperty(PREVIEW_PROPERTY),
+            false);
+        if (preview.issue() != null) issues.add(preview.issue());
+
         String rawTests = properties.getProperty(TESTS_PROPERTY);
-        SelectorParseResult selectors = parseSelectors(rawTests);
+        SelectorParseResult selectors = parseSelectors(rawTests, "exact".equals(selectionMode));
         issues.addAll(selectors.issues());
 
         String rawAllowNoTests = properties.getProperty(ALLOW_NO_TESTS_PROPERTY);
@@ -401,6 +436,8 @@ public final class HorizonQAProperties {
             rawGridOrigin,
             gridOrigin.origin(),
             rawTests,
+            selectionMode,
+            preview.value(),
             selectors.selectsAll(),
             selectors.selectors(),
             rawAllowNoTests,
@@ -541,7 +578,18 @@ public final class HorizonQAProperties {
     }
 
     static SelectorParseResult parseSelectors(String raw) {
+        return parseSelectors(raw, false);
+    }
+
+    private static SelectorParseResult parseSelectors(String raw, boolean exact) {
         if (raw == null || raw.isEmpty()) {
+            if (exact) {
+                return new SelectorParseResult(
+                    false,
+                    Collections.emptyList(),
+                    Collections.singletonList(
+                        invalidSelector("Exact selection requires -D" + TESTS_PROPERTY + "=<test-id>.")));
+            }
             return new SelectorParseResult(true, Collections.emptyList(), Collections.emptyList());
         }
 
@@ -560,6 +608,13 @@ public final class HorizonQAProperties {
                         true));
                 continue;
             }
+            int colon = token.indexOf(':');
+            if (exact && (token.indexOf('*') >= 0 || colon <= 0
+                || colon == token.length() - 1
+                || colon != token.lastIndexOf(':'))) {
+                issues.add(invalidSelector("Expected a full test ID for exact selection, got '" + token + "'."));
+                continue;
+            }
             if (token.indexOf('*') >= 0) {
                 issues.add(
                     invalidSelector(
@@ -570,7 +625,6 @@ public final class HorizonQAProperties {
                 continue;
             }
 
-            int colon = token.indexOf(':');
             if (colon < 0) {
                 selectors.add(new TestSelector(SelectorType.NAMESPACE_OR_HOLDER, token));
                 continue;
@@ -594,7 +648,7 @@ public final class HorizonQAProperties {
                 continue;
             }
 
-            selectors.add(new TestSelector(SelectorType.TEST_ID_PREFIX, token));
+            selectors.add(new TestSelector(exact ? SelectorType.EXACT_TEST_ID : SelectorType.TEST_ID_PREFIX, token));
         }
 
         return new SelectorParseResult(
@@ -706,7 +760,8 @@ public final class HorizonQAProperties {
 
     public enum SelectorType {
         NAMESPACE_OR_HOLDER,
-        TEST_ID_PREFIX
+        TEST_ID_PREFIX,
+        EXACT_TEST_ID
     }
 
     @Desugar
@@ -723,10 +778,18 @@ public final class HorizonQAProperties {
     record ParsedProperties(boolean clientTests, String rawMode, Mode mode, PropertyIssue modeIssue, String rawWorld,
         WorldPolicy worldPolicy, String rawAutoRun, boolean autoRunTests, String rawStopServer,
         boolean stopServerAfterRun, String rawTurbo, int turboMultiplier, String rawGridOrigin, GridOrigin gridOrigin,
-        String rawTests, boolean selectsAllTests, List<TestSelector> testSelectors, String rawAllowNoTests,
-        boolean allowNoTests, String rawAllowLegacyNumericItemIds, boolean allowLegacyNumericItemIds, String reportFile,
-        String reportDir, String statusFile, String rawEvents, boolean eventsEnabled, List<PropertyIssue> issues) {
+        String rawTests, String selectionMode, boolean preview, boolean selectsAllTests,
+        List<TestSelector> testSelectors, String rawAllowNoTests, boolean allowNoTests,
+        String rawAllowLegacyNumericItemIds, boolean allowLegacyNumericItemIds, String reportFile, String reportDir,
+        String statusFile, String rawEvents, boolean eventsEnabled, List<PropertyIssue> issues) {
 
+        File previewReportFile() {
+            return resolveServerFile(new File(reportDir, "horizonqa-preview.json").getPath());
+        }
+
+        List<PropertyIssue> automaticIssues() {
+            return infrastructureIssues(this, autoRunTests, true);
+        }
     }
 
     @Desugar

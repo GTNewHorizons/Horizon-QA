@@ -37,7 +37,7 @@ public final class StatusJsonReporter {
         out.addProperty("schemaVersion", SCHEMA_VERSION);
         out.addProperty("status", result.status());
         out.addProperty("exitCode", result.exitCode());
-        out.add("configuration", configuration());
+        out.add("configuration", configuration(result));
         out.add("counts", counts(result));
         out.addProperty("wallTimeSeconds", wallTimeSeconds(result.elapsed()));
         out.add("timing", elapsed(result.elapsed()));
@@ -51,7 +51,7 @@ public final class StatusJsonReporter {
         return ASCII.translate(GSON.toJson(out)) + "\n";
     }
 
-    private static JsonObject configuration() {
+    private static JsonObject configuration(RunResult result) {
         JsonObject out = new JsonObject();
         out.addProperty("mode", HorizonQAProperties.modeName());
         out.addProperty("rawMode", HorizonQAProperties.rawMode());
@@ -66,6 +66,7 @@ public final class StatusJsonReporter {
         out.addProperty("gridOrigin", HorizonQAProperties.gridOriginName());
         out.addProperty("rawGridOrigin", HorizonQAProperties.rawGridOrigin());
         out.addProperty("tests", HorizonQAProperties.rawTests());
+        out.addProperty("selectionMode", result.selectionMode());
         out.addProperty("selectsAllTests", HorizonQAProperties.selectsAllTests());
         out.addProperty("allowNoTests", HorizonQAProperties.allowNoTests());
         out.addProperty("eventsEnabled", HorizonQAProperties.eventsEnabled());
@@ -103,7 +104,7 @@ public final class StatusJsonReporter {
         return out;
     }
 
-    private static JsonObject issue(IssueResult issue) {
+    static JsonObject issue(IssueResult issue) {
         JsonObject out = new JsonObject();
         out.addProperty("id", issue.id());
         out.addProperty("kind", issue.kind());

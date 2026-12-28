@@ -41,6 +41,8 @@ public class HorizonQAPropertiesTest {
         assertEquals(new HorizonQAProperties.GridOrigin(0, 64, 0), parsed.gridOrigin());
         assertNull(parsed.rawGridOrigin());
         assertTrue(parsed.selectsAllTests());
+        assertEquals("prefix", parsed.selectionMode());
+        assertFalse(parsed.preview());
         assertTrue(
             parsed.testSelectors()
                 .isEmpty());
@@ -110,12 +112,36 @@ public class HorizonQAPropertiesTest {
         properties.setProperty(HorizonQAProperties.MODE_PROPERTY, "ci");
         properties.setProperty(HorizonQAProperties.AUTO_RUN_PROPERTY, "false");
         properties.setProperty(HorizonQAProperties.TESTS_PROPERTY, "moda,,too:many:colons");
+        properties.setProperty(HorizonQAProperties.SELECTION_MODE_PROPERTY, "typo");
+        properties.setProperty(HorizonQAProperties.PREVIEW_PROPERTY, "typo");
         properties.setProperty(HorizonQAProperties.ALLOW_NO_TESTS_PROPERTY, "yes");
         HorizonQAProperties.ParsedProperties parsed = HorizonQAProperties.parse(properties);
 
         List<PropertyIssue> issues = HorizonQAProperties.reportInfrastructureIssues(parsed);
 
         assertTrue(issues.isEmpty());
+    }
+
+    @Test
+    public void exactSelectionNeverDefaultsToTheFullSuite() {
+        Properties properties = new Properties();
+        properties.setProperty(HorizonQAProperties.MODE_PROPERTY, "ci");
+        properties.setProperty(HorizonQAProperties.SELECTION_MODE_PROPERTY, "exact");
+        properties.setProperty(HorizonQAProperties.ALLOW_NO_TESTS_PROPERTY, "true");
+        for (String value : new String[] { null, "", " ", "mod", "Holder", "*", "mod:", ":test", "a:b:c",
+            "mod:Suite.test," }) {
+            if (value != null) properties.setProperty(HorizonQAProperties.TESTS_PROPERTY, value);
+            HorizonQAProperties.ParsedProperties options = HorizonQAProperties.parse(properties);
+            assertFalse(options.selectsAllTests());
+            assertFalse(
+                options.automaticIssues()
+                    .isEmpty());
+        }
+        properties.setProperty(HorizonQAProperties.SELECTION_MODE_PROPERTY, "typo");
+        properties.setProperty(HorizonQAProperties.PREVIEW_PROPERTY, "yes");
+        HorizonQAProperties.ParsedProperties invalid = HorizonQAProperties.parse(properties);
+        assertConfigIssue(invalid, HorizonQAProperties.SELECTION_MODE_PROPERTY);
+        assertConfigIssue(invalid, HorizonQAProperties.PREVIEW_PROPERTY);
     }
 
     @Test

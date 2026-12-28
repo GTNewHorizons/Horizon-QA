@@ -11,7 +11,7 @@ Triage order matters: the report first, the game second. [Design principle 8](..
 
 Start with `TEST-horizonqa.xml`, or with the reported-batch console tail. Automatic and manually reported batches print each `[FAIL]` or `[ERROR]` line plus the last 20 event-log lines of the failing test.
 
-Each `[FAIL]`, `[TIME]`, or `[ERROR]` also prints a copyable server-JVM argument such as `--mcJvmArgs='-Dhorizonqa.tests=mymod:Suite.case'`. It uses the existing test-ID-prefix selector matching, so an ID that prefixes another ID can select both. Add the argument to the server task your consumer uses; Horizon-QA does not prescribe a Gradle task path.
+Each `[FAIL]`, `[TIME]`, or `[ERROR]` also prints copyable server-JVM arguments such as `--mcJvmArgs=-Dhorizonqa.selectionMode=exact --mcJvmArgs='-Dhorizonqa.tests=mymod:Suite.case'`. Add both arguments to your automatic server task to rerun just that ID. Add `--mcJvmArgs=-Dhorizonqa.preview=true` to [check the selection](ci.md#preview-a-selection) first.
 
 For each failed `<testcase>`:
 

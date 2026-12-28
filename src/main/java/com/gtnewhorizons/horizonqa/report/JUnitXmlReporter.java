@@ -43,6 +43,9 @@ public final class JUnitXmlReporter {
                 pw.println("    <property name=\"timeMeaning\" value=\"occupied wall time, not CPU time\"/>");
                 pw.println("    <property name=\"bootstrapTiming\" value=\"unavailable\"/>");
                 pw.println("    <property name=\"setupTiming\" value=\"unavailable\"/>");
+                pw.printf(
+                    "    <property name=\"horizonqa.selectionMode\" value=\"%s\"/>%n",
+                    sanitizeAttr(result.selectionMode()));
                 pw.println("  </properties>");
 
                 for (CaseResult resultCase : result.cases()) {

@@ -27,7 +27,7 @@ Primary command: **`/horizonqa`** (alias **`/qa`**). Requires permission level *
 
 Tab-completion is wired for subcommands, full test ids on `run`, placed test ids on `tp`, namespaces, holder classes, holder ID prefixes, and full test IDs on `runall`, discovered template names on `load`, and label names on `labels remove`.
 
-`runall` selectors use the same matching rules as `horizonqa.tests`:
+`runall` always uses the default prefix rules for `horizonqa.tests`. The automatic `horizonqa.selectionMode` setting has no effect on commands.
 
 - an unqualified token matches either a namespace or a holder's simple or fully qualified class name,
 - a token containing `:` matches every test ID that starts with that token.
@@ -39,7 +39,7 @@ For example, `/horizonqa runall IOPortTests` selects that holder across namespac
 
 When the server starts in a non-interactive reported configuration, such as
 `-Dhorizonqa.mode=ci -Dhorizonqa.autoRun=false`, `run`, `runall`, and `runfailed` start a Reported Run and write JUnit XML
-plus status JSON after it completes. The server stays running unless `-Dhorizonqa.stopServer=true` is set.
+plus status JSON after it completes. Both reports record `manual` as the selection mode. The server stays running unless `-Dhorizonqa.stopServer=true` is set.
 
 In normal interactive mode, those commands launch the selected tests directly for inspection. Interactive launches do not order tests by `GameTest.batch()` and do not invoke `@BeforeBatch` or `@AfterBatch`.
 

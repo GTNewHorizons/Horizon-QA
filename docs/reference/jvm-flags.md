@@ -107,7 +107,8 @@ Useful combinations:
 |-------------------|---------------------------|-----------------|
 | `horizonqa.tests` | comma-separated selectors | all valid tests |
 
-Limits automatic execution to selected tests. Manual reported batches use the command arguments instead and ignore this property.
+Limits automatic execution to selected tests. The grammar below applies to the default `prefix` mode.
+Manual reported batches use the command arguments and ignore the automatic selection and preview properties.
 
 Selector grammar:
 
@@ -123,7 +124,7 @@ Rules:
 - unset or empty selects all valid tests,
 - an unqualified selector matches either a namespace or a holder's simple or fully qualified class name,
 - a test-ID prefix contains `:` and matches every valid test ID that starts with the selector,
-- a full test ID remains valid and normally selects one test; use a shorter method-name prefix to select a subsystem,
+- a full ID also selects longer IDs that start with it,
 - tokens are trimmed around commas,
 - empty tokens such as `a,,b` are invalid,
 - `*` is not supported,
@@ -140,7 +141,44 @@ Examples:
 -Dhorizonqa.tests=horizonqaexamples,othermod:SmokeTests.boots
 ```
 
-For automatic execution, invalid selector syntax is a fatal CI configuration issue and exits `2`. Selectors that are syntactically valid but match no valid tests are reported as CI infrastructure issues; any other matched tests still run.
+For automatic execution, invalid selector syntax is a fatal CI configuration issue and exits `2`. In prefix mode, selectors that match no valid tests produce CI infrastructure issues. Other matched tests still run.
+
+## `horizonqa.selectionMode`
+
+| Property | Values | Default |
+|---|---|---|
+| `horizonqa.selectionMode` | `prefix` / `exact` | `prefix` |
+
+Use `exact` with a comma-separated list of full, case-sensitive test IDs, including any `[row]` suffix.
+Whitespace around each ID is trimmed. Empty selections, repeated IDs, ambiguous registrations and unresolved
+IDs reject the entire request with code `2`. The console, JUnit suite property `horizonqa.selectionMode` and
+status JSON field `configuration.selectionMode` record the automatic policy. Command-driven reported batches
+record `manual` in all three outputs, even if a previous automatic run used `exact`. The value `manual` is
+report metadata only. The JVM property accepts `prefix` and `exact`. An unsupported value produces a
+configuration error with the rejected input and records `invalid` as the selection mode.
+
+## `horizonqa.preview`
+
+| Property | Values | Default |
+|---|---|---|
+| `horizonqa.preview` | `true` / `false` | `false` |
+
+With automatic startup enabled, `true` lists the runtime catalog or previews the current selectors. The usual
+`stopServer` policy applies. The console prints text and `horizonqa-preview.json` goes to `horizonqa.reportDir`
+or the game working directory. Preview leaves the JUnit and status reports untouched, including on startup
+and shutdown failures. Preview fails with code `2` if its destination is a directory, aliases `reportFile` or
+`statusFile`, or uses one report file as a directory for another. Check the process exit code and the console before using an existing
+preview file, since a path or write error can prevent a new preview from being published.
+See [the runnable examples](../guide/ci.md#preview-a-selection).
+
+| Preview schema 1 field | Meaning |
+|---|---|
+| `schemaVersion`, `runtime`, `provisional` | Version `1`, the requested test runtime (`server` or `client`), and `false` for a live runtime. A dedicated server asked for a client preview reports `client` with `CLIENT_UNAVAILABLE` and no IDs. Any offline catalog must be marked `provisional: true`. |
+| `selectionMode`, `selectedIds` | Matching policy and selected IDs in discovery order, including known skips. |
+| `tests` | Selected cases with `id`, fully qualified `holder`, resolved `template`, `timeoutTicks`, `required`, `requiredMods`, `clientOnly`, `availability` (`available` or `skipped`), `unresolvedCaseFamily` and a `reason` for skips. |
+| `unavailable` | Matching entries excluded from selection, with the same metadata, `availability: "unavailable"` and a reason. Includes client-only holders on the server and unresolved groups requested in exact mode. |
+| `discoveryIssues` | Catalog diagnostics with `id`, `kind` and `message`, including invalid definitions, duplicate IDs and invalid hooks. Unrelated diagnostics do not fail a valid selection. |
+| `issues`, `exitCode` | Selection and configuration issues, and code `0` for a valid preview or `2` for an infrastructure error. A file write failure also returns `2`. |
 
 ## `horizonqa.allowNoTests`
 

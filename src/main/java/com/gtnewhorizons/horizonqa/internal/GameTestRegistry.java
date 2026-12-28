@@ -25,6 +25,7 @@ import com.gtnewhorizons.horizonqa.api.annotation.BeforeBatch;
 import com.gtnewhorizons.horizonqa.api.annotation.GameTest;
 import com.gtnewhorizons.horizonqa.api.annotation.GameTestHolder;
 import com.gtnewhorizons.horizonqa.api.annotation.MethodSource;
+import com.gtnewhorizons.horizonqa.internal.GameTestCatalog.HolderRequirements;
 import com.gtnewhorizons.horizonqa.internal.InvalidBatchHook.HookPhase;
 import com.gtnewhorizons.horizonqa.internal.MethodSourceResolver.MethodSourceException;
 import com.gtnewhorizons.horizonqa.internal.MethodSourceResolver.ResolvedArguments;
@@ -86,19 +87,25 @@ public final class GameTestRegistry {
         Set<ASMDataTable.ASMData> methodSourceAnnotations = asmData.getAll(MethodSource.class.getName());
         List<PendingHolder> pendingHolders = new ArrayList<>();
         for (ASMDataTable.ASMData holderData : holderAnnotations) {
-            if (Boolean.TRUE.equals(
-                holderData.getAnnotationInfo()
-                    .get("clientOnly"))
-                && !clientTests) {
-                visitUnloadedOrigins(
+            String className = holderData.getClassName();
+            Map<String, Object> metadata = holderData.getAnnotationInfo();
+            HolderRequirements requirements = new HolderRequirements(
+                annotationStrings(metadata, "requiredMods"),
+                annotationBoolean(metadata, "clientOnly", false));
+            collector.requirements.put(className, requirements);
+            List<String> missingMods = missingRequiredMods(requirements.requiredMods(), modLoaded);
+            if (requirements.clientOnly() && !clientTests) {
+                String reason = "Requires a client test run.";
+                if (!missingMods.isEmpty()) reason += " " + missingModReason(missingMods);
+                processUnavailableHolder(
                     holderData,
                     testAnnotations,
                     methodSourceAnnotations,
-                    origin -> collector.clientOnlyIds.add(origin.testId));
+                    reason,
+                    collector.excludedClientTests,
+                    collector);
                 continue;
             }
-            String className = holderData.getClassName();
-            List<String> missingMods = missingRequiredMods(holderData.getAnnotationInfo(), modLoaded);
             if (!missingMods.isEmpty()) {
                 visitUnloadedOrigins(holderData, testAnnotations, methodSourceAnnotations, collector::addTestOrigin);
                 pendingHolders.add(PendingHolder.missingMods(holderData, missingMods));
@@ -123,19 +130,24 @@ public final class GameTestRegistry {
             if (pending.holderClass != null) {
                 processHolderClass(pending.holderClass, duplicateIds, collector);
             } else {
-                processMissingModHolder(
+                processUnavailableHolder(
                     pending.holderData,
                     testAnnotations,
                     methodSourceAnnotations,
-                    pending.missingMods,
+                    missingModReason(pending.missingMods),
+                    collector.validTests,
                     collector);
             }
         }
         return publish(collector, duplicateIds, holderAnnotations.size());
     }
 
-    private static List<String> missingRequiredMods(Map<String, Object> annotationInfo, Predicate<String> modLoaded) {
-        List<String> requiredMods = annotationStrings(annotationInfo, "requiredMods");
+    private static String missingModReason(List<String> missingMods) {
+        return missingMods.size() == 1 ? "Required mod is not loaded: " + missingMods.get(0)
+            : "Required mods are not loaded: " + String.join(", ", missingMods);
+    }
+
+    private static List<String> missingRequiredMods(List<String> requiredMods, Predicate<String> modLoaded) {
         List<String> missing = new ArrayList<>();
         for (String modId : new LinkedHashSet<>(requiredMods)) {
             if (!modId.isEmpty() && !modLoaded.test(modId)) {
@@ -183,21 +195,19 @@ public final class GameTestRegistry {
         }
     }
 
-    private static void processMissingModHolder(ASMDataTable.ASMData holderData,
-        Set<ASMDataTable.ASMData> testAnnotations, Set<ASMDataTable.ASMData> methodSourceAnnotations,
-        List<String> missingMods, DiscoveryCollector collector) {
+    private static void processUnavailableHolder(ASMDataTable.ASMData holderData,
+        Set<ASMDataTable.ASMData> testAnnotations, Set<ASMDataTable.ASMData> methodSourceAnnotations, String skipReason,
+        List<GameTestDefinition> destination, DiscoveryCollector collector) {
         Map<String, Object> holderInfo = holderData.getAnnotationInfo();
         String className = holderData.getClassName();
         String namespace = annotationString(holderInfo, "value", "");
         String templatePrefix = annotationString(holderInfo, "templatePrefix", "");
-        String skipReason = missingMods.size() == 1 ? "Required mod is not loaded: " + missingMods.get(0)
-            : "Required mods are not loaded: " + String.join(", ", missingMods);
 
         if (!validNamespace(namespace) || !validTemplatePrefix(templatePrefix)) {
             DiscoveryIssue issue = issue(
                 "discovery:invalidGatedHolder:" + className,
                 KIND_DISCOVERY_ERROR,
-                "Cannot register mod-gated @GameTestHolder '" + className
+                "Cannot register unavailable @GameTestHolder '" + className
                     + "': its namespace or templatePrefix is invalid.");
             collector.issues.add(issue);
             LOG.warn(issue.message());
@@ -218,7 +228,7 @@ public final class GameTestRegistry {
             int rotation = annotationInt(testInfo, "rotation", 0);
             String testId = namespace + ":" + simpleClassName(className) + "." + methodName;
             boolean parameterized = hasMethodAnnotation(methodSourceAnnotations, className, testData.getObjectName());
-            collector.validTests.add(
+            destination.add(
                 parameterized
                     ? GameTestDefinition.parameterizedSkippedAtDiscovery(
                         testId,
@@ -240,11 +250,7 @@ public final class GameTestRegistry {
                         skipReason));
             skippedCount++;
         }
-        LOG.info(
-            "Skipped loading @GameTestHolder '{}' because {} ({} test(s) gated).",
-            className,
-            skipReason,
-            skippedCount);
+        LOG.info("Skipped loading @GameTestHolder '{}'. {} ({} test(s) gated).", className, skipReason, skippedCount);
     }
 
     private static List<String> annotationStrings(Map<String, Object> annotationInfo, String name) {
@@ -327,6 +333,7 @@ public final class GameTestRegistry {
             }
         }
         validTests.sort(GameTestDefinition.executionOrder());
+        collector.excludedClientTests.sort(GameTestDefinition.executionOrder());
 
         sortHookMap(collector.beforeBatchMethods);
         sortHookMap(collector.afterBatchMethods);
@@ -344,7 +351,8 @@ public final class GameTestRegistry {
             invalidHooks,
             duplicateIdsList,
             issues,
-            collector.clientOnlyIds);
+            collector.excludedClientTests,
+            collector.requirements);
 
         LOG.info(
             "Discovery complete: {} valid test(s), {} invalid test(s), {} invalid hook(s), {} duplicate id(s)"
@@ -883,7 +891,8 @@ public final class GameTestRegistry {
 
     private static final class DiscoveryCollector {
 
-        final Set<String> clientOnlyIds = new HashSet<>();
+        final List<GameTestDefinition> excludedClientTests = new ArrayList<>();
+        final Map<String, HolderRequirements> requirements = new LinkedHashMap<>();
 
         final Map<String, List<TestOrigin>> testOriginsById = new LinkedHashMap<>();
         final List<GameTestDefinition> validTests = new ArrayList<>();

@@ -143,6 +143,7 @@ Disable event recording only for performance investigations:
     "gridOrigin": "0,64,0",
     "rawGridOrigin": null,
     "tests": null,
+    "selectionMode": "prefix",
     "selectsAllTests": true,
     "allowNoTests": false,
     "eventsEnabled": true,
@@ -207,7 +208,7 @@ Status values are:
 
 ## Selectors
 
-Use `horizonqa.tests` to limit automatic execution:
+Use `horizonqa.tests` to limit automatic execution. The default `horizonqa.selectionMode=prefix` accepts all of these forms.
 
 ```text
 -Dhorizonqa.tests=mymod
@@ -232,15 +233,65 @@ Rules:
 - unset or empty `horizonqa.tests` selects all valid tests,
 - an unqualified selector matches either a namespace or a holder's simple or fully qualified class name,
 - a test-ID prefix must contain exactly one `:` and matches every valid test ID that starts with it,
-- a full test ID remains valid and normally selects one test,
+- a full test ID also selects any longer IDs beginning with it,
 - whitespace around comma-separated tokens is trimmed,
 - empty tokens such as `a,,b` are invalid,
 - `*` is not supported; omit the property or set it to an empty value to run everything,
 - duplicate selections are de-duplicated while preserving discovery order.
 
-For automatic execution, invalid selector syntax aborts before tests run and exits `2`. A syntactically valid selector that matches no valid tests is reported as a CI infrastructure issue; if other selectors match valid tests, those tests still run and the final result still includes the selector issue.
+For automatic execution, invalid selector syntax aborts before tests run and exits `2`. In prefix mode, a selector that matches no valid tests produces a CI infrastructure issue. Other matched tests still run and the final result includes the selector issue.
 
 If no valid tests are selected automatically, CI still writes `TEST-horizonqa.xml` and `horizonqa-result.json`. By default this exits `2`. Set `-Dhorizonqa.allowNoTests=true` only for jobs where an empty selection is expected and there are no selector infrastructure issues. Manual reported batches ignore these selector properties and use `/horizonqa run`, `/horizonqa runall [selector]`, or `/horizonqa runfailed` arguments instead.
+
+### Preview a selection
+
+Start the same runtime and mods you plan to use for execution. This command lists the entire catalog in the examples project.
+
+```bash
+./gradlew :examples:runServer --mcJvmArgs=-Dhorizonqa.mode=ci \
+  --mcJvmArgs=-Dhorizonqa.preview=true \
+  --mcJvmArgs="-Dhorizonqa.reportDir=${PWD}/build/preview"
+```
+
+Add a selector to filter the listing. For example, this command prints **both** `testTitaniumSmelting` and `testTitaniumSmeltingImperative`.
+
+```bash
+./gradlew :examples:runServer --mcJvmArgs=-Dhorizonqa.mode=ci \
+  --mcJvmArgs=-Dhorizonqa.preview=true \
+  --mcJvmArgs=-Dhorizonqa.tests=horizonqaexamples:GTNHExampleTests.testTitaniumSmelting \
+  --mcJvmArgs="-Dhorizonqa.reportDir=${PWD}/build/preview"
+```
+
+The console shows the selection and reasons for skips or exclusions. Read `build/preview/horizonqa-preview.json` for the
+[versioned catalog fields](../reference/jvm-flags.md#horizonqapreview). Preview stops after discovery and selection.
+It runs eligible `@MethodSource` providers, places no fixtures and calls no test bodies or batch hooks. It leaves
+existing JUnit and status files alone. Startup failures before discovery produce an empty preview with the error.
+Client shutdown failures update the preview and retain the discovered IDs. Use a distinct path for each report.
+An available case may still skip at execution when a runtime assumption fails.
+
+### Require exact IDs
+
+Add `--mcJvmArgs=-Dhorizonqa.selectionMode=exact` to the smelting preview to select only the first method.
+Remove the preview flag to execute it. Include the row suffix when selecting one parameterized case.
+
+```bash
+./gradlew :examples:runServer --mcJvmArgs=-Dhorizonqa.mode=ci \
+  --mcJvmArgs=-Dhorizonqa.selectionMode=exact \
+  --mcJvmArgs='-Dhorizonqa.tests=horizonqaexamples:ParameterizedTests.voltageTierHasPositiveEu[lv]' \
+  --mcJvmArgs="-Dhorizonqa.reportDir=${PWD}/build/voltage"
+```
+
+Exact mode requires one or more distinct, complete registered IDs separated by commas. An empty request, a duplicate ID,
+an unknown row or any unresolved ID rejects the entire selection with code `2`, even with `allowNoTests=true`.
+Known individual tests gated by a missing mod remain selectable skips. When the mod prevents row discovery,
+only prefix mode can select the skipped group. Exact mode reports the unavailable group and fails selection.
+
+For automatic runs, compare the requested mode with `configuration.selectionMode` in status JSON and
+`horizonqa.selectionMode` in the JUnit suite properties. Command-driven batches report `manual`,
+so their case IDs come from the command even when `configuration.tests` contains an automatic selector.
+Older automatic schema-5 reports without the field used prefix matching.
+When verifying an exact run, reject duplicate or extra case IDs and require every requested ID for exit `0` or `1`.
+Compare sets because batch order may differ from catalog order.
 
 ## Optional tests
 
