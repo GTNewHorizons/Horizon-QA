@@ -39,8 +39,9 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@4c125117fe7c5aed11272ec4213f602f012f89f2 # v5
 
-      - name: Cache SonarCloud packages
-        uses: actions/cache@v4
+      - name: Restore SonarCloud packages
+        id: sonar-cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.sonar/cache
           key: ${{ runner.os }}-sonar
@@ -56,6 +57,15 @@ jobs:
           -Dsonar.qualitygate.wait=true
           build
           sonar
+
+      - name: Save SonarCloud packages
+        if: >-
+          github.event_name == 'push' && github.ref_name == github.event.repository.default_branch &&
+          steps.sonar-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.sonar/cache
+          key: ${{ steps.sonar-cache.outputs.cache-primary-key }}
 
   documentation:
     name: Validate documentation
