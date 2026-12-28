@@ -1,4 +1,4 @@
-"""Check both negative runs produced by the multiplayer launcher CI step."""
+"""Check negative runs produced by the multiplayer launcher CI step."""
 
 import json
 from pathlib import Path
@@ -9,6 +9,15 @@ import xml.etree.ElementTree as ET
 def check_run(report, probe):
     result = json.loads((report / "launch-result.json").read_text(encoding="utf-8"))
     assert result["exitCode"] == 2 and not result["timedOut"], result
+    if probe == "prepared":
+        assert result["clientFailure"].endswith("exited before multiplayer shutdown"), result
+        assert 7 in result["clientExitCodes"].values(), result
+        return
+    if probe == "stalled":
+        suite = ET.parse(report / "TEST-horizonqa.xml").getroot()
+        assert suite.find("testcase[@name='pendingAtTimeout']/error[@type='CLEANUP_TIMEOUT']") is not None
+        assert suite.find("testcase[@name='reusePlayers']/skipped[@type='EXECUTION_ABORTED']") is not None
+        return
     if probe == "disconnect":
         assert result["clientFailure"] == "Alice disconnected: lost during preparation", result
         assert set(result["clientExitCodes"]) == {"Alice", "Bob"}, result

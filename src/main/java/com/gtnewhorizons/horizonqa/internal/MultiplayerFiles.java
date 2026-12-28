@@ -12,6 +12,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.exception.ExceptionUtils;
@@ -64,7 +65,7 @@ public final class MultiplayerFiles {
     }
 
     // A single atomic rename decides whether the client owns the action or the server expired it
-    public static Request claim(Path directory, long sequence) {
+    static Request claim(Path directory, long sequence) {
         Path claimed = directory.resolve(sequence + ".claimed.json");
         if (!moveRequest(directory, sequence, claimed)) return null;
         return read(claimed, Request.class);
@@ -74,7 +75,7 @@ public final class MultiplayerFiles {
         moveRequest(directory, sequence, directory.resolve(sequence + ".expired.json"));
     }
 
-    public static boolean expired(Path directory, long sequence) {
+    static boolean expired(Path directory, long sequence) {
         return Files.isRegularFile(directory.resolve(sequence + ".expired.json"));
     }
 
@@ -137,6 +138,42 @@ public final class MultiplayerFiles {
             return JSON.fromJson(new String(Files.readAllBytes(file), StandardCharsets.UTF_8), type);
         } catch (IOException failure) {
             throw new UncheckedIOException("Could not read " + file, failure);
+        }
+    }
+
+    /** Owns one client's read position and the barrier between action replies and the cleanup reply. */
+    public static final class Inbox {
+
+        private final Path directory;
+        private long sequence = 1;
+        private CompletableFuture<Void> inFlight = CompletableFuture.completedFuture(null);
+
+        public Inbox(Path directory) {
+            this.directory = directory;
+        }
+
+        public Request poll() {
+            Request request = claim(directory, sequence);
+            if (request != null || expired(directory, sequence)) sequence++;
+            return request;
+        }
+
+        public void respond(Request request, CompletionStage<?> work, List<String> diagnostics) {
+            if (request.action.isEmpty()) {
+                CompletableFuture.allOf(inFlight, work.toCompletableFuture())
+                    .whenComplete((unused, failure) -> reply(request, failure, diagnostics));
+            } else {
+                // Report action failures separately so they do not become cleanup errors as well
+                inFlight = work.<Void>handle((unused, failure) -> {
+                    reply(request, failure, diagnostics);
+                    return null;
+                })
+                    .toCompletableFuture();
+            }
+        }
+
+        public void reply(Request request, Throwable failure, List<String> diagnostics) {
+            publish(directory.resolve(request.id + ".reply.json"), new Reply(request.id, failure, diagnostics));
         }
     }
 

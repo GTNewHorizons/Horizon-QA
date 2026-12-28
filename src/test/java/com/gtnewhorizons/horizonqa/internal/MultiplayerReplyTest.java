@@ -81,9 +81,37 @@ public class MultiplayerReplyTest {
             .publish(MultiplayerFiles.requestFile(dir, 1), new MultiplayerFiles.Request("1", "mod:click", "", false));
         MultiplayerFiles.expire(dir, 1);
         MultiplayerFiles.publish(MultiplayerFiles.requestFile(dir, 2), new MultiplayerFiles.Request("2", "", "", true));
-        assertTrue(MultiplayerFiles.expired(dir, 1));
-        org.junit.Assert.assertNull(MultiplayerFiles.claim(dir, 1));
-        assertTrue(MultiplayerFiles.claim(dir, 2).captureFailure);
+        MultiplayerFiles.Inbox inbox = new MultiplayerFiles.Inbox(dir);
+        org.junit.Assert.assertNull(inbox.poll());
+        MultiplayerFiles.Request cleanup = inbox.poll();
+        assertTrue(cleanup.captureFailure);
+        assertEquals("", cleanup.action);
+        assertEquals("2", cleanup.id);
+    }
+
+    @Test
+    public void cleanupCannotAcknowledgeBeforeTheClaimedActionFinishes() {
+        Path dir = folder.getRoot()
+            .toPath();
+        MultiplayerFiles.Inbox inbox = new MultiplayerFiles.Inbox(dir);
+        CompletableFuture<Void> action = new CompletableFuture<>();
+        MultiplayerFiles
+            .publish(MultiplayerFiles.requestFile(dir, 1), new MultiplayerFiles.Request("1", "mod:click", "", false));
+        inbox.respond(inbox.poll(), action, Collections.emptyList());
+        MultiplayerFiles.expire(dir, 1);
+        MultiplayerFiles.publish(MultiplayerFiles.requestFile(dir, 2), new MultiplayerFiles.Request("2", "", "", true));
+        inbox.respond(
+            inbox.poll(),
+            CompletableFuture.completedFuture(null),
+            Collections.singletonList("lastScreen=GuiChest"));
+        Path cleanup = dir.resolve("2.reply.json");
+        org.junit.Assert.assertNull(MultiplayerFiles.read(cleanup, Reply.class));
+        action.completeExceptionally(new AssertionError("late failure"));
+        Reply reply = MultiplayerFiles.read(cleanup, Reply.class);
+        assertEquals(Collections.singletonList("lastScreen=GuiChest"), reply.diagnostics);
+        CompletableFuture<Void> result = new CompletableFuture<>();
+        reply.complete(result, "Alice", "");
+        result.join();
     }
 
     @Test

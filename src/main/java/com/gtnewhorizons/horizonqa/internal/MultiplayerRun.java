@@ -105,13 +105,21 @@ public final class MultiplayerRun {
     public CompletableFuture<Void> finishCase(GameTestHelper helper) {
         List<CompletableFuture<Void>> cleanup = new ArrayList<>();
         for (String player : used) {
-            Pending action = pending.remove(player);
-            if (action != null) {
-                MultiplayerFiles.expire(MultiplayerFiles.participant(player), sent.get(player));
-                helper.recordDiagnostic(player + " pendingAction=" + action.action);
-                action.result.cancel(false);
+            try {
+                Pending action = pending.remove(player);
+                if (action != null) {
+                    MultiplayerFiles.expire(MultiplayerFiles.participant(player), sent.get(player));
+                    helper.recordDiagnostic(player + " pendingAction=" + action.action);
+                    action.result.cancel(false);
+                }
+                cleanup.add(
+                    send(player, "", "", helper.hasFailed(), line -> helper.recordDiagnostic(player + " " + line)));
+            } catch (RuntimeException failure) {
+                // One missing participant must not short-circuit cleanup of the other windows
+                CompletableFuture<Void> failed = new CompletableFuture<>();
+                failed.completeExceptionally(failure);
+                cleanup.add(failed);
             }
-            cleanup.add(send(player, "", "", helper.hasFailed(), line -> helper.recordDiagnostic(player + " " + line)));
         }
         used.clear();
         return CompletableFuture.allOf(cleanup.toArray(new CompletableFuture<?>[0]));

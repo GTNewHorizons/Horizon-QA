@@ -110,17 +110,19 @@ jobs:
         run: |
           probe() {
             local dir="$PWD/build/portable/$1"
-            if xvfb-run -a ./gradlew -p build/unpacked/scripts/client-tests runMultiplayerTests \
+            if xvfb-run -a -s "-screen 0 1280x1024x24" ./gradlew -p build/unpacked/scripts/client-tests runMultiplayerTests \
                 --project-root "$PWD" --accept-eula --report-dir "$dir" --players "$2" \
                 --tests horizonqaexamples:MultiplayerCleanupTests --shutdown-seconds 45 --timeout-seconds 420 \
                 --gradle-argument=--init-script=tools/multiplayer-probe.init.gradle \
-                --gradle-argument=-PhqaProbe="$1" --gradle-argument=--no-configuration-cache; then
+                --gradle-argument=-PhqaProbe="$1" --gradle-argument=--no-configuration-cache "${@:3}"; then
               exit 1
             fi
             python3 -B tools/check_multiplayer_probe.py "$dir" "$1"
           }
           probe exit Alice,Bob
           probe disconnect Alice,Bob,Carol
+          probe prepared Alice,Bob --prepare-client-task :examples:runClient
+          probe stalled Alice,Bob --gradle-argument=--mcJvmArgs=-Dhorizonqaexamples.stallAction=true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

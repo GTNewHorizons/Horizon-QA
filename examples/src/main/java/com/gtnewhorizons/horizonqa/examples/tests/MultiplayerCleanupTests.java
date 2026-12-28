@@ -1,6 +1,7 @@
 package com.gtnewhorizons.horizonqa.examples.tests;
 
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.item.ItemStack;
 
 import com.gtnewhorizons.horizonqa.api.GameTestHelper;
 import com.gtnewhorizons.horizonqa.api.MultiplayerScenario;
@@ -40,10 +41,13 @@ public final class MultiplayerCleanupTests {
         MultiplayerScenario scenario = MultiplayerTest.scenario(helper);
         EntityPlayerMP writer = scenario.client(0);
         EntityPlayerMP reader = scenario.client(1);
+        ItemStack original = ItemStack.copyItemStack(writer.inventory.getStackInSlot(0));
         Runnable checkWriter = checkPose(writer);
         Runnable checkReader = checkPose(reader);
         MultiplayerChestTests.depositApple(helper, scenario);
         return scenario.server("verify both players after restoration", () -> {
+            helper.afterTest(
+                () -> helper.assertTrue(ItemStack.areItemStacksEqual(original, writer.inventory.getStackInSlot(0))));
             helper.afterTest(checkWriter);
             helper.afterTest(checkReader);
         });

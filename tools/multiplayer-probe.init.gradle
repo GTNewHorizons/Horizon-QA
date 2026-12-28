@@ -6,6 +6,24 @@ gradle.projectsEvaluated {
     File report = new File(path)
     File coordination = new File(report.parentFile.parentFile, 'multiplayer')
     def task = gradle.rootProject.tasks.getByPath(properties.horizonQaClientTask)
+    if (properties.hqaProbe == 'prepared' && properties.horizonQaClientLaunchFile) {
+        task.doFirst {
+            // Exercise the real Java argument files without depending on a consumer providing this task
+            File descriptor = new File(properties.horizonQaClientLaunchFile)
+            descriptor.parentFile.mkdirs()
+            new File(report, 'game').mkdirs()
+            File child = new File(descriptor.parentFile, 'FailedLaunch.java')
+            child.setText('class FailedLaunch { public static void main(String[] args) { System.exit(7); } }', 'UTF-8')
+            descriptor.setText(groovy.json.JsonOutput.toJson([
+                javaExecutable: ProcessHandle.current().info().command().get(),
+                mainClass: child.path,
+                classpath: [descriptor.parent],
+                jvmArgs: [],
+                args: ['--accessToken', '0', '--username', 'guest', '--uuid', '0', '--gameDir', '.']
+            ]), 'UTF-8')
+            throw new StopExecutionException()
+        }
+    }
     if (properties.hqaProbe == 'exit' && report.name == 'player-Alice') {
         task.doLast { throw new GradleException('Simulated client failure after normal shutdown') }
     }

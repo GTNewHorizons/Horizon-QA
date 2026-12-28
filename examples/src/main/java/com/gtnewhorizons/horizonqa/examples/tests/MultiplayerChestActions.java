@@ -40,7 +40,7 @@ public final class MultiplayerChestActions {
         });
         MultiplayerClient.register(MultiplayerCleanupTests.WAIT_FOR_CLOSE, (client, argument) -> {
             CompletableFuture<Void> pending = new CompletableFuture<>();
-            client.afterTest(() -> pending.complete(null));
+            if (!Boolean.getBoolean("horizonqaexamples.stallAction")) client.afterTest(() -> pending.complete(null));
             return pending;
         });
         MultiplayerClient.registerSync(OPEN_CHEST, (client, argument) -> {
