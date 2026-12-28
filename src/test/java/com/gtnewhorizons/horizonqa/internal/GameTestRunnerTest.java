@@ -20,6 +20,45 @@ import com.gtnewhorizons.horizonqa.api.GameTestInfrastructureException;
 
 public class GameTestRunnerTest {
 
+    @Test
+    public void manualOwnershipLastsUntilCloseAndCleanupOnlyRunsOnce() {
+        GameTestRunner runner = new GameTestRunner();
+        List<String> events = new ArrayList<>();
+        assertTrue(runner.tryStartManual(() -> runner.onManualTick(() -> events.add("tick")), () -> {
+            assertTrue(GameTestRunner.isManualActive());
+            events.add("cleanup");
+        }));
+        assertFalse(new GameTestRunner().tryStartManual(() -> events.add("unexpected"), () -> {}));
+        GameTestRunner.handleTickEnd();
+        assertTrue(GameTestRunner.closeActiveManual());
+        runner.closeManual();
+        assertFalse(GameTestRunner.closeActiveManual());
+        assertEquals(Arrays.asList("tick", "cleanup"), events);
+    }
+
+    @Test
+    public void failedManualSetupReleasesOwnershipEvenWhenCleanupThrows() {
+        GameTestRunner runner = new GameTestRunner();
+        RuntimeException failure = assertThrows(
+            IllegalArgumentException.class,
+            () -> runner.tryStartManual(
+                () -> { throw new IllegalArgumentException("setup"); },
+                () -> { throw new IllegalStateException("cleanup"); }));
+        assertEquals("setup", failure.getMessage());
+        assertEquals("cleanup", failure.getSuppressed()[0].getMessage());
+        assertFalse(GameTestRunner.isManualActive());
+    }
+
+    @Test
+    public void shutdownClosesTheManualSessionOnce() {
+        List<String> events = new ArrayList<>();
+        assertTrue(new GameTestRunner().tryStartManual(() -> {}, () -> events.add("closed")));
+        GameTestRunner.shutdown();
+        GameTestRunner.shutdown();
+        assertEquals(Collections.singletonList("closed"), events);
+        assertFalse(GameTestRunner.isManualActive());
+    }
+
     private static int cleanupRuns;
     private static boolean cleanupAcquiredOwnership;
     private static GameTestRunner cleanupCandidate;

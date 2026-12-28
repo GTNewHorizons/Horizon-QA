@@ -45,7 +45,8 @@ public final class ManualSession implements AutoCloseable {
     @Nonnull
     public static ManualSession open(@Nonnull WorldServer world, @Nonnull EntityPlayerMP player,
         @Nonnull Consumer<ManualSession> setup) {
-        if (!ScratchWorldMobs.INSTANCE.owns(world) || player.worldObj != world
+        if (!ScratchWorldMobs.INSTANCE.owns(world) || player == null
+            || player.worldObj != world
             || HorizonQAProperties.manualSessionId()
                 .isEmpty()) {
             throw new IllegalArgumentException(
@@ -73,7 +74,7 @@ public final class ManualSession implements AutoCloseable {
     }
 
     /**
-     * Allows natural spawning and explicit mob creation in the lab when enabled. Mobs are disabled by default.
+     * Enables ambient and direct spawning. Template mobs are admitted even with spawning disabled.
      * Disabling or closing the lab removes existing mobs in loaded dimensions. Call on the server thread.
      */
     public void mobs(boolean enabled) {

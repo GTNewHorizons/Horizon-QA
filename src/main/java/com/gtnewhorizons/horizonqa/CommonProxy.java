@@ -21,6 +21,7 @@ import com.gtnewhorizons.horizonqa.internal.GameTestSelection;
 import com.gtnewhorizons.horizonqa.internal.GameTestSelection.SelectionIssue;
 import com.gtnewhorizons.horizonqa.internal.InteractiveTestSession;
 import com.gtnewhorizons.horizonqa.internal.ReportedRun;
+import com.gtnewhorizons.horizonqa.internal.ScratchWorldMobs;
 import com.gtnewhorizons.horizonqa.item.ItemHorizonWand;
 import com.gtnewhorizons.horizonqa.network.HorizonQANetwork;
 import com.gtnewhorizons.horizonqa.report.IssueResult;
@@ -102,7 +103,9 @@ public class CommonProxy {
             .isEmpty() && FMLCommonHandler.instance()
                 .getSide()
                 .isClient()) {
-            event.registerServerCommand(new HorizonQACommand(GameTestCatalog.empty()));
+            if (ScratchWorldMobs.INSTANCE.isRegistered()) {
+                event.registerServerCommand(new HorizonQACommand(GameTestCatalog.empty()));
+            }
             return;
         }
         if (HorizonQAProperties.clientTestsEnabled()) {

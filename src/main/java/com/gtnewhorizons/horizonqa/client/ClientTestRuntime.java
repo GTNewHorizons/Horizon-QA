@@ -67,6 +67,11 @@ public final class ClientTestRuntime {
         running = true;
     }
 
+    /** Stops pause and focus overrides as soon as the lab leaves its scratch world. */
+    public static boolean isRunning() {
+        return running;
+    }
+
     /** Effective automated-test or manual-lab audio level. Saving options retains the configured value. */
     public static float soundLevel(SoundCategory category, float configuredLevel) {
         if (!running) return configuredLevel;
@@ -93,7 +98,7 @@ public final class ClientTestRuntime {
 
     /** Records the actual local connection returned by Minecraft's integrated-server bootstrap */
     public static void recordStartupConnection(NetworkManager connection) {
-        if (!HorizonQAProperties.clientTestsEnabled()) return;
+        if (!running) return;
         startupConnection = connection;
         Minecraft mc = Minecraft.getMinecraft();
         HorizonQAMod.LOG.info(
@@ -106,7 +111,7 @@ public final class ClientTestRuntime {
 
     /** Identifies the caller when a startup connection is left behind the main menu */
     public static void recordStartupScreenChange(GuiScreen requested) {
-        if (!HorizonQAProperties.clientTestsEnabled() || !(requested instanceof GuiMainMenu)) return;
+        if (!running || !(requested instanceof GuiMainMenu)) return;
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.theWorld == null && mc.getIntegratedServer() != null) {
             HorizonQAMod.LOG.warn(
@@ -158,6 +163,9 @@ public final class ClientTestRuntime {
             if (!HorizonQAProperties.manualSessionId()
                 .isEmpty()) {
                 running = false;
+                startupConnection = null;
+                mc.getSoundHandler()
+                    .setSoundLevel(SoundCategory.MASTER, mc.gameSettings.getSoundLevel(SoundCategory.MASTER));
                 FMLCommonHandler.instance()
                     .bus()
                     .unregister(this);

@@ -87,7 +87,7 @@ Saving options during a test preserves configured sound levels. Finishing the ru
 
 Each scenario can override playback with `sound(true)` or `sound(false)`. Enabling sound uses the configured volumes. Disabling it also stops sounds already playing. Teardown restores the run default, including after failure or cancellation, without saving different volume settings.
 
-Animals and monsters are disabled by default in every dimension of the scratch world. Natural spawning is off, and Forge entity-join events reject living mobs from world generation, spawners, explicit test code and mods. Players, dropped items and vehicles remain available. Use `mobs(true)` before a scenario creates or needs a mob. Use `mobs(false)` to disable them again and remove existing mobs in loaded dimensions. Every integrated-client case disables spawning and removes living mobs after cleanup, including failed cases and tests that never open a client scenario. These settings do not change ordinary interactive worlds or dedicated-server tests.
+Animals and monsters are disabled by default in every dimension of the scratch world. Natural spawning is off, and Forge entity-join events reject living mobs from world generation, spawners, direct world spawns and mods. Template entities and explicit `helper.spawnEntity` calls remain available. Client fixtures are placed one at a time after the preceding case finishes cleanup. Players, dropped items and vehicles remain available. Use `mobs(true)` to allow other mob sources. Use `mobs(false)` to disable them again and remove existing mobs in loaded dimensions. Every integrated-client case disables spawning and removes living mobs after cleanup, including failed cases and tests that never open a client scenario. These settings do not change ordinary interactive worlds or dedicated-server tests.
 
 ```java
 ClientTest.scenario(helper)
@@ -349,6 +349,8 @@ Client startup failures include the current screen, world/player/server availabi
 
 ## Manual laboratories
 
+Run the included chicken fixture with `./gradlew :examples:runClient --mcJvmArgs=-Dhorizonqa.manualSession=horizonqaexamples:ChickenLab.prepare`. Use `/qa labels list` to inspect its labels. After `/qa close` the scratch world stays open. Leaving that world restores normal pausing, focus handling and configured sound levels for subsequent saves.
+
 A manual laboratory prepares a real integrated-server world for a person to explore. Setup returns without a test verdict or execution timeout. The client stays open with physical keyboard, mouse and normal cursor control. Use [automated client scenarios](client-tests.md) when Horizon-QA should perform gestures and produce a test result.
 
 ### Define and launch a laboratory
@@ -372,6 +374,8 @@ Import `ManualSession`, `PlacedStructure` and `TestPos` from `com.gtnewhorizons.
 ```text
 --mcJvmArgs=-Dhorizonqa.manualSession=mymod:WorkshopLab.prepare
 ```
+
+The examples project uses `-Dhorizonqaexamples.checkLab=true` only for its disposable CI launch of ChickenLab. That check closes the lab, verifies the saved music setting, loads a second world and checks normal pause behavior before exiting.
 
 A lab creates a fresh flat creative scratch world and waits for the player and the first rendered world frame before setup. Startup still has a readiness deadline. The completed setup itself does not start a timed automated run.
 
@@ -409,4 +413,4 @@ Master also scales category playback, so master and blocks at 50% produce 25% of
 
 The lab keeps the user's GUI scale, field of view and cloud settings. Like the integrated test client, the lab keeps world ticks running while a GUI is open or the window is inactive.
 
-Mobs are disabled by default. Call `session.mobs(true)` in setup before spawning a mob fixture or using spawn eggs in the lab. Call `session.mobs(false)` to remove mobs and disable spawning again. Closing the lab also restores the mob-free default. The lab audio profile still mutes mob sounds when spawning is enabled.
+Template mobs are admitted by default. Call `session.mobs(true)` before direct spawns or using spawn eggs in the lab. Call `session.mobs(false)` to remove mobs and disable spawning again. Closing the lab also restores the mob-free default. The lab audio profile still mutes mob sounds when spawning is enabled.
