@@ -211,12 +211,12 @@ public final class ReportedRun {
 
         // Batch setup runs in the first START phase, before the world tick. Instances created here receive their
         // first START callback in this phase; batches created from an END completion begin on the next START.
-        runner.scheduleOnFirstTick(() -> runBatchSafely(0));
+        runner.scheduleOnFirstTick(() -> runSafely(() -> runBatch(0)));
     }
 
-    private void runBatchSafely(int idx) {
+    private void runSafely(Runnable action) {
         try {
-            runBatch(idx);
+            action.run();
         } catch (RuntimeException e) {
             abortAndFinish("Reported run failed during batch execution", e, true);
         } catch (Error e) {
@@ -265,27 +265,28 @@ public final class ReportedRun {
             return;
         }
 
-        runCases(idx, world, 0);
+        List<FixturePreparation.Plan> plans;
+        try {
+            plans = fixturePreparation.reserve(world, batch.tests);
+        } catch (GameTestInfrastructureException e) {
+            IssueResult issue = fixturePreparationIssue(batch.name, batch.tests.size(), e);
+            issues.add(issue);
+            for (CaseResult skipped : skippedCasesForIssue(batch.tests, issue, CaseResult.TEMPLATE_ERROR)) {
+                resultEntries.add(ResultEntry.result(skipped));
+            }
+            invokeOwedAfterHooks();
+            runNextBatchOrFinish(idx);
+            return;
+        }
+        runCases(idx, world, plans, 0);
     }
 
-    private void runCases(int idx, WorldServer world, int index) {
-        Batch batch = batches.get(idx);
+    private void runCases(int idx, WorldServer world, List<FixturePreparation.Plan> plans, int index) {
         boolean client = HorizonQAProperties.clientTestsEnabled();
         // A previous scenario can remove all living mobs at teardown. Place the next fixture only afterwards
-        while (index < batch.tests.size()) {
-            int next = client ? index + 1 : batch.tests.size();
-            List<GameTestInstance> instances;
-            try {
-                instances = prepare(world, batch.tests.subList(index, next));
-            } catch (GameTestInfrastructureException e) {
-                List<GameTestDefinition> remaining = batch.tests.subList(index, batch.tests.size());
-                IssueResult issue = fixturePreparationIssue(batch.name, remaining.size(), e);
-                issues.add(issue);
-                for (CaseResult skipped : skippedCasesForIssue(remaining, issue, CaseResult.TEMPLATE_ERROR)) {
-                    resultEntries.add(ResultEntry.result(skipped));
-                }
-                break;
-            }
+        while (index < plans.size()) {
+            int next = client ? index + 1 : plans.size();
+            List<GameTestInstance> instances = prepare(world, plans.subList(index, next));
             index = next;
             if (instances.isEmpty()) continue;
             runner.run(instances, () -> {
@@ -298,7 +299,7 @@ public final class ReportedRun {
                         true);
                     return;
                 }
-                runCases(idx, world, next);
+                runSafely(() -> runCases(idx, world, plans, next));
             });
             for (GameTestInstance instance : instances) {
                 resultEntries.add(ResultEntry.instance(instance));
@@ -310,8 +311,8 @@ public final class ReportedRun {
         runNextBatchOrFinish(idx);
     }
 
-    private List<GameTestInstance> prepare(WorldServer world, List<GameTestDefinition> selected) {
-        List<FixturePreparation.Result> prepared = fixturePreparation.prepare(world, selected);
+    private List<GameTestInstance> prepare(WorldServer world, List<FixturePreparation.Plan> selected) {
+        List<FixturePreparation.Result> prepared = FixturePreparation.preparePlans(world, selected);
         List<GameTestInstance> batchInstances = new ArrayList<>(prepared.size());
         for (FixturePreparation.Result result : prepared) {
             if (!result.isReady()) {
@@ -336,7 +337,7 @@ public final class ReportedRun {
     private void runNextBatchOrFinish(int idx) {
         int next = idx + 1;
         if (next < batches.size()) {
-            runBatchSafely(next);
+            runSafely(() -> runBatch(next));
         } else {
             finish(true, exitWhenComplete);
         }

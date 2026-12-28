@@ -91,7 +91,7 @@ Animals and monsters are disabled by default in every dimension of the automated
 ClientTest.scenario(helper)
     .sound(true)
     .mobs(true)
-    .server("create the mob fixture", () -> { /* Spawn the required entity here */ })
+    .server("enable the spawner", () -> { /* Power the dispenser that spawns a mob */ })
     .awaitServer("observe the result", () -> { /* Assert the tested behavior here */ })
     .succeed();
 ```

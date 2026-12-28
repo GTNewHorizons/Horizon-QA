@@ -30,6 +30,10 @@ final class FixturePreparation {
     private final GameTestGridLayout grid = new GameTestGridLayout();
 
     List<Result> prepare(WorldServer world, List<GameTestDefinition> definitions) {
+        return preparePlans(world, reserve(world, definitions));
+    }
+
+    List<Plan> reserve(WorldServer world, List<GameTestDefinition> definitions) {
         Objects.requireNonNull(world, "world");
         Objects.requireNonNull(definitions, "definitions");
         if (definitions.isEmpty()) return Collections.emptyList();
@@ -38,13 +42,16 @@ final class FixturePreparation {
         for (GameTestDefinition definition : definitions) {
             plans.add(planAllocated(definition));
         }
-        return preparePlans(world, plans);
+        forceArea(world, plans);
+        return plans;
     }
 
     Result prepareAt(WorldServer world, GameTestDefinition definition, TestPos origin) {
         Objects.requireNonNull(world, "world");
         Objects.requireNonNull(origin, "origin");
-        return preparePlans(world, Collections.singletonList(planAt(definition, origin))).get(0);
+        List<Plan> plans = Collections.singletonList(planAt(definition, origin));
+        forceArea(world, plans);
+        return preparePlans(world, plans).get(0);
     }
 
     private static HybridStructureTemplate loadTemplate(GameTestDefinition definition) throws IOException {
@@ -135,8 +142,7 @@ final class FixturePreparation {
         }
     }
 
-    private static List<Result> preparePlans(WorldServer world, List<Plan> plans) {
-        forceArea(world, plans);
+    static List<Result> preparePlans(WorldServer world, List<Plan> plans) {
         for (Plan plan : plans) {
             if (plan.failure == null) {
                 clear(world, plan.cell);
@@ -310,8 +316,8 @@ final class FixturePreparation {
     }
 
     @Desugar
-    private record Plan(GameTestDefinition definition, HybridStructureTemplate template, TestCell cell, int sizeX,
-        int sizeY, int sizeZ, Throwable failure) {
+    record Plan(GameTestDefinition definition, HybridStructureTemplate template, TestCell cell, int sizeX, int sizeY,
+        int sizeZ, Throwable failure) {
 
         static Plan ready(GameTestDefinition definition, HybridStructureTemplate template, TestCell cell, int sizeX,
             int sizeY, int sizeZ) {

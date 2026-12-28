@@ -47,7 +47,7 @@ python /path/to/unpacked/tools/verify-client-reports.py /path/to/reports \
 ```
 
 `launch_started_at` must contain the Unix timestamp recorded before launch.
-Pass `--launch-id <id>` to bind both reports to a particular supervised launch. The mod determines the test exit code. The supervisor separately enforces clean process termination.
+Pass `--launch-id <id>` to bind both reports to a particular supervised launch. The verifier checks the reported exit code against the case outcomes and fatal issues. The supervisor separately enforces clean process termination.
 
 The verifier checks current schema-5 JSON and JUnit, selected IDs including parameter rows, class and method names, counts, paths and freshness. It rejects exit codes inconsistent with the cases or fatal issues.
 Optional failures remain exit 0, required failures exit 1, and invalid or incomplete evidence exits 2.

@@ -30,7 +30,7 @@ jobs:
       - name: Verify the packaged tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth x11-xserver-utils libgl1-mesa-dri
+          sudo apt-get install -y xvfb xauth x11-xserver-utils libgl1 libglx-mesa0 libgl1-mesa-dri
           ./gradlew :hqaTools :examples:classes
           unzip -q build/libs/*-tools.zip -d build/unpacked
           HQA_VERIFIER="$PWD/build/unpacked/tools/verify-client-reports.py" python3 -B tools/test_verify_client_reports.py
@@ -42,18 +42,25 @@ jobs:
             ./gradlew -p build/unpacked/scripts/client-tests "$1" --project-root "$PWD" \
               --report-dir "$PWD/build/portable/$2" --tests "$3" "${@:4}"
           }
-          export -f launch
           launch runServerTests server horizonqaexamples:BasicTests.simpleFail,horizonqaexamples:ParameterizedTests --accept-eula &
           server=$!
-          xvfb-run -a bash -ec 'launch runClientTests client horizonqaexamples:ClientMobTests.explicitSpawns,horizonqaexamples:HelperApiTests.testChicken'
-          wait "$server"
+          status=0
+          xvfb-run -a -s "-screen 0 1280x1024x24" ./gradlew -p build/unpacked/scripts/client-tests runClientTests \
+            --project-root "$PWD" --report-dir "$PWD/build/portable/client" \
+            --tests horizonqaexamples:ClientMobTests,horizonqaexamples:HelperApiTests.testChicken || status=$?
+          wait "$server" || status=$?
+          if (( status )); then exit "$status"; fi
+          xvfb-run -a -s "-screen 0 1280x1024x24" ./gradlew -p build/unpacked/scripts/client-tests runClientTests \
+            --project-root "$PWD" --report-dir "$PWD/build/portable/chicken" \
+            --tests horizonqaexamples:HelperApiTests.testChicken
           test -f build/portable/server/verification.log
           test -f build/portable/client/verification.log
           if launch runServerTests missing horizonqaexamples:Missing.case --accept-eula --retained-runs 1; then
             exit 1
           fi
           python3 -c 'import json; assert json.load(open("build/portable/missing/launch-result.json"))["exitCode"] == 2'
-          test -f build/portable/missing/verification.log
+          grep -q '^Horizon-QA error exit=2 ' build/portable/missing/verification.log
+          test ! -d build/portable/chicken
           test ! -d build/portable/server
           test ! -d build/portable/client
       - uses: actions/upload-artifact@v4

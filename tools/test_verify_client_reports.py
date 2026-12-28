@@ -15,14 +15,14 @@ spec.loader.exec_module(verifier)
 
 
 class EvidenceTest(unittest.TestCase):
-    def evidence(self, state="passed", required=True, code=0, name="run[row.2]", fatal=None):
+    def evidence(self, state="passed", required=True, code=0, name="run[row.2]", fatal=None, classname="mod:Suite",
+                 test_id="mod:Suite.run[row.2]"):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         directory = Path(tmp.name).resolve()
         junit = directory / "TEST-horizonqa.xml"
         status = directory / "horizonqa-result.json"
-        test_id = "mod:Suite.run[row.2]"
-        case = dict(id=test_id, classname="mod:Suite", name=name, status=state, required=required,
+        case = dict(id=test_id, classname=classname, name=name, status=state, required=required,
                     ticks=1, timeSeconds=0.05)
         failures = int(state in ("failed", "timedOut"))
         issues = [] if fatal is None else [dict(id="config", kind="config", source="config",
@@ -52,7 +52,7 @@ class EvidenceTest(unittest.TestCase):
             launchId="abc", status=["passed", "failed", "error"][code], exitCode=code,
             configuration=dict(mode="ci", tests=test_id), reports=dict(junit=str(junit), status=str(status)))),
             encoding="utf-8")
-        return verifier.main([str(directory), "--tests", test_id, "--launch-id", "abc"])
+        return verifier.verify(directory, test_id, launch_id="abc")["exitCode"]
 
     def test_consistent_verdicts(self):
         for state in ("failed", "timedOut"):
@@ -63,16 +63,20 @@ class EvidenceTest(unittest.TestCase):
 
     def test_contradictions(self):
         for state in ("failed", "timedOut", "running", "notStarted", "error"):
-            with self.subTest(state=state):
-                self.assertEqual(self.evidence(state), 2)
-        self.assertEqual(self.evidence(code=1), 2)
-        self.assertEqual(self.evidence(fatal=True), 2)
-        self.assertEqual(self.evidence("failed", code=1, fatal=True), 2)
+            with self.subTest(state=state), self.assertRaises(ValueError):
+                self.evidence(state)
+        for args in (dict(code=1), dict(code=2), dict(fatal=True), dict(state="failed", code=1, fatal=True)):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                self.evidence(**args)
 
     def test_wrong_method_or_row_in_both_reports(self):
         for name in ("other", "other[row.2]", "run[row.1]", "run"):
-            with self.subTest(name=name):
-                self.assertEqual(self.evidence(name=name), 2)
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self.evidence(name=name)
+        with self.assertRaises(ValueError):
+            self.evidence(classname="mod:Other")
+        with self.assertRaises(ValueError):
+            self.evidence(name="nested.run[row.2]", test_id="mod:Suite.nested.run[row.2]")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 package com.gtnewhorizons.horizonqa.examples.tests;
 
+import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.passive.EntityChicken;
 
 import com.gtnewhorizons.horizonqa.api.GameTestHelper;
@@ -25,6 +26,27 @@ public final class ClientMobTests {
                 helper.assertFalse(world.spawnEntityInWorld(other));
             })
             .mobs(true)
+            .server("allow world spawns", () -> {
+                var world = helper.getWorld();
+                EntityChicken other = new EntityChicken(world);
+                other.setPosition(helper.getOriginX() + 0.5, helper.getOriginY() + 1, helper.getOriginZ() + 0.5);
+                helper.assertTrue(world.spawnEntityInWorld(other));
+            })
+            .succeed();
+    }
+
+    @GameTest(timeoutTicks = 200)
+    public static void noMobsAfterCleanup(GameTestHelper helper) {
+        ClientTest.scenario(helper)
+            .server("mob suppression restored", () -> {
+                var world = helper.getWorld();
+                helper.assertFalse(
+                    world.getGameRules()
+                        .getGameRuleBooleanValue("doMobSpawning"));
+                for (Object entity : world.loadedEntityList) {
+                    if (entity instanceof EntityLiving mob) helper.assertTrue(mob.isDead);
+                }
+            })
             .succeed();
     }
 }
