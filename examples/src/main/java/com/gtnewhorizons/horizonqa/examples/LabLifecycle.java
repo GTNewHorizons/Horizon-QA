@@ -45,6 +45,7 @@ public final class LabLifecycle {
 
     private volatile Stage stage = Stage.LAB;
     private volatile boolean restored;
+    private Thread serverThread;
 
     @SubscribeEvent
     public void server(TickEvent.ServerTickEvent event) {
@@ -102,6 +103,7 @@ public final class LabLifecycle {
                     "incomplete cleanup");
             }
             ManualSession.open(world, player, s -> s.onClose(() -> restored = true));
+            serverThread = Thread.currentThread();
             stage = Stage.REOPENED;
         } else if (stage == Stage.NORMAL) {
             check(restored, "shutdown skipped cleanup");
@@ -135,6 +137,7 @@ public final class LabLifecycle {
                 chicken.setDead();
                 witness.setDead();
             }
+            serverThread = Thread.currentThread();
             stage = Stage.PAUSE;
         }
     }
@@ -162,10 +165,8 @@ public final class LabLifecycle {
             stage = Stage.REOPEN;
         } else if (stage == Stage.REOPENED) {
             stage = Stage.EXIT;
-            mc.theWorld.sendQuittingDisconnectingPacket();
-            mc.loadWorld(null);
-            mc.displayGuiScreen(new GuiMainMenu());
-        } else if (stage == Stage.EXIT && !ClientTestRuntime.isRunning() && restored) {
+            leaveWorld(mc);
+        } else if (stage == Stage.EXIT && !serverThread.isAlive() && !ClientTestRuntime.isRunning() && restored) {
             check(mc.gameSettings.getSoundLevel(SoundCategory.MUSIC) == 0.25F, "music not restored");
             check(mc.gameSettings.getSoundLevel(SoundCategory.MASTER) == 0.25F, "master volume not restored");
             String name = "normal-" + UUID.randomUUID();
@@ -179,13 +180,20 @@ public final class LabLifecycle {
             if (!(mc.currentScreen instanceof GuiIngameMenu)) mc.displayGuiScreen(new GuiIngameMenu());
             if (!mc.isGamePaused()) return;
             stage = Stage.DONE;
-            mc.theWorld.sendQuittingDisconnectingPacket();
-            mc.loadWorld(null);
+            leaveWorld(mc);
+        } else if (stage == Stage.DONE && !serverThread.isAlive()) {
             ExamplesMod.LOG.info("LAB_LIFECYCLE_PASSED");
             mc.shutdown();
             FMLCommonHandler.instance()
                 .exitJava(0, false);
         }
+    }
+
+    private static void leaveWorld(Minecraft mc) {
+        mc.theWorld.sendQuittingDisconnectingPacket();
+        // loadWorld can return while the old server thread is still clearing global state
+        mc.loadWorld(null);
+        mc.displayGuiScreen(new GuiMainMenu());
     }
 
     private static void check(boolean condition, String reason) {
