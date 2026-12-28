@@ -30,7 +30,7 @@ Automatic client sessions enabled by `-Dhorizonqa.client=true` silence all sound
 
 ## `horizonqa.manualSession`
 
-Select a public static `@ManualSession.Setup` method by `namespace:Holder.method` in an integrated client. For example, pass `--mcJvmArgs=-Dhorizonqa.manualSession=mymod:WorkshopLab.prepare` to the client task. The selector starts a manually controlled laboratory without an automated verdict or execution timeout. It takes precedence over automatic client execution. A dedicated server rejects this client-only mode. See [manual laboratories](../guide/client-tests.md#manual-laboratories) for setup, ownership and cleanup.
+Select a public static `@ManualSession.Setup` method by `namespace:Holder.method` in an integrated client. For example, pass `--mcJvmArgs=-Dhorizonqa.manualSession=mymod:WorkshopLab.prepare` to the client task. The selector starts a manually controlled laboratory without an automated verdict or execution timeout. It takes precedence over automatic client execution. A dedicated server reports the invalid client-only property and exits with infrastructure code 2. See [manual laboratories](../guide/client-tests.md#manual-laboratories) for setup, ownership and cleanup.
 
 ## `horizonqa.mode`
 

@@ -112,16 +112,18 @@ public class CommonProxy {
             if (FMLCommonHandler.instance()
                 .getSide()
                 .isServer()) {
+                String laboratory = HorizonQAProperties.manualSessionId();
+                String property = laboratory.isEmpty() ? "horizonqa.client" : "horizonqa.manualSession";
                 ReportedRun
                     .configurationFailure(
                         () -> java.util.Collections.singletonList(
                             new IssueResult(
                                 "client:dedicatedServer",
                                 "CLIENT_UNAVAILABLE",
-                                "horizonqa.client",
+                                property,
                                 "startup",
-                                "Client test mode requires runClient, not a dedicated server",
-                                "horizonqa.client=true",
+                                property + " requires an integrated client",
+                                property + "=" + (laboratory.isEmpty() ? "true" : laboratory),
                                 true)))
                     .start();
             }

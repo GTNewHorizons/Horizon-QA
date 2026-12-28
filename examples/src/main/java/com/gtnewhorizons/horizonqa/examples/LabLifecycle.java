@@ -33,6 +33,9 @@ public final class LabLifecycle {
     private enum Stage {
         LAB,
         CLOSED,
+        MENU,
+        REOPEN,
+        REOPENED,
         EXIT,
         NORMAL,
         PAUSE,
@@ -54,10 +57,32 @@ public final class LabLifecycle {
                 !GameTestRunner.manualStructures()
                     .isEmpty(),
                 "missing fixture");
+            EntityChicken fixture = null;
+            for (Object entity : world.loadedEntityList) {
+                if (entity instanceof EntityChicken chicken && !chicken.isDead) fixture = chicken;
+            }
+            check(fixture != null, "template chicken missing");
+            try {
+                ManualSession.open(world, player, session -> { throw new AssertionError("second setup ran"); });
+                throw new AssertionError("second lab opened");
+            } catch (IllegalStateException expected) {
+                check(GameTestRunner.isManualActive(), "original session lost");
+            }
             server.getCommandManager()
                 .executeCommand(player, "qa close");
             check(!GameTestRunner.isManualActive() && ScratchWorldMobs.INSTANCE.owns(world), "close left the lab open");
+            check(fixture.isDead, "template chicken survived close");
             check(!GameTestRunner.closeActiveManual(), "second close");
+            stage = Stage.CLOSED;
+        } else if (stage == Stage.REOPEN) {
+            WorldServer other = server.worldServerForDimension(1);
+            check(other != null && other != world, "missing second dimension");
+            try {
+                ManualSession.open(other, player, session -> { throw new AssertionError("wrong world setup ran"); });
+                throw new AssertionError("player from a different dimension admitted");
+            } catch (IllegalArgumentException expected) {
+                check(!GameTestRunner.isManualActive(), "world mismatch acquired the runner");
+            }
             List<Integer> order = new ArrayList<>();
             try {
                 ManualSession.open(world, player, session -> {
@@ -76,10 +101,18 @@ public final class LabLifecycle {
                     "incomplete cleanup");
             }
             ManualSession.open(world, player, s -> s.onClose(() -> restored = true));
-            stage = Stage.CLOSED;
+            stage = Stage.REOPENED;
         } else if (stage == Stage.NORMAL) {
             check(restored, "shutdown skipped cleanup");
             check(!ScratchWorldMobs.INSTANCE.owns(world), "ordinary save owned by lab");
+            WorldServer other = server.worldServerForDimension(1);
+            EntityChicken witness = new EntityChicken(other);
+            // The empty second dimension has no player keeping the witness chunk loaded
+            witness.forceSpawn = true;
+            witness.setPosition(0.5, 65, 0.5);
+            check(other.spawnEntityInWorld(witness), "second dimension spawn refused");
+            boolean otherSpawn = other.getGameRules()
+                .getGameRuleBooleanValue("doMobSpawning");
             boolean spawn = world.getGameRules()
                 .getGameRuleBooleanValue("doMobSpawning");
             EntityChicken chicken = new EntityChicken(world);
@@ -89,12 +122,17 @@ public final class LabLifecycle {
                 throw new AssertionError("opened on ordinary save");
             } catch (IllegalArgumentException expected) {
                 check(
+                    !witness.isDead && otherSpawn == other.getGameRules()
+                        .getGameRuleBooleanValue("doMobSpawning"),
+                    "second dimension mutated");
+                check(
                     !chicken.isDead && spawn
                         && world.getGameRules()
                             .getGameRuleBooleanValue("doMobSpawning"),
                     "ordinary save mutated");
             } finally {
                 chicken.setDead();
+                witness.setDead();
             }
             stage = Stage.PAUSE;
         }
@@ -107,17 +145,28 @@ public final class LabLifecycle {
         if (stage == Stage.CLOSED) {
             check(mc.theWorld != null && ClientTestRuntime.isRunning(), "scratch world lost on close");
             check(mc.gameSettings.getSoundLevel(SoundCategory.MUSIC) == 0.0F, "lab music");
+            check(!GameTestRunner.isManualActive(), "lab reopened before close was observed");
+            check(mc.gameSettings.pauseOnLostFocus, "focus loss disabled");
+            check(mc.gameSettings.getSoundLevel(SoundCategory.MASTER) == 0.5F, "lab master volume");
             mc.gameSettings.saveOptions();
             check(
                 Files.readAllLines(new File(mc.mcDataDir, "options.txt").toPath(), StandardCharsets.UTF_8)
-                    .contains("soundCategory_music:0.25"),
+                    .containsAll(Arrays.asList("soundCategory_music:0.25", "soundCategory_master:0.25")),
                 "saved lab override");
+            mc.displayGuiScreen(new GuiIngameMenu());
+            stage = Stage.MENU;
+        } else if (stage == Stage.MENU) {
+            check(mc.currentScreen instanceof GuiIngameMenu && !mc.isGamePaused(), "paused in lab");
+            mc.displayGuiScreen(null);
+            stage = Stage.REOPEN;
+        } else if (stage == Stage.REOPENED) {
             stage = Stage.EXIT;
             mc.theWorld.sendQuittingDisconnectingPacket();
             mc.loadWorld(null);
             mc.displayGuiScreen(new GuiMainMenu());
         } else if (stage == Stage.EXIT && !ClientTestRuntime.isRunning() && restored) {
             check(mc.gameSettings.getSoundLevel(SoundCategory.MUSIC) == 0.25F, "music not restored");
+            check(mc.gameSettings.getSoundLevel(SoundCategory.MASTER) == 0.25F, "master volume not restored");
             String name = "normal-" + UUID.randomUUID();
             stage = Stage.NORMAL;
             mc.launchIntegratedServer(
@@ -125,6 +174,7 @@ public final class LabLifecycle {
                 name,
                 new WorldSettings(0L, WorldSettings.GameType.CREATIVE, false, false, WorldType.FLAT));
         } else if (stage == Stage.PAUSE && mc.thePlayer != null && mc.theWorld != null) {
+            check(mc.gameSettings.pauseOnLostFocus, "lost focus setting");
             if (!(mc.currentScreen instanceof GuiIngameMenu)) mc.displayGuiScreen(new GuiIngameMenu());
             if (!mc.isGamePaused()) return;
             stage = Stage.DONE;

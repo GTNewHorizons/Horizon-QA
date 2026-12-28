@@ -47,7 +47,7 @@ jobs:
           status=0
           xvfb-run -a -s "-screen 0 1280x1024x24" ./gradlew -p build/unpacked/scripts/client-tests runClientTests \
             --project-root "$PWD" --report-dir "$PWD/build/portable/client" \
-            --tests horizonqaexamples:ClientMobTests,horizonqaexamples:HelperApiTests.testChicken || status=$?
+            --tests horizonqaexamples:ClientMobTests,horizonqaexamples:HelperApiTests.testChicken,horizonqaexamples:HelperApiTests.rejectManualSessionOutsideLab || status=$?
           wait "$server" || status=$?
           if (( status )); then exit "$status"; fi
           xvfb-run -a -s "-screen 0 1280x1024x24" ./gradlew -p build/unpacked/scripts/client-tests runClientTests \
@@ -81,10 +81,11 @@ jobs:
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
+          set -o pipefail
           lab="$PWD/build/lab"
           mkdir -p "$lab/game"
-          printf '%s\n' soundCategory_music:0.25 soundCategory_master:0.25 pauseOnLostFocus:false > "$lab/game/options.txt"
-          xvfb-run -a ./gradlew --no-configuration-cache -I scripts/client-test-isolation.init.gradle \
+          printf '%s\n' soundCategory_music:0.25 soundCategory_master:0.25 pauseOnLostFocus:true > "$lab/game/options.txt"
+          xvfb-run -a -s "-screen 0 1280x1024x24" ./gradlew --no-configuration-cache -I scripts/client-test-isolation.init.gradle \
             -PhorizonQaClientTask=:examples:runClient "-PhorizonQaClientReportDir=$lab" "-PrunDir=$lab/game" \
             :examples:runClient --mcJvmArgs=-Dhorizonqa.manualSession=horizonqaexamples:ChickenLab.prepare \
             --mcJvmArgs=-Dhorizonqaexamples.checkLab=true | tee "$lab/launch.log"
@@ -97,6 +98,7 @@ jobs:
             build/portable/**/*.json
             build/portable/**/*.xml
             build/portable/**/*.log
+            build/lab/launch.log
 
   sonar:
     name: SonarCloud

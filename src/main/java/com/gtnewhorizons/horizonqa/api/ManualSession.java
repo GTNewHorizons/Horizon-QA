@@ -8,6 +8,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 import javax.annotation.Nonnull;
@@ -52,6 +53,7 @@ public final class ManualSession implements AutoCloseable {
             throw new IllegalArgumentException(
                 "Manual sessions require the player and scratch world of an active laboratory");
         }
+        Objects.requireNonNull(setup, "setup");
         ManualSession session = new ManualSession(world, player);
         if (!session.runner.tryStartManual(() -> {
             session.onClose(() -> ScratchWorldMobs.INSTANCE.setEnabled(false));
@@ -106,7 +108,7 @@ public final class ManualSession implements AutoCloseable {
     /** Registers a supply callback after each world tick. Machine controllers retain processing and validation. */
     public void onTick(@Nonnull Runnable action) {
         requireOpen();
-        ticks.add(action);
+        ticks.add(Objects.requireNonNull(action, "action"));
     }
 
     private void tick() {

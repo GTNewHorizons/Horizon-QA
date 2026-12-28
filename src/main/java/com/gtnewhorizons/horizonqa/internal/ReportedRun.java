@@ -190,7 +190,9 @@ public final class ReportedRun {
         mode = HorizonQAProperties.modeName();
         junitReportFile = HorizonQAProperties.junitReportFile();
         statusReportFile = HorizonQAProperties.statusReportFile();
-        exitWhenComplete = HorizonQAProperties.stopServerAfterRun() || HorizonQAProperties.hasModeError();
+        exitWhenComplete = HorizonQAProperties.stopServerAfterRun() || HorizonQAProperties.hasModeError()
+            || (HorizonQAProperties.clientTestsEnabled() && MinecraftServer.getServer()
+                .isDedicatedServer());
 
         List<IssueResult> pathIssues = ReportPathPreflight.check(junitReportFile, statusReportFile);
         if (!pathIssues.isEmpty()) {

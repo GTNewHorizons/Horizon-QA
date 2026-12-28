@@ -204,10 +204,20 @@ public class HelperApiTests {
     @GameTest(timeoutTicks = 20)
     public static void rejectManualSessionOutsideLab(GameTestHelper helper) {
         FakePlayer player = helper.spawnFakePlayer("LabVisitor");
+        boolean spawn = helper.getWorld()
+            .getGameRules()
+            .getGameRuleBooleanValue("doMobSpawning");
+        EntityChicken chicken = helper.spawnEntity(new EntityChicken(helper.getWorld()), 1, 1, 1);
+        helper.afterTest(chicken::setDead);
         try (ManualSession ignored = ManualSession
             .open(helper.getWorld(), player, session -> helper.fail("Setup ran"))) {
             helper.fail("Opened a laboratory outside its scratch save");
         } catch (IllegalArgumentException expected) {
+            helper.assertFalse(chicken.isDead);
+            helper.assertTrue(
+                spawn == helper.getWorld()
+                    .getGameRules()
+                    .getGameRuleBooleanValue("doMobSpawning"));
             helper.succeed();
         }
     }
