@@ -21,6 +21,7 @@ examples/
   dependencies.gradle          # GT5-Unofficial, CoreMod, AE2, etc.
   src/main/java/.../examples/tests/
     BasicTests.java
+    FailureDiagnosticTests.java
     HelperApiTests.java
     MissingModGatedTests.java
     ParameterizedTests.java
@@ -53,6 +54,7 @@ Start with one passing smoke test:
 | Class                | Focus                                                              |
 |----------------------|--------------------------------------------------------------------|
 | `BasicTests`         | Pass / fail / timeout, runtime assumptions, optional `required = false`, batch hooks |
+| `FailureDiagnosticTests` | [Inventory and machine failure diagnostics](../guide/ci.md#failure-diagnostics), with required checks and intentional optional failures |
 | `HelperApiTests`     | Blocks, inventories, NBT, entities, redstone, world controls, fake players |
 | `MissingModGatedTests` | Discovery-time `requiredMods` skip without loading or executing the holder |
 | `ParameterizedTests`  | Named parameterized-test rows and argument injection                 |

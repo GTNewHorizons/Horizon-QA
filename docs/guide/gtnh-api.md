@@ -69,6 +69,8 @@ flowchart TD
 
 `runUntilMachineIdle` is not an imperative equivalent of `runRecipe`. Use it only when the machine is already known to be active or when immediate idle is an acceptable result.
 
+The [machine deadline diagnostics](ci.md#machine-deadlines) distinguish a `runRecipe` startup failure from a controller still running when `runUntilMachineIdle` expires. The latter reports the controller's last progress and known duration even with event recording disabled.
+
 !!! warning "`runRecipe` timeout edge"
 
     The current implementation fails when a controller never starts, but it does not yet fail when the controller starts and remains active at the tick bound. When that distinction matters, call `ebf.assertNoExplosion()` and assert `!ebf.isProcessing()` after `runRecipe(maxTicks)`.

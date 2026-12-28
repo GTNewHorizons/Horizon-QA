@@ -10,6 +10,7 @@ import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.IFluidHandler;
 
+import com.gtnewhorizons.horizonqa.api.FailureDiagnostic;
 import com.gtnewhorizons.horizonqa.api.GameTestAssertException;
 import com.gtnewhorizons.horizonqa.api.GameTestHelper;
 import com.gtnewhorizons.horizonqa.api.TestPos;
@@ -235,6 +236,8 @@ public class GTNHGameTestHelper {
      * Fast-forward the test region until the machine at {@code relPos} reports {@code isActive()
      * == false}, or until {@code timeoutTicks} simulated ticks have elapsed. Throws
      * {@link GameTestAssertException} if the machine is still active at timeout.
+     * The diagnostic includes elapsed ticks and the controller's last progress and recipe duration,
+     * even when event recording is disabled.
      */
     public void runUntilMachineIdle(TestPos relPos, int timeoutTicks) {
         TestPos abs = base.absolute(relPos.x(), relPos.y(), relPos.z());
@@ -258,15 +261,28 @@ public class GTNHGameTestHelper {
             java.util.Collections.singletonList(abs));
 
         TileEntity te = world.getTileEntity(abs.x(), abs.y(), abs.z());
-        if (te instanceof IGregTechTileEntity igte && gt.isActive(igte.getMetaTileEntity())) {
-            throw error(
+        if (!(te instanceof IGregTechTileEntity igte)) return;
+        IMetaTileEntity controller = igte.getMetaTileEntity();
+        if (gt.isActive(controller)) {
+            int progress = gt.getProgressTime(controller);
+            int duration = gt.getMaxProgressTime(controller);
+            FailureDiagnostic.MachineTimeout timeout = new FailureDiagnostic.MachineTimeout(
+                true,
+                simulated,
+                progress,
+                duration > 0 ? duration : null);
+            throw new GameTestAssertException(
                 "Machine at " + relPos
                     + " is still active after "
                     + simulated
                     + " simulated ticks (timeout="
                     + timeoutTicks
-                    + ")",
-                relPos);
+                    + "), progress="
+                    + progress
+                    + (duration > 0 ? "/" + duration : "")
+                    + " ticks",
+                abs,
+                new FailureDiagnostic(relPos, timeout, recorder));
         }
     }
 

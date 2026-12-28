@@ -105,6 +105,8 @@ All coordinates in these methods are test-local.
 
 `countItems` and `assertInventoryCount` sum matching item, damage, and NBT across every slot while ignoring the template stack size. Exact counts may be zero. `setSlot` and `clearSlot` bypass normal sided insertion and extraction rules for fixture setup and mark the inventory dirty after mutation.
 
+On a mismatch, `assertInventoryCount` attaches a `FailureDiagnostic` to the `GameTestAssertException`. Pass the label directly to preserve it in [the JSON report](../guide/ci.md#exact-inventory-counts). The `TestPos` and coordinate overloads report the test-local position. A bounded sequence wait that times out exposes the last assertion's diagnostic. `GameTestAssertException.diagnostic()` and `CaseResult.diagnostic()` return `null` when the reported failure supplied no structured facts.
+
 When a test already has an `IInventory`, the corresponding low-level operations are `InventoryHelper.count`, `InventoryHelper.setSlot`, and `InventoryHelper.clearSlot`.
 
 `assertInventoryContains` honors the expected `ItemStack` size as a minimum. The fluent GregTech `Bus.assertContains(ItemStack)` API matches item identity and metadata but ignores stack size; use `ItemMatcher.count(...)` there when quantity matters.

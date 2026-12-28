@@ -13,6 +13,8 @@ Interactive failures are logged immediately, but they do not print the same 20-l
 
 Set `-Dhorizonqa.events=off` on the server JVM to disable recording. Event suppliers are not evaluated while recording is disabled, so payload work is skipped.
 
+[Structured failure diagnostics](../guide/ci.md#failure-diagnostics) include up to eight recent event types and ticks at the assertion. Disabling recording omits this list and leaves the assertion facts and sequence step information available.
+
 ## Line format and clock
 
 Reporters format each entry as:

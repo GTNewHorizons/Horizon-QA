@@ -3,6 +3,7 @@ package com.gtnewhorizons.horizonqa.api.gt;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.WorldServer;
 
+import com.gtnewhorizons.horizonqa.api.FailureDiagnostic;
 import com.gtnewhorizons.horizonqa.api.GameTestAssertException;
 import com.gtnewhorizons.horizonqa.api.TestPos;
 import com.gtnewhorizons.horizonqa.api.event.MachineFormed;
@@ -344,6 +345,7 @@ public final class Multiblock {
      * Uses a two-phase stop condition: first waits for the machine to become active (recipe found
      * and started), then waits for it to return to idle (recipe completed). This avoids the false-idle
      * problem where the machine hasn't yet picked up a recipe on the first tick.
+     * A startup timeout reports elapsed simulated ticks. Recipe progress and duration are unknown.
      *
      * @throws GameTestAssertException if the machine never starts processing within {@code maxTicks},
      *                                 or if it is still active at timeout
@@ -378,13 +380,23 @@ public final class Multiblock {
             java.util.Collections.singletonList(abs));
 
         if (!sawActive[0]) {
-            throw error(
+            FailureDiagnostic diagnostic = null;
+            if (simulated > 0 && simulated == maxTicks
+                && world.getTileEntity(abs.x(), abs.y(), abs.z()) instanceof IGregTechTileEntity) {
+                diagnostic = new FailureDiagnostic(
+                    relPos(),
+                    new FailureDiagnostic.MachineTimeout(false, simulated, null, null),
+                    helper.recorder());
+            }
+            throw new GameTestAssertException(
                 "Machine at " + absPos
                     + " never started processing within "
                     + simulated
                     + " ticks (maxTicks="
                     + maxTicks
-                    + "). Check: recipe inputs present? energy supplied? maintenance fixed?");
+                    + "). Check: recipe inputs present? energy supplied? maintenance fixed?",
+                absPos,
+                diagnostic);
         }
     }
 
