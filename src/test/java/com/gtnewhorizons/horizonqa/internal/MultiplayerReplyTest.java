@@ -73,11 +73,36 @@ public class MultiplayerReplyTest {
         assertEquals(0, run.exitCode());
     }
 
+    @Test
+    public void delayedReadSkipsExpiredClickAndCanClaimCleanup() {
+        Path dir = folder.getRoot()
+            .toPath();
+        MultiplayerFiles
+            .publish(MultiplayerFiles.requestFile(dir, 1), new MultiplayerFiles.Request("1", "mod:click", "", false));
+        MultiplayerFiles.expire(dir, 1);
+        MultiplayerFiles.publish(MultiplayerFiles.requestFile(dir, 2), new MultiplayerFiles.Request("2", "", "", true));
+        assertTrue(MultiplayerFiles.expired(dir, 1));
+        org.junit.Assert.assertNull(MultiplayerFiles.claim(dir, 1));
+        assertTrue(MultiplayerFiles.claim(dir, 2).captureFailure);
+    }
+
+    @Test
+    public void expiryCannotRevokeAnAlreadyClaimedAction() {
+        Path dir = folder.getRoot()
+            .toPath();
+        MultiplayerFiles
+            .publish(MultiplayerFiles.requestFile(dir, 1), new MultiplayerFiles.Request("1", "mod:click", "", false));
+        assertEquals("mod:click", MultiplayerFiles.claim(dir, 1).action);
+        MultiplayerFiles.expire(dir, 1);
+        org.junit.Assert.assertFalse(MultiplayerFiles.expired(dir, 1));
+        org.junit.Assert.assertNull(MultiplayerFiles.claim(dir, 1));
+    }
+
     private RunResult optionalCase(Throwable failure) throws Exception {
         Path file = folder.getRoot()
             .toPath()
             .resolve("1.reply.json");
-        MultiplayerFiles.publish(file, new Reply("1", failure));
+        MultiplayerFiles.publish(file, new Reply("1", failure, Collections.singletonList("lastScreen=GuiChest")));
         Reply reply = MultiplayerFiles.read(file, Reply.class);
         var method = MultiplayerReplyTest.class.getMethod("clientAction", GameTestHelper.class, Reply.class);
         var definition = new GameTestDefinition("mod:Test.clientAction", method, "", 20, "", false, 0)

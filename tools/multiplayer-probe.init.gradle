@@ -1,0 +1,23 @@
+// Inject failures only in the nested builds of the multiplayer launcher regression tests
+gradle.projectsEvaluated {
+    def properties = gradle.startParameter.projectProperties
+    def path = properties.horizonQaClientReportDir
+    if (!path) return
+    File report = new File(path)
+    File coordination = new File(report.parentFile.parentFile, 'multiplayer')
+    def task = gradle.rootProject.tasks.getByPath(properties.horizonQaClientTask)
+    if (properties.hqaProbe == 'exit' && report.name == 'player-Alice') {
+        task.doLast { throw new GradleException('Simulated client failure after normal shutdown') }
+    }
+    if (properties.hqaProbe == 'disconnect' && report.name == 'player-Bob') {
+        task.doFirst {
+            // Alice remains alive while Bob is waiting to publish his snapshot
+            File marker = new File(coordination, 'player-Alice/disconnected')
+            File temp = new File(marker.parentFile, 'reason.tmp')
+            temp.setText('"lost during preparation"', 'UTF-8')
+            java.nio.file.Files.move(temp.toPath(), marker.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+            while (!new File(coordination, 'stop').isFile()) Thread.sleep(100)
+            throw new StopExecutionException()
+        }
+    }
+}

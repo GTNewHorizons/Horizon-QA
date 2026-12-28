@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
@@ -19,6 +20,7 @@ import net.minecraft.world.WorldServer;
 
 import com.gtnewhorizons.horizonqa.HorizonQAMod;
 import com.gtnewhorizons.horizonqa.HorizonQAProperties;
+import com.gtnewhorizons.horizonqa.api.GameTestHelper;
 import com.gtnewhorizons.horizonqa.internal.MultiplayerFiles.Reply;
 import com.gtnewhorizons.horizonqa.internal.MultiplayerFiles.Request;
 import com.gtnewhorizons.horizonqa.structure.TemplateException;
@@ -79,12 +81,13 @@ public final class MultiplayerRun {
     public CompletableFuture<Void> action(String player, String action, String argument) {
         MultiplayerFiles.validateActionId(action);
         Objects.requireNonNull(argument, "argument");
-        CompletableFuture<Void> result = send(player, action, argument);
+        CompletableFuture<Void> result = send(player, action, argument, false, ignored -> {});
         used.add(player);
         return result;
     }
 
-    private CompletableFuture<Void> send(String player, String action, String argument) {
+    private CompletableFuture<Void> send(String player, String action, String argument, boolean captureFailure,
+        Consumer<String> diagnostic) {
         player(player);
         if (pending.containsKey(player))
             throw new IllegalStateException("Client already has an active action: " + player);
@@ -93,20 +96,22 @@ public final class MultiplayerRun {
         CompletableFuture<Void> result = new CompletableFuture<>();
         MultiplayerFiles.publish(
             MultiplayerFiles.requestFile(MultiplayerFiles.participant(player), sequence),
-            new Request(id, action, argument));
+            new Request(id, action, argument, captureFailure));
         sent.put(player, sequence);
-        pending.put(player, new Pending(id, action, result));
+        pending.put(player, new Pending(id, action, result, diagnostic));
         return result;
     }
 
-    public CompletableFuture<Void> finishCase() {
+    public CompletableFuture<Void> finishCase(GameTestHelper helper) {
         List<CompletableFuture<Void>> cleanup = new ArrayList<>();
         for (String player : used) {
             Pending action = pending.remove(player);
             if (action != null) {
+                MultiplayerFiles.expire(MultiplayerFiles.participant(player), sent.get(player));
+                helper.recordDiagnostic(player + " pendingAction=" + action.action);
                 action.result.cancel(false);
             }
-            if (connected(player) != null) cleanup.add(send(player, "", ""));
+            cleanup.add(send(player, "", "", helper.hasFailed(), line -> helper.recordDiagnostic(player + " " + line)));
         }
         used.clear();
         return CompletableFuture.allOf(cleanup.toArray(new CompletableFuture<?>[0]));
@@ -166,6 +171,7 @@ public final class MultiplayerRun {
                     .completeExceptionally(new IllegalStateException("Multiplayer client disconnected: " + player));
             } else if (reply != null && action.id.equals(reply.id)) {
                 pending.remove(player);
+                reply.diagnostics.forEach(action.diagnostic);
                 reply.complete(action.result, player, action.action);
             }
         }
@@ -197,8 +203,10 @@ public final class MultiplayerRun {
         final String id;
         final String action;
         final CompletableFuture<Void> result;
+        final Consumer<String> diagnostic;
 
-        Pending(String id, String action, CompletableFuture<Void> result) {
+        Pending(String id, String action, CompletableFuture<Void> result, Consumer<String> diagnostic) {
+            this.diagnostic = diagnostic;
             this.id = id;
             this.action = action;
             this.result = result;

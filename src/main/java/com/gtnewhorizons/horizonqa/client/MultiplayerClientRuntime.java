@@ -2,6 +2,8 @@ package com.gtnewhorizons.horizonqa.client;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
@@ -39,6 +41,8 @@ public final class MultiplayerClientRuntime {
     private NetworkManager playConnection;
     private long nextRequest = 1;
     private ClientTest session;
+    private String lastAction;
+    private CompletableFuture<Void> inFlight = CompletableFuture.completedFuture(null);
     private CompletableFuture<Void> shutdown;
     private long shutdownStarted;
 
@@ -128,30 +132,44 @@ public final class MultiplayerClientRuntime {
     }
 
     private void dispatch() {
-        Request request = MultiplayerFiles.read(MultiplayerFiles.requestFile(directory, nextRequest), Request.class);
-        if (request == null) return;
+        Request request = MultiplayerFiles.claim(directory, nextRequest);
+        if (request == null) {
+            if (MultiplayerFiles.expired(directory, nextRequest)) nextRequest++;
+            return;
+        }
         nextRequest++;
+        List<String> diagnostics = new ArrayList<>();
         try {
-            CompletionStage<?> completion;
             if (request.action.isEmpty()) {
-                completion = ClientSession.closeActive();
+                if (lastAction != null) diagnostics.add("lastAction=" + lastAction);
+                CompletableFuture<Void> closed = ClientSession.closeParticipant(request.captureFailure, diagnostics);
                 session = null;
-            } else {
-                if (session == null) {
-                    session = MultiplayerClient.openSession(
-                        directory.resolve("artifacts")
-                            .resolve(request.id)
-                            .toFile());
-                }
-                completion = MultiplayerClient.dispatch(session, request.action, request.argument);
+                lastAction = null;
+                CompletableFuture.allOf(inFlight, closed)
+                    .whenComplete((ignored, failure) -> reply(request, failure, diagnostics));
+                return;
             }
-            completion.whenComplete((ignored, failure) -> reply(request, failure));
+            if (session == null) {
+                session = MultiplayerClient.openSession(
+                    directory.resolve("artifacts")
+                        .resolve(request.id)
+                        .toFile());
+            }
+            lastAction = request.action;
+            CompletionStage<?> completion = MultiplayerClient.dispatch(session, request.action, request.argument);
+            // The action's outcome travels in its own reply. Cleanup must still wait for that reply to finish
+            inFlight = completion.<Void>handle((ignored, failure) -> {
+                reply(request, failure, diagnostics);
+                return null;
+            })
+                .toCompletableFuture();
         } catch (RuntimeException | AssertionError failure) {
-            reply(request, failure);
+            reply(request, failure, diagnostics);
         }
     }
 
-    private void reply(Request request, Throwable failure) {
-        MultiplayerFiles.publish(directory.resolve(request.id + ".reply.json"), new Reply(request.id, failure));
+    private void reply(Request request, Throwable failure, List<String> diagnostics) {
+        MultiplayerFiles
+            .publish(directory.resolve(request.id + ".reply.json"), new Reply(request.id, failure, diagnostics));
     }
 }

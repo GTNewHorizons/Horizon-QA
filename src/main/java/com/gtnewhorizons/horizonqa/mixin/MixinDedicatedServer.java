@@ -2,6 +2,7 @@ package com.gtnewhorizons.horizonqa.mixin;
 
 import java.io.IOException;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 
 import net.minecraft.network.NetworkSystem;
 import net.minecraft.server.MinecraftServer;
@@ -45,7 +46,16 @@ public abstract class MixinDedicatedServer {
             target = "Lnet/minecraft/network/NetworkSystem;addLanEndpoint(Ljava/net/InetAddress;I)V"))
     private void gametest$skipBind(NetworkSystem net, InetAddress address, int port) throws IOException {
         if (MultiplayerFiles.server()) {
-            net.addLanEndpoint(InetAddress.getByName("127.0.0.1"), MultiplayerFiles.port());
+            var endpoints = ((NetworkSystemAccessor) net).horizonqa$getEndpoints();
+            int index = endpoints.size();
+            net.addLanEndpoint(InetAddress.getByName("127.0.0.1"), 0);
+            InetSocketAddress bound = (InetSocketAddress) endpoints.get(index)
+                .channel()
+                .localAddress();
+            MultiplayerFiles.publish(
+                MultiplayerFiles.directory()
+                    .resolve("port"),
+                bound.getPort());
         } else if (HorizonQAProperties.autoRunTests() && HorizonQAProperties.stopServerAfterRun()) {
             HorizonQAMod.LOG.info("GameTest: skipping dedicated server network bind (would have used port {})", port);
         } else net.addLanEndpoint(address, port);

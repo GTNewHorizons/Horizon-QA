@@ -6,6 +6,8 @@ import static com.gtnewhorizons.horizonqa.examples.tests.MultiplayerChestTests.O
 import static com.gtnewhorizons.horizonqa.examples.tests.MultiplayerChestTests.SEES_APPLE;
 import static com.gtnewhorizons.horizonqa.examples.tests.MultiplayerChestTests.SEES_EMPTY_CHEST;
 
+import java.util.concurrent.CompletableFuture;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.inventory.GuiChest;
 import net.minecraft.init.Blocks;
@@ -35,6 +37,11 @@ public final class MultiplayerChestActions {
                         + mc.thePlayer.posZ
                         + " is not beside chest "
                         + argument);
+        });
+        MultiplayerClient.register(MultiplayerCleanupTests.WAIT_FOR_CLOSE, (client, argument) -> {
+            CompletableFuture<Void> pending = new CompletableFuture<>();
+            client.afterTest(() -> pending.complete(null));
+            return pending;
         });
         MultiplayerClient.registerSync(OPEN_CHEST, (client, argument) -> {
             Minecraft mc = Minecraft.getMinecraft();

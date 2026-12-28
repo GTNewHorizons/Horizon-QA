@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
@@ -62,6 +63,34 @@ public final class MultiplayerFiles {
         return participant.resolve(sequence + ".request.json");
     }
 
+    // A single atomic rename decides whether the client owns the action or the server expired it
+    public static Request claim(Path directory, long sequence) {
+        Path claimed = directory.resolve(sequence + ".claimed.json");
+        if (!moveRequest(directory, sequence, claimed)) return null;
+        return read(claimed, Request.class);
+    }
+
+    static void expire(Path directory, long sequence) {
+        moveRequest(directory, sequence, directory.resolve(sequence + ".expired.json"));
+    }
+
+    public static boolean expired(Path directory, long sequence) {
+        return Files.isRegularFile(directory.resolve(sequence + ".expired.json"));
+    }
+
+    private static boolean moveRequest(Path directory, long sequence, Path target) {
+        Path source = requestFile(directory, sequence);
+        if (!Files.isRegularFile(source)) return false;
+        try {
+            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE);
+            return true;
+        } catch (NoSuchFileException lostRace) {
+            return false;
+        } catch (IOException failure) {
+            throw new UncheckedIOException("Could not take multiplayer request " + source, failure);
+        }
+    }
+
     public static void validateActionId(String id) {
         if (id == null || !ACTION_ID.matcher(id)
             .matches()) throw new IllegalArgumentException("Invalid multiplayer action ID: " + id);
@@ -74,7 +103,7 @@ public final class MultiplayerFiles {
     }
 
     public static int port() {
-        return Integer.getInteger("horizonqa.multiplayer.port", -1);
+        return read(directory().resolve("port"), Integer.class);
     }
 
     public static void requestStop() {
@@ -116,8 +145,10 @@ public final class MultiplayerFiles {
         public final String id;
         public final String action;
         public final String argument;
+        public final boolean captureFailure;
 
-        public Request(String id, String action, String argument) {
+        public Request(String id, String action, String argument, boolean captureFailure) {
+            this.captureFailure = captureFailure;
             this.id = id;
             this.action = action;
             this.argument = argument;
@@ -139,7 +170,10 @@ public final class MultiplayerFiles {
         private final String error;
         private final String infrastructureKind;
 
-        public Reply(String id, Throwable failure) {
+        public final List<String> diagnostics;
+
+        public Reply(String id, Throwable failure, List<String> diagnostics) {
+            this.diagnostics = diagnostics;
             this.id = id;
             Throwable cause = GameTestSequence.unwrapCompletion(failure);
             if (cause == null) outcome = Outcome.SUCCESS;

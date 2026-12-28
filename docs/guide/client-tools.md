@@ -107,7 +107,7 @@ Both supervised tasks default to fresh directories under the consumer's `build/h
 
 ## Isolated multiplayer runs
 
-Use `runMultiplayerTests` when a scenario needs a dedicated server and separately controlled clients in the same world. The launcher binds the server to a fresh loopback port and starts each client with its own username, working directory and classpath snapshot. The server starts the test sequence once all clients have joined and rendered the world.
+Use `runMultiplayerTests` when a scenario needs a dedicated server and separately controlled clients in the same world. The server binds to loopback port zero, publishes the port assigned by the operating system and keeps the listener open. The launcher creates the run directory and starts each client with its own username, working directory and classpath snapshot. The server starts the test sequence once all clients have joined and rendered the world.
 
 ```sh
 ./gradlew -p /path/to/unpacked/scripts/client-tests runMultiplayerTests \
@@ -122,7 +122,7 @@ From the Horizon-QA repository root, run the chest example with two clients:
 ./gradlew -p scripts/client-tests runMultiplayerTests --project-root "$PWD" --accept-eula --players Alice,Bob --tests horizonqaexamples:MultiplayerChestTests.chestUpdateReachesSecondClient
 ```
 
-The default development tasks are `:examples:runServer` and `:examples:runClient`. Use `--server-task` and `--client-task` to choose the consumer's RFG tasks. The normal EULA, preparation deadline, runtime retention and graphics requirements apply. Specify a comma-separated list of unique Minecraft usernames with `--players`. Client actions are dispatched through the private run directory and the game itself uses its real network connection.
+The default development tasks are `:examples:runServer` and `:examples:runClient`. Use `--server-task` and `--client-task` to choose the consumer's RFG tasks. Use `--report-dir` to choose the parent of the server report and the per-player directories. The multiplayer task does not read `horizonQaClientTask`, `horizonQaServerTask`, `horizonQaClientReportDir` or `horizonQaServerReportDir`. The normal EULA, preparation deadline, runtime retention and graphics requirements apply. Specify a comma-separated list of unique Minecraft usernames with `--players`. Client actions are dispatched through the private run directory and the game itself uses its real network connection.
 
 To prepare all clients once, pass `--prepare-client-task` instead of `--client-task`. The selected preparation task must expose the same RFG run-task properties as a direct client launch (`cmdlineJvmArgs`, `assetsDirectory`, a writable `workingDir` and JavaExec classpath). HQA supplies a fresh `runDir` and the same runtime mod inputs.
 

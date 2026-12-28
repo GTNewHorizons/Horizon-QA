@@ -97,9 +97,6 @@ abstract class RunTests extends DefaultTask {
             Map<String, String> multiplayer = [:]
             if (!players.isEmpty()) {
                 coordination = Files.createDirectory(new File(report, 'multiplayer').toPath()).toFile()
-                new ServerSocket(0, 1, InetAddress.getByName('127.0.0.1')).withCloseable { socket ->
-                    multiplayer['--mcJvmArgs=-Dhorizonqa.multiplayer.port'] = socket.localPort.toString()
-                }
                 multiplayer['--mcJvmArgs=-Dhorizonqa.multiplayer.dir'] = coordination.path
                 multiplayer['--mcJvmArgs=-Dhorizonqa.multiplayer.players'] = players.join(',')
                 multiplayer['--mcJvmArgs=-Dhorizonqa.multiplayer.client'] = ''
@@ -144,30 +141,46 @@ abstract class RunTests extends DefaultTask {
             }
             worker = startRuntime(root, report, runtimeTask.get(), client.get(), managedArguments, null)
             owned.put(worker.pid(), worker.toHandle())
-            if (preparedReport != null && waitForSnapshot(report, worker, clients.values(), owned, deadline)) {
+            File stop = coordination == null ? null : new File(coordination, 'stop')
+            def running = {
+                if (summary.clientFailure != null || summary.timedOut) return false
+                def disconnected = clients.keySet().find { RunTests.disconnectMarker(coordination, it).isFile() }
+                if (disconnected != null) {
+                    def reason = new JsonSlurper().parse(RunTests.disconnectMarker(coordination, disconnected), 'UTF-8')
+                    summary.clientFailure = disconnected + ' disconnected: ' + reason
+                    return false
+                }
+                if (stop?.isFile()) return false
+                def exited = clients.find { name, process -> !process.isAlive() }
+                if (exited != null) {
+                    summary.clientFailure = exited.key + ' exited before multiplayer shutdown'
+                    return false
+                }
+                return worker.isAlive() && System.nanoTime() < deadline
+            }
+            if (preparedReport != null && waitForSnapshot(report, owned, running)) {
                 Files.createDirectory(preparedReport.toPath())
                 Path descriptor = preparedReport.toPath().resolve('classpath/launch/client.json')
                 def preparationArguments = managedArguments.findAll { name, value -> !name.startsWith('--mcJvmArgs=') }
                 preparationArguments['-PhorizonQaClientLaunchFile'] = descriptor.toString()
                 Process preparation = startRuntime(root, preparedReport, preparationTask, true, preparationArguments, null)
                 owned.put(preparation.pid(), preparation.toHandle())
-                while (preparation.isAlive() && worker.isAlive() && System.nanoTime() < deadline) {
+                while (preparation.isAlive() && running()) {
                     collectDescendants(owned)
                     preparation.waitFor(100, TimeUnit.MILLISECONDS)
                 }
-                if (!preparation.isAlive() && worker.isAlive() && System.nanoTime() < deadline) {
+                if (!preparation.isAlive() && running()) {
                     if (preparation.exitValue() != 0) {
                         summary.clientFailure = 'Shared client preparation failed; see ' + new File(preparedReport, 'launch.log')
                     } else {
                         preparationLock.release()
                         preparationLock = null
                         def plan = PreparedClientLaunch.read(preparedReport.toPath().resolve('game'), descriptor)
-                        Map<String, ProcessBuilder> launches = plan.prepareClients(clientReports, managedArguments, deadline)
-                        if (launches == null) {
-                            summary.timedOut = true
-                        } else if (worker.isAlive() && System.nanoTime() < deadline) {
-                            launches.each { name, launch ->
-                                Process participant = launch.start()
+                        Map<String, ProcessBuilder> launches = plan.prepareClients(clientReports, managedArguments, running)
+                        if (launches != null) {
+                            for (String name : players) {
+                                if (!running()) break
+                                Process participant = launches[name].start()
                                 clients[name] = participant
                                 owned.put(participant.pid(), participant.toHandle())
                             }
@@ -177,7 +190,7 @@ abstract class RunTests extends DefaultTask {
             } else if (coordination != null && preparedReport == null) {
                 File previousReport = report
                 for (String name : players) {
-                    if (!waitForSnapshot(previousReport, worker, clients.values(), owned, deadline)) break
+                    if (!waitForSnapshot(previousReport, owned, running)) break
                     File clientReport = clientReports[name]
                     Process participant = startRuntime(root, clientReport, participantTask(), true,
                         participantArguments(managedArguments, clientReport, name), name)
@@ -186,11 +199,8 @@ abstract class RunTests extends DefaultTask {
                     previousReport = clientReport
                 }
             }
-            File stop = coordination == null ? null : new File(coordination, 'stop')
-            while (summary.clientFailure == null && !summary.timedOut && worker.isAlive() && !stop?.isFile()
-                    && clients.values().every { it.isAlive() } && System.nanoTime() < deadline) {
+            while (running()) {
                 collectDescendants(owned)
-                if (coordination != null && clients.keySet().any { RunTests.disconnectMarker(coordination, it).isFile() }) break
                 File lastPreparation = players.isEmpty() ? report : clientReports[players.last()]
                 if (preparationLock != null && new File(lastPreparation, 'client-classpath-ready').isFile()) {
                     preparationLock.release()
@@ -199,17 +209,6 @@ abstract class RunTests extends DefaultTask {
                 worker.waitFor(100, TimeUnit.MILLISECONDS)
             }
             collectDescendants(owned)
-            if (summary.clientFailure == null && coordination != null) {
-                def disconnected = clients.keySet().find { RunTests.disconnectMarker(coordination, it).isFile() }
-                if (disconnected != null) {
-                    def reason = new JsonSlurper().parse(RunTests.disconnectMarker(coordination, disconnected), 'UTF-8')
-                    summary.clientFailure = disconnected + ' disconnected: ' + reason
-                }
-            }
-            if (summary.clientFailure == null && !stop?.isFile()) {
-                def exited = clients.find { name, process -> !process.isAlive() }
-                if (exited != null) summary.clientFailure = exited.key + ' exited before multiplayer shutdown'
-            }
             if (!worker.isAlive()) summary.processExitCode = worker.exitValue()
             summary.timedOut = summary.timedOut || (summary.clientFailure == null && !stop?.isFile() && worker.isAlive()
                 && System.nanoTime() >= deadline)
@@ -296,10 +295,9 @@ abstract class RunTests extends DefaultTask {
         if (summary.exitCode != 0) throw new GradleException('Tests exited with ' + summary.exitCode + ', see ' + report)
     }
 
-    private static boolean waitForSnapshot(File report, Process server, Collection<Process> clients,
-            Map<Long, ProcessHandle> owned, long deadline) {
+    private static boolean waitForSnapshot(File report, Map<Long, ProcessHandle> owned, Closure<Boolean> running) {
         File ready = new File(report, 'client-classpath-ready')
-        while (server.isAlive() && clients.every { it.isAlive() } && System.nanoTime() < deadline) {
+        while (running()) {
             if (ready.isFile()) return true
             collectDescendants(owned)
             Thread.sleep(100)
@@ -601,14 +599,18 @@ class PreparedClientLaunch {
         javaEntry = ['-cp', plan.classpath.join(File.pathSeparator), plan.mainClass]
     }
 
-    Map<String, ProcessBuilder> prepareClients(Map<String, File> reports, Map<String, String> managed, long deadline) {
+    Map<String, ProcessBuilder> prepareClients(Map<String, File> reports, Map<String, String> managed, Closure<Boolean> running) {
         def pool = Executors.newFixedThreadPool(reports.size())
         try {
             List<Callable<ProcessBuilder>> copies = reports.collect { name, report ->
                 { buildLaunch(report, name, RunTests.participantArguments(managed, report, name)) } as Callable<ProcessBuilder>
             }
-            def results = pool.invokeAll(copies, Math.max(0L, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)
-            if (results.any { it.isCancelled() }) return null
+            def results = copies.collect { pool.submit((Callable) it) }
+            while (results.any { !it.isDone() }) {
+                if (!running()) return null
+                Thread.sleep(100)
+            }
+            if (!running()) return null
             Map<String, ProcessBuilder> launches = [:]
             reports.keySet().eachWithIndex { name, index -> launches[name] = results[index].get() }
             return launches

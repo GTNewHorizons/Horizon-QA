@@ -26,7 +26,7 @@ public final class MultiplayerTest {
     public static MultiplayerScenario scenario(GameTestHelper helper) {
         MultiplayerRun run = MultiplayerRun.current();
         var sequence = helper.startSequence();
-        helper.afterTestAsync(200, run::finishCase);
+        helper.afterTestAsync(200, () -> run.finishCase(helper));
         return new MultiplayerScenario(new MultiplayerTest(run), sequence);
     }
 

@@ -107,6 +107,13 @@ public final class ClientSession {
         return session == null ? CompletableFuture.completedFuture(null) : session.close(false);
     }
 
+    static CompletableFuture<Void> closeParticipant(boolean failed, List<String> diagnostics) {
+        ClientSession session = active;
+        if (session == null) return CompletableFuture.completedFuture(null);
+        return session.close(failed)
+            .whenComplete((unused, failure) -> diagnostics.addAll(session.diagnostics));
+    }
+
     /** Internal shutdown entry, ending teardown on the client thread without awaiting frames or capture completion */
     public static void interruptCleanup() {
         ClientSession session = active;

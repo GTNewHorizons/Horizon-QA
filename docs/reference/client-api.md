@@ -115,7 +115,13 @@ Use `act(player, id)` for a click or other change that must happen once. Use `aw
 
 Client actions preserve the same verdicts as server steps, including when a completion stage fails. A `GameTestAssumptionException` skips the case. A `GameTestInfrastructureException` reports its original `kind` and sets exit code 2 even for an optional case. Other exceptions fail the step immediately.
 
-Use `server(label, action)` for fixture setup and `awaitServer(label, assertion)` for checks on the server. Each scenario positions its own players. The scenario registers cleanup for the participating clients. Action IDs must be namespaced and arguments must be non-null. The builder checks these when you schedule the step.
+Use `server(label, action)` for fixture setup and `awaitServer(label, assertion)` for checks on the server. Each scenario positions its own players. Register restoration of positions, rotations and inventory before changing them. The scenario registers cleanup for the participating clients.
+
+When a step expires, the server withdraws unread actions. A client that has already claimed an action closes its operation queue and waits for both the returned stage and session teardown before acknowledging cleanup. Return a stage that covers all of the work. An outstanding stage or missing acknowledgement after 200 server ticks aborts the run before the next case.
+
+For a failed or timed-out case, inspect JUnit output for each player's last screen, action, pending request and final capture path when a frame is available.
+
+Action IDs must be namespaced and arguments must be non-null. The builder checks these when you schedule the step.
 
 Use `async(label, action)` to start work once or `awaitAsync(label, assertion)` to retry an asynchronous assertion. Both callbacks start on the server thread. Return a stage covering all work in the step. Only one action may be pending per client. For example, to check both views in the same attempt, replace the two sequential waits above with:
 

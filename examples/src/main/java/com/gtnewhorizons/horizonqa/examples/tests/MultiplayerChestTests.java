@@ -30,11 +30,18 @@ public final class MultiplayerChestTests {
     public static void chestUpdateReachesSecondClient(GameTestHelper helper) {
         helper.assumeTrue(MultiplayerTest.isEnabled(), "Requires the multiplayer launcher");
         MultiplayerScenario scenario = MultiplayerTest.scenario(helper);
+        depositApple(helper, scenario);
+        scenario.succeed();
+    }
+
+    static void depositApple(GameTestHelper helper, MultiplayerScenario scenario) {
         EntityPlayerMP writer = scenario.client(0);
         EntityPlayerMP reader = scenario.client(1);
         TestPos chest = helper.absolute("chest");
         String position = chest.x() + "," + chest.y() + "," + chest.z();
         scenario.server("prepare both players", () -> {
+            restorePositionAfterTest(helper, writer);
+            restorePositionAfterTest(helper, reader);
             position(writer, chest, 1);
             position(reader, chest, -1);
             ItemStack original = writer.inventory.getStackInSlot(0);
@@ -51,8 +58,16 @@ public final class MultiplayerChestTests {
             .awaitServer(
                 "server receives apple",
                 () -> helper.assertInventoryContains("chest", new ItemStack(Items.apple)))
-            .await(reader, SEES_APPLE)
-            .succeed();
+            .await(reader, SEES_APPLE);
+    }
+
+    private static void restorePositionAfterTest(GameTestHelper helper, EntityPlayerMP player) {
+        double x = player.posX;
+        double y = player.posY;
+        double z = player.posZ;
+        float yaw = player.rotationYaw;
+        float pitch = player.rotationPitch;
+        helper.afterTest(() -> player.playerNetServerHandler.setPlayerLocation(x, y, z, yaw, pitch));
     }
 
     private static void position(EntityPlayerMP player, TestPos chest, int side) {

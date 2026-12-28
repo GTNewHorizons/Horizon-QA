@@ -104,6 +104,23 @@ jobs:
           grep -q 'IllegalArgumentException: primary lab cleanup failure' "$lab/launch.log"
           grep -q 'Suppressed: java.lang.IllegalStateException: suppressed lab cleanup failure' "$lab/launch.log"
           grep -q LAB_LIFECYCLE_PASSED "$lab/launch.log"
+      - name: Check multiplayer failure evidence, client exits and startup disconnects
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          probe() {
+            local dir="$PWD/build/portable/$1"
+            if xvfb-run -a ./gradlew -p build/unpacked/scripts/client-tests runMultiplayerTests \
+                --project-root "$PWD" --accept-eula --report-dir "$dir" --players "$2" \
+                --tests horizonqaexamples:MultiplayerCleanupTests --shutdown-seconds 45 --timeout-seconds 420 \
+                --gradle-argument=--init-script=tools/multiplayer-probe.init.gradle \
+                --gradle-argument=-PhqaProbe="$1" --gradle-argument=--no-configuration-cache; then
+              exit 1
+            fi
+            python3 -B tools/check_multiplayer_probe.py "$dir" "$1"
+          }
+          probe exit Alice,Bob
+          probe disconnect Alice,Bob,Carol
       - uses: actions/upload-artifact@v4
         if: always()
         with:
