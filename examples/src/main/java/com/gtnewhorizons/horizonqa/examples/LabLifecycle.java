@@ -24,6 +24,7 @@ import com.gtnewhorizons.horizonqa.client.ClientTestRuntime;
 import com.gtnewhorizons.horizonqa.internal.GameTestRunner;
 import com.gtnewhorizons.horizonqa.internal.ScratchWorldMobs;
 
+import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 
@@ -182,6 +183,8 @@ public final class LabLifecycle {
             mc.loadWorld(null);
             ExamplesMod.LOG.info("LAB_LIFECYCLE_PASSED");
             mc.shutdown();
+            FMLCommonHandler.instance()
+                .exitJava(0, false);
         }
     }
 
