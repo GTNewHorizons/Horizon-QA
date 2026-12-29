@@ -408,6 +408,8 @@ public class GameTestInstance {
     private void runSynchronousCleanup() {
         List<Runnable> callbacks = new ArrayList<>(cleanupCallbacks);
         cleanupCallbacks.clear();
+        // Clear the scratch save last, even if the case never opened a client session
+        if (ScratchWorldMobs.INSTANCE.isRegistered()) callbacks.add(() -> ScratchWorldMobs.INSTANCE.setEnabled(false));
         for (Runnable cb : callbacks) {
             try {
                 cb.run();

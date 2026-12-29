@@ -283,7 +283,7 @@ public final class ReportedRun {
 
     private void runCases(int idx, WorldServer world, List<FixturePreparation.Plan> plans, int index) {
         boolean client = HorizonQAProperties.clientTestsEnabled();
-        // A previous scenario can remove all living mobs at teardown. Place the next fixture only afterwards
+        // Client teardown removes living mobs, so place the next fixture only afterwards
         while (index < plans.size()) {
             int next = client ? index + 1 : plans.size();
             List<GameTestInstance> instances = prepare(world, plans.subList(index, next));

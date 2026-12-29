@@ -65,7 +65,6 @@ public final class ClientSession {
         if (!HorizonQAProperties.clientTestsEnabled()) throw new IllegalStateException("Client test mode is disabled");
         if (active != null) throw new IllegalStateException("Another client test still owns the screen");
         helper.afterTestAsync(100, () -> session.close(helper.hasFailed()));
-        helper.afterTest(() -> ClientTestRuntime.setMobsEnabled(false));
         helper.afterTest(() -> session.diagnostics.forEach(helper::recordDiagnostic));
         helper.onEachTick("client lifecycle", () -> {
             Throwable error = session.failure;

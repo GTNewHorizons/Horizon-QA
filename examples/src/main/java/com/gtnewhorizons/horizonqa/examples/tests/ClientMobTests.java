@@ -35,6 +35,19 @@ public final class ClientMobTests {
             .succeed();
     }
 
+    @GameTest(template = "chicken")
+    public static void fixtureWithoutSession(GameTestHelper helper) {
+        helper.assertEntityCount(EntityChicken.class, 1, "chicken");
+        if (Boolean.getBoolean("horizonqaexamples.failFixture")) helper.fail("Intentional fixture failure");
+        helper.succeed();
+    }
+
+    // The default batch ends with HelperApiTests.testChicken when both holders are selected
+    @GameTest(batch = "afterOrdinaryFixture", timeoutTicks = 200)
+    public static void noMobsAfterOrdinaryFixture(GameTestHelper helper) {
+        noMobsAfterCleanup(helper);
+    }
+
     @GameTest(timeoutTicks = 200)
     public static void noMobsAfterCleanup(GameTestHelper helper) {
         ClientTest.scenario(helper)
