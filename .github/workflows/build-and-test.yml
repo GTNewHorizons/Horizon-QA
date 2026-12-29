@@ -53,24 +53,37 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x1024x24" ./gradlew -p build/unpacked/scripts/client-tests runClientTests \
             --project-root "$PWD" --report-dir "$PWD/build/portable/chicken" \
             --tests horizonqaexamples:HelperApiTests.testChicken
-          test -f build/portable/server/verification.log
-          test -f build/portable/client/verification.log
-          if launch runServerTests missing horizonqaexamples:Missing.case --accept-eula --retained-runs 1; then
+          if launch runServerTests negative/missing horizonqaexamples:Missing.case --accept-eula; then
             exit 1
           fi
-          python3 -c 'import json; assert json.load(open("build/portable/missing/launch-result.json"))["exitCode"] == 2'
-          grep -q '^Horizon-QA error exit=2 ' build/portable/missing/verification.log
-          test ! -d build/portable/chicken
-          test ! -d build/portable/server
-          test ! -d build/portable/client
+          python3 -c 'import json; assert json.load(open("build/portable/negative/missing/launch-result.json"))["exitCode"] == 2'
+          grep -q '^Horizon-QA error exit=2 ' build/portable/negative/missing/verification.log
+          required="$PWD/build/portable/negative/required"
+          if xvfb-run -a -s "-screen 0 1280x1024x24" ./gradlew -p build/unpacked/scripts/client-tests runClientTests \
+              --project-root "$PWD" --report-dir "$required" --retained-runs 1 --tests horizonqaexamples:ClientMobTests \
+              --gradle-argument=--mcJvmArgs=-Dhorizonqaexamples.failFixture=true; then
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json, pathlib
+          report = pathlib.Path("build/portable/negative/required")
+          assert json.loads((report / "launch-result.json").read_text())["exitCode"] == 1
+          tests = json.loads((report / "horizonqa-result.json").read_text())["tests"]
+          assert [t["name"] for t in tests if t["status"] != "passed"] == ["fixtureWithoutSession"], tests
+          PY
+          grep -q '^Horizon-QA failed exit=1 ' "$required/verification.log"
+          test ! -d build/portable/negative/missing
+          test -f build/portable/chicken/verification.log
+          test -f build/portable/server/verification.log
+          test -f build/portable/client/verification.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: portable-reports
           path: |
-            build/portable/*/*.json
-            build/portable/*/*.xml
-            build/portable/*/*.log
+            build/portable/**/*.json
+            build/portable/**/*.xml
+            build/portable/**/*.log
 
   sonar:
     name: SonarCloud
