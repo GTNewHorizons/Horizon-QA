@@ -16,6 +16,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.gtnewhorizons.horizonqa.HorizonQAProperties;
+import com.gtnewhorizons.horizonqa.api.FailureDiagnostic;
+import com.gtnewhorizons.horizonqa.api.TestPos;
 
 public final class StatusJsonReporter {
 
@@ -213,6 +215,49 @@ public final class StatusJsonReporter {
         out.addProperty("message", resultCase.failureMessage());
         out.addProperty("type", resultCase.failureType());
         addText(out, "stackTrace", resultCase.failureTrace());
+        if (resultCase.diagnostic() != null) out.add("diagnostic", diagnostic(resultCase));
+        return out;
+    }
+
+    private static JsonObject diagnostic(CaseResult resultCase) {
+        FailureDiagnostic diagnostic = resultCase.diagnostic();
+        FailureDiagnostic.Details details = diagnostic.details();
+        JsonObject out = new JsonObject();
+        out.addProperty("code", details.code());
+        TestPos pos = diagnostic.position();
+        JsonObject position = new JsonObject();
+        position.addProperty("x", pos.x());
+        position.addProperty("y", pos.y());
+        position.addProperty("z", pos.z());
+        out.add("position", position);
+        if (details instanceof FailureDiagnostic.ItemCountMismatch count) {
+            addText(out, "target", count.target());
+            addText(out, "item", count.item());
+            out.addProperty("metadata", count.metadata());
+            out.addProperty("expected", count.expected());
+            out.addProperty("actual", count.actual());
+        } else if (details instanceof FailureDiagnostic.MachineTimeout timeout) {
+            out.addProperty("started", timeout.started());
+            out.addProperty("elapsedTicks", timeout.elapsedTicks());
+            if (timeout.progressTicks() != null) out.addProperty("progressTicks", timeout.progressTicks());
+            if (timeout.durationTicks() != null) out.addProperty("durationTicks", timeout.durationTicks());
+        }
+        if (resultCase.failed() || resultCase.timedOut()) {
+            for (StepResult step : resultCase.steps()) {
+                if ("FAILED".equals(step.status())) {
+                    out.addProperty("stepIndex", step.index());
+                    break;
+                }
+            }
+        }
+        JsonArray events = new JsonArray();
+        for (FailureDiagnostic.Event event : diagnostic.recentEvents()) {
+            JsonObject entry = new JsonObject();
+            entry.addProperty("type", event.type());
+            entry.addProperty("tick", event.tick());
+            events.add(entry);
+        }
+        if (events.size() > 0) out.add("recentEvents", events);
         return out;
     }
 

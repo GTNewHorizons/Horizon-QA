@@ -1358,13 +1358,26 @@ public class GameTestHelper {
     /**
      * Assert that exactly {@code expectedCount} items matching {@code template} exist across the inventory at
      * test-local position. The template's stack size is ignored and {@code expectedCount} may be zero.
+     * A mismatch reports the item registry name, metadata, position and both counts.
      */
     public void assertInventoryCount(int x, int y, int z, ItemStack template, long expectedCount) {
+        assertInventoryCount(null, x, y, z, template, expectedCount);
+    }
+
+    private void assertInventoryCount(String label, int x, int y, int z, ItemStack template, long expectedCount) {
         if (expectedCount < 0) {
             throw new IllegalArgumentException("expectedCount must be >= 0, got " + expectedCount);
         }
         long actualCount = countItems(x, y, z, template);
         if (actualCount != expectedCount) {
+            String item = Item.itemRegistry.getNameForObject(template.getItem());
+            int metadata = template.getItemDamage();
+            FailureDiagnostic.ItemCountMismatch mismatch = new FailureDiagnostic.ItemCountMismatch(
+                label,
+                item,
+                metadata,
+                expectedCount,
+                actualCount);
             throw new GameTestAssertException(
                 "Inventory at (" + x
                     + ","
@@ -1376,8 +1389,11 @@ public class GameTestHelper {
                     + "x "
                     + template.getDisplayName()
                     + " but found "
-                    + actualCount,
-                absolute(x, y, z));
+                    + actualCount
+                    + (label == null ? "" : " at '" + label + "'")
+                    + (item == null ? "" : " (" + item + ", metadata=" + metadata + ")"),
+                absolute(x, y, z),
+                new FailureDiagnostic(TestPos.at(x, y, z), mismatch, getRecorder()));
         }
     }
 
@@ -1388,9 +1404,10 @@ public class GameTestHelper {
         assertInventoryCount(pos.x(), pos.y(), pos.z(), template, expectedCount);
     }
 
-    /** Assert an exact matching item count in the inventory at the named structure position. */
+    /** Assert an exact matching item count, preserving the label as the diagnostic target. */
     public void assertInventoryCount(String label, ItemStack template, long expectedCount) {
-        assertInventoryCount(pos(label), template, expectedCount);
+        TestPos pos = pos(label);
+        assertInventoryCount(label, pos.x(), pos.y(), pos.z(), template, expectedCount);
     }
 
     /**

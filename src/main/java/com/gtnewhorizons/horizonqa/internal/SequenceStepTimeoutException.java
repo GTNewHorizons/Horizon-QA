@@ -1,5 +1,6 @@
 package com.gtnewhorizons.horizonqa.internal;
 
+import com.gtnewhorizons.horizonqa.api.FailureDiagnostic;
 import com.gtnewhorizons.horizonqa.api.GameTestAssertException;
 import com.gtnewhorizons.horizonqa.api.TestPos;
 import com.gtnewhorizons.horizonqa.internal.GameTestSequence.SequenceStepSnapshot;
@@ -20,6 +21,12 @@ public final class SequenceStepTimeoutException extends GameTestAssertException 
 
     public SequenceStepSnapshot step() {
         return step;
+    }
+
+    /** Returns the final attempt's diagnostic when the assertion supplied one. */
+    @Override
+    public FailureDiagnostic diagnostic() {
+        return getCause() instanceof GameTestAssertException assertion ? assertion.diagnostic() : null;
     }
 
     @Override

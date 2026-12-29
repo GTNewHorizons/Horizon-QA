@@ -244,7 +244,8 @@ Issue entries contain `id`, `kind`, `source`, `name`, `message`, `fatalInCi`, an
 Test entries contain `id`, `classname`, `name`, `status`, `required`, `ticks`, `timeSeconds`, optional `parameters`
 for a parameterized case, optional `output` for parameter, warning, and event-log lines, optional
 `blockedByIssueId`, optional `failure`, or `skipReason` / `skipType` when `status` is `skipped`. The `output` field
-is omitted when empty.
+is omitted when empty. Inventory count mismatches and machine timeouts can include
+[`failure.diagnostic`](../guide/ci.md#failure-diagnostics) with the facts observed at the assertion.
 
 Each test also contains `wallTimeSeconds`, `timing` with total/execution/cleanup intervals, and structured `steps`. Existing `timeSeconds` remains simulated time (`ticks / 20`). Measured wall time is independent of acceleration. An unavailable interval is `null` with state `unavailable`, and an interrupted measurement is marked `partial`. See [wall-time reports](../guide/ci.md#wall-time-measurement-and-progress) for step fields, measurement boundaries and progress output. JUnit `time` now uses measured wall time.
 

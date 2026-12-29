@@ -193,6 +193,82 @@ Per-test `timeSeconds` means simulated seconds (`ticks / 20`). Use `wallTimeSeco
 lines used for JUnit `<system-out>`; the field is omitted when there is no output. Schema version `2` added the
 `skipped` count, the per-test `skipped` status, and `skipReason` / `skipType`.
 
+### Failure diagnostics
+
+Schema 5 reports may include `tests[].failure.diagnostic` alongside `message`, `type` and `stackTrace`. Check for the object before reading its `code`. Earlier schema 5 reports and failures without structured facts omit it. Successful cases have no `failure`. The diagnostic does not change the case status, JUnit outcome or exit code.
+
+Run `-Dhorizonqa.tests=horizonqaexamples:FailureDiagnosticTests` to check the captured facts and distinguish final-tick completion from power loss. The suite also produces the four intentional optional failures shown below. In a Gradle launch, pass each property through its own `--mcJvmArgs`.
+
+#### Exact inventory counts
+
+`ITEM_COUNT_MISMATCH` reports the numeric `expected` and `actual` totals across all slots, the item registry name in `item` when registered, and the item damage value in `metadata`. Matching includes NBT. The label overload preserves the supplied string in `target`.
+
+```json title="countByLabel"
+{
+  "code": "ITEM_COUNT_MISMATCH",
+  "position": { "x": 1, "y": 0, "z": 2 },
+  "target": "output_bus",
+  "item": "minecraft:iron_ingot",
+  "metadata": 0,
+  "expected": 4,
+  "actual": 0,
+  "stepIndex": 1,
+  "recentEvents": [
+    { "type": "StructurePlaced", "tick": 0 },
+    { "type": "TestStarted", "tick": 0 },
+    { "type": "SequenceStepStarted", "tick": 1 }
+  ]
+}
+```
+
+Coordinates and `TestPos` identify the inventory by `position` alone. This example and the two machine samples use `-Dhorizonqa.events=off`.
+
+```json title="countByPosition"
+{
+  "code": "ITEM_COUNT_MISMATCH",
+  "position": { "x": 1, "y": 0, "z": 2 },
+  "item": "minecraft:dye",
+  "metadata": 4,
+  "expected": 2,
+  "actual": 0
+}
+```
+
+#### Machine deadlines
+
+`elapsedTicks` counts simulated ticks spent in the helper call. These helper assertions produce `failed` cases. The separate test-wide deadline produces `timedOut`. When `runRecipe` observes no startup, there is no active recipe to measure.
+
+```json title="neverStarted"
+{
+  "code": "MACHINE_NEVER_STARTED",
+  "position": { "x": 1, "y": 0, "z": 0 },
+  "started": false,
+  "elapsedTicks": 10
+}
+```
+
+When `runRecipe` or `runUntilMachineIdle` reaches its deadline with the controller still active, `progressTicks` and `durationTicks` describe the current recipe. If a second recipe starts immediately, `runRecipe` keeps the original deadline and reports progress for that second recipe. A measured zero is preserved. Unknown observations are omitted.
+
+With a zero-tick budget, `runRecipe` reports the controller state observed on entry and sets `elapsedTicks` to `0`. Finishing on the last allowed tick succeeds. If the recipe aborts or the controller is lost or replaced, `runRecipe` reports the specific failure without a timeout diagnostic.
+
+```json title="stillRunning"
+{
+  "code": "MACHINE_STILL_RUNNING",
+  "position": { "x": 1, "y": 0, "z": 0 },
+  "started": true,
+  "elapsedTicks": 10,
+  "progressTicks": 9,
+  "durationTicks": 450
+}
+```
+
+#### Position, steps and recent events
+
+- `position` uses test-local coordinates after rotation for the inventory or controller.
+- When a sequence step causes the reported failure or timeout, `stepIndex` matches the one-based `index` in the same case's `steps` array. Use that entry for its label, phase, attempts and source. A retrying wait reports its last assertion. Cleanup diagnostics omit `stepIndex` even if an earlier step failed.
+- When a cleanup error takes precedence, only that error can supply the diagnostic. The original execution failure remains in `stackTrace`.
+- `recentEvents` contains up to **eight** recent events in emission order. The snapshot is taken when the assertion fails, even during cleanup. Each entry has the event record's simple name in `type` and its [logical tick](../reference/events.md#line-format-and-clock) in `tick`. The array is omitted when empty or recording is off. The full recorded trace remains in `output` and JUnit `<system-out>`.
+
 ## Wall-time measurement and progress
 
 Timing is automatic for every test and declared sequence step, including `thenIdle`, unlabeled steps, queued client work, rendered captures and repeated assertions. Timing starts when a step becomes active, not while Java builds the scenario. An asynchronous step includes time waiting for its target thread and completion. A retrying wait has one interval covering all attempts. Diagnostic event recording can be disabled without disabling these measurements.

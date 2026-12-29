@@ -16,7 +16,7 @@ spec.loader.exec_module(verifier)
 
 class EvidenceTest(unittest.TestCase):
     def evidence(self, state="passed", required=True, code=0, name="run[row.2]", fatal=None, classname="mod:Suite",
-                 test_id="mod:Suite.run[row.2]"):
+                 test_id="mod:Suite.run[row.2]", failure=None):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         directory = Path(tmp.name).resolve()
@@ -24,6 +24,8 @@ class EvidenceTest(unittest.TestCase):
         status = directory / "horizonqa-result.json"
         case = dict(id=test_id, classname=classname, name=name, status=state, required=required,
                     ticks=1, timeSeconds=0.05)
+        if failure is not None:
+            case["failure"] = failure
         failures = int(state in ("failed", "timedOut"))
         issues = [] if fatal is None else [dict(id="config", kind="config", source="config",
                                                 name="problem", message="problem", fatalInCi=fatal)]
@@ -60,6 +62,14 @@ class EvidenceTest(unittest.TestCase):
             self.assertEqual(self.evidence(state, code=1), 1)
         self.assertEqual(self.evidence(), 0)
         self.assertEqual(self.evidence(fatal=False), 0)
+
+    def test_diagnostic_preserves_failure_verdicts(self):
+        diagnostic = dict(code="ITEM_COUNT_MISMATCH", target="output_bus", position=dict(x=1, y=0, z=2),
+                          item="minecraft:iron_ingot", metadata=0, expected=4, actual=0)
+        failure = dict(message="Expected 4 iron ingots but found 0", type="GameTestAssertException",
+                       stackTrace="GameTestAssertException: Expected 4 iron ingots but found 0", diagnostic=diagnostic)
+        self.assertEqual(self.evidence("failed", code=1, failure=failure), 1)
+        self.assertEqual(self.evidence("failed", required=False, failure=failure), 0)
 
     def test_contradictions(self):
         for state in ("failed", "timedOut", "running", "notStarted", "error"):

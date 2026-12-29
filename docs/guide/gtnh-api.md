@@ -73,6 +73,8 @@ flowchart TD
 
 The helper throws `GameTestAssertException` if processing never starts, the controller is still active at the deadline, the controller disappears or is replaced, or GregTech reports an abort. It also fails if processing stops early, even if a neighboring tile clears the shutdown flag. The message includes the controller position, simulated ticks spent, whether processing started, and the last observed progress. If processing never started, progress is unavailable. These checks work with event recording disabled.
 
+The [machine deadline diagnostics](ci.md#machine-deadlines) distinguish a `runRecipe` startup timeout from an active recipe at the deadline in either `runRecipe` or `runUntilMachineIdle`. For an interrupted recipe or a lost controller, `runRecipe` reports the specific failure without a timeout diagnostic.
+
 Failure messages include the GregTech shutdown key when available and flag critical shutdowns. This distinguishes `NONE` from `CRITICAL_NONE` even though both have the key `none`. Re-enabling a machine on the same tick cannot undo an abort the helper has already observed.
 
 **Assert the expected output separately** after `runRecipe` returns. Two cases deserve particular care.

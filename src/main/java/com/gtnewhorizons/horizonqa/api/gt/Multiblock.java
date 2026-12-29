@@ -5,6 +5,7 @@ import java.util.Locale;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.WorldServer;
 
+import com.gtnewhorizons.horizonqa.api.FailureDiagnostic;
 import com.gtnewhorizons.horizonqa.api.GameTestAssertException;
 import com.gtnewhorizons.horizonqa.api.TestPos;
 import com.gtnewhorizons.horizonqa.api.event.MachineFormed;
@@ -348,6 +349,8 @@ public final class Multiblock {
      * <p>
      * An already active recipe counts as started. A normal shutdown after the last cycle succeeds.
      * An observed abort still fails if another tile re-enables the controller on the same tick.
+     * A timeout reports elapsed simulated ticks and, if active, the current recipe's progress
+     * and known duration. These observations are independent of event recording.
      * Assert the expected outputs separately.
      *
      * @throws GameTestAssertException if processing never starts or remains active at the deadline,
@@ -435,15 +438,22 @@ public final class Multiblock {
         void assertFinished(int simulated, int maxTicks) {
             String reason;
             String hint = "";
+            FailureDiagnostic.MachineTimeout timeout = null;
             if (!controllerPresent()) {
                 reason = "lost its controller";
             } else if (state == RecipeState.FINISHED) {
                 return;
             } else if (state == RecipeState.ACTIVE) {
                 reason = "is still active";
+                timeout = new FailureDiagnostic.MachineTimeout(
+                    true,
+                    simulated,
+                    lastProgress,
+                    lastDuration > 0 ? lastDuration : null);
             } else if (state == RecipeState.WAITING) {
                 shutdown = gt.getRecipeShutdownReason(controller, lastRecipesDone);
                 reason = "never started processing";
+                timeout = new FailureDiagnostic.MachineTimeout(false, simulated, null, null);
                 hint = ". Check recipe inputs, energy supply and maintenance.";
             } else {
                 reason = shutdown == null ? "stopped early" : "aborted processing";
@@ -452,7 +462,7 @@ public final class Multiblock {
                 reason += " (" + shutdown.getKey() + (shutdown.wasCritical() ? ", critical" : "") + ")";
             }
             boolean started = state != RecipeState.WAITING;
-            throw error(
+            throw new GameTestAssertException(
                 String.format(
                     Locale.ROOT,
                     "Machine at %s %s after %d simulated ticks (maxTicks=%d, started=%b, last progress=%s)%s",
@@ -462,7 +472,10 @@ public final class Multiblock {
                     maxTicks,
                     started,
                     started ? lastProgress + "/" + lastDuration : "unavailable",
-                    hint));
+                    hint),
+                absPos,
+                timeout == null ? null
+                    : new FailureDiagnostic(helper.absoluteToRelative(absPos), timeout, helper.recorder()));
         }
     }
 
@@ -539,10 +552,6 @@ public final class Multiblock {
                 forceReset,
                 nowFormed));
         return nowFormed;
-    }
-
-    private TestPos relPos() {
-        return helper.absoluteToRelative(absPos);
     }
 
     private GameTestAssertException error(String message) {

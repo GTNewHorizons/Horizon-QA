@@ -10,6 +10,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtnewhorizons.horizonqa.HorizonQAProperties;
+import com.gtnewhorizons.horizonqa.api.FailureDiagnostic;
 import com.gtnewhorizons.horizonqa.api.GameTestAssertException;
 import com.gtnewhorizons.horizonqa.api.GameTestHelper;
 import com.gtnewhorizons.horizonqa.api.TestPos;
@@ -83,6 +84,7 @@ public class RunRecipeTests {
         helper.assertTrue(
             message.contains("10 simulated ticks") && message.contains(ebf.progress() + "/" + DURATION),
             message);
+        assertActiveTimeout(helper, failure, 10, ebf.progress());
         assertWarp(helper, 10, "timeout");
         helper.succeed();
     }
@@ -164,6 +166,7 @@ public class RunRecipeTests {
         assertWarp(helper, budget, "timeout");
         helper.assertTrue(ebf.isProcessing(), "Expected the second recipe to start immediately");
         helper.assertEquals(0, ebf.progress());
+        assertActiveTimeout(helper, failure, budget, 0);
         helper.assertTrue(
             failure.getMessage()
                 .contains("last progress=0/" + DURATION),
@@ -171,6 +174,16 @@ public class RunRecipeTests {
         ebf.outputs()
             .assertContains(Materials.Gold.getIngots(1));
         helper.succeed();
+    }
+
+    private static void assertActiveTimeout(GameTestHelper helper, GameTestAssertException failure, int elapsed,
+        int progress) {
+        FailureDiagnostic diagnostic = failure.diagnostic();
+        if (diagnostic == null) throw failure;
+        helper.assertEquals(helper.pos("controller"), diagnostic.position());
+        helper.assertEquals(
+            new FailureDiagnostic.MachineTimeout(true, elapsed, progress, DURATION),
+            diagnostic.details());
     }
 
     @GameTest(template = "ebf", batch = "run_recipe")
@@ -356,6 +369,7 @@ public class RunRecipeTests {
             }
         });
         helper.assertTrue(interrupted[0]);
+        helper.assertNull(failure.diagnostic());
         String message = failure.getMessage();
         helper.assertTrue(
             message.contains("stopped early") && message.contains("last progress=" + progress + "/" + duration),
@@ -401,6 +415,7 @@ public class RunRecipeTests {
         helper.assertFalse(ebf.isProcessing());
         String message = failure.getMessage();
         helper.assertTrue(message.contains("power_loss") && message.contains("started=true"), message);
+        helper.assertNull(failure.diagnostic());
         assertRecipeEvents(helper, completed, "power_loss");
     }
 
@@ -832,6 +847,7 @@ public class RunRecipeTests {
             () -> { if (ebf.isProcessing()) interrupt.run(); });
         String message = failure.getMessage();
         helper.assertTrue(message.contains(reason) && message.contains("started=true"), message);
+        helper.assertNull(failure.diagnostic());
         return failure;
     }
 
