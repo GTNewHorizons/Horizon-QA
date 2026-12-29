@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
@@ -149,7 +150,7 @@ public final class MultiplayerRun {
             start.run();
         }
         for (Participant participant : participants.values()) {
-            participant.poll();
+            participant.poll(name -> connected(name) != null);
         }
     }
 
@@ -167,7 +168,9 @@ public final class MultiplayerRun {
         }
 
         CompletableFuture<Void> action(GameTestSequence sequence, String action, String argument) {
-            if (!used) sequence.onExecutionEnd(this::withdraw);
+            // Cancelling another player's action can trigger a fallback after this player's withdrawal.
+            if (used) sequence.requireExecuting();
+            else sequence.onExecutionEnd(this::withdraw);
             CompletableFuture<Void> result = send(action, argument, false, ignored -> {});
             used = true;
             return result;
@@ -199,12 +202,12 @@ public final class MultiplayerRun {
             pending = null;
         }
 
-        private void poll() {
+        void poll(Predicate<String> isConnected) {
             // Keep the canceled action for finishCase diagnostics even if a late reply arrives
             Pending action = pending;
             if (action == null || action.result.isCancelled()) return;
             Reply reply = MultiplayerFiles.read(directory.resolve(action.id + ".reply.json"), Reply.class);
-            if (connected(name) == null) {
+            if (!isConnected.test(name)) {
                 pending = null;
                 action.result
                     .completeExceptionally(new IllegalStateException("Multiplayer client disconnected: " + name));

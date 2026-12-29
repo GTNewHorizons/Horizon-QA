@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.nio.file.Path;
@@ -116,6 +117,79 @@ public class MultiplayerReplyTest {
             return stalled;
         });
         sequence.thenExecuteAsync("click", 2, () -> participant.action(sequence, "mod:click", ""))
+            .thenSucceed();
+    }
+
+    @Test
+    public void wholeTestTimeoutRejectsFallbackToPreviousParticipant() throws Exception {
+        assertFallbackRejected(3, GameTestTimeoutException.class);
+    }
+
+    @Test
+    public void stepTimeoutRejectsFallbackToPreviousParticipant() throws Exception {
+        assertFallbackRejected(40, SequenceStepTimeoutException.class);
+    }
+
+    private void assertFallbackRejected(int timeoutTicks, Class<? extends Throwable> expectedFailure) throws Exception {
+        var recovery = new Recovery(
+            folder.newFolder("Alice")
+                .toPath(),
+            folder.newFolder("Bob")
+                .toPath());
+        var method = MultiplayerReplyTest.class.getMethod("recoverOnTimeout", GameTestHelper.class, Recovery.class);
+        var definition = new GameTestDefinition("mod:Test.recoverOnTimeout", method, "", timeoutTicks, "", true, 0)
+            .withArguments("remote", 0, new Object[] { recovery });
+        var instance = new GameTestInstance(definition, 0, 0, 0);
+        instance.start(null);
+        for (int tick = 0; tick < timeoutTicks && !instance.getStatus()
+            .isDone(); tick++) {
+            instance.tickStart();
+            instance.tickEnd();
+        }
+        assertTrue(expectedFailure.isInstance(instance.getFailureCause()));
+        assertFalse(instance.isDone());
+        assertNull(recovery.bobInbox.poll());
+        assertTrue(recovery.fallback.isCompletedExceptionally());
+        var failure = assertThrows(CompletionException.class, recovery.fallback::join);
+        assertTrue(failure.getCause() instanceof IllegalStateException);
+        recovery.stalled.complete(null);
+        instance.tickEnd();
+        assertTrue(instance.isDone());
+        assertNull(instance.getCleanupFailureCause());
+    }
+
+    private static final class Recovery {
+
+        final MultiplayerRun.Participant alice;
+        final MultiplayerRun.Participant bob;
+        final MultiplayerFiles.Inbox bobInbox;
+        final CompletableFuture<Void> stalled = new CompletableFuture<>();
+        CompletableFuture<Void> fallback;
+
+        Recovery(Path aliceDirectory, Path bobDirectory) {
+            alice = new MultiplayerRun.Participant("Alice", aliceDirectory);
+            bob = new MultiplayerRun.Participant("Bob", bobDirectory);
+            bobInbox = new MultiplayerFiles.Inbox(bobDirectory);
+        }
+    }
+
+    public static void recoverOnTimeout(GameTestHelper helper, Recovery recovery) {
+        var sequence = helper.startSequence();
+        helper.afterTestAsync(30, () -> recovery.stalled);
+        // Bob's withdrawal runs first, while he is idle. Cancelling Alice's click then triggers the fallback.
+        sequence.thenExecuteAsync("Bob acts first", 5, () -> {
+            var first = recovery.bob.action(sequence, "mod:first", "");
+            recovery.bobInbox.reply(recovery.bobInbox.poll(), null, Collections.emptyList());
+            recovery.bob.poll("Bob"::equals);
+            return first;
+        })
+            .thenExecuteAsync("Alice times out", 5, () -> {
+                recovery.fallback = recovery.alice.action(sequence, "mod:click", "")
+                    .handle((value, error) -> null)
+                    .thenCompose(value -> recovery.bob.action(sequence, "mod:fallback", ""));
+                // Cancelling the step's outer stage must still allow the recovery callback to run.
+                return recovery.fallback.thenRun(() -> {});
+            })
             .thenSucceed();
     }
 

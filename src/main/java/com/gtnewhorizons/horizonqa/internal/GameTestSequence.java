@@ -483,10 +483,14 @@ public class GameTestSequence {
         throw (T) error;
     }
 
-    /** Invalidate work owned by this sequence before any asynchronous teardown can delay cleanup */
-    public void onExecutionEnd(Runnable action) {
+    void requireExecuting() {
         if (instance.getStatus()
             .isDone()) throw new IllegalStateException("Test execution has ended");
+    }
+
+    /** Invalidate work owned by this sequence before any asynchronous teardown can delay cleanup */
+    public void onExecutionEnd(Runnable action) {
+        requireExecuting();
         endActions.add(java.util.Objects.requireNonNull(action, "action"));
     }
 
