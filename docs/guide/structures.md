@@ -87,6 +87,34 @@ To revise an existing template, target the coordinate where the template should 
 
     If a test will refer to a controller, hatch, bus, button, sensor, or expected output block, put that name in the template. Use `/horizonqa pos` as a temporary debugging aid, not as the usual way to author long-lived test coordinates.
 
+## Inspect and validate offline
+
+From the Horizon-QA repository root, pass the path to a saved JSON layout. Python 3.10 or newer is the only dependency. Both commands read the layout and its neighboring data files without modifying them or starting Minecraft.
+
+```bash
+fixtures=examples/src/main/resources/assets/horizonqaexamples/horizonqastructures
+python3 -m tools.hqa_fixture inspect "$fixtures/ebf.json"
+python3 -m tools.hqa_fixture validate "$fixtures/ebf.json" --json
+```
+
+`inspect` shows the dimensions, palette and coordinate labels. For the furnace, look for `3 × 4 × 3`, `gregtech:gt.blockmachines`, `controller` at `[1, 0, 0]` and the selected file `ebf_tiles.nbt`. Use `validate` for a shorter check. An absolute path to a fixture in another project works too.
+
+Both commands check the format version, positive integer dimensions, layer and row counts, row widths, single-character palette keys and references, label names and bounds. A location such as `$.layers[2][1][0]` identifies layer Y=2, row Z=1, column X=0.
+
+The checker selects `.snbt` first, then combined `.nbt`, then whichever of `_tiles.nbt` and `_entities.nbt` exist. A layout can also stand alone. The checker lists selected files even if the layout is unreadable. A malformed selected file is an error even when a lower-priority file would work.
+
+In 1.7.10 SNBT, keep keys bare, including those with spaces. Quoting `tiles` or `entities` makes the loader ignore that data. A colon inside a quoted list entry such as `Lore: ["Owner: Alex"]` breaks parsing. Removing the quotes drops the text before the colon. Re-export the structure so Horizon-QA can choose binary NBT for that data.
+
+Add `--json` to either command for one report on stdout. The report includes `schemaVersion` (currently 1), `file`, `formatVersion`, `size`, `palette`, `labels`, `dataFiles`, `valid` and `exitCode`. The command exits with `0` when offline checks pass or `2` for invalid or unreadable input.
+
+- `errors` gives the file, location and message for each problem. For repeated unknown palette symbols, it gives the first location and total count. Binary offsets count bytes in the decompressed NBT.
+- `skipped` identifies unused data and checks that lacked required input. Examples include misspelled layout fields, tiles outside the layout and earlier entries replaced by a later tile at the same coordinates. An invalid size prevents checking layer dimensions and label bounds.
+- `unverified` lists checks that require a running pack, including registry lookups, mod-specific names and NBT, entity spawning and machine formation. A tile at a valid position can still fail placement if the block there is air or lacks tile entity support.
+
+The checker reads exported SNBT and gzip-compressed NBT, checks tile and entity containers, and flags unsafe legacy numeric ItemStack IDs. It catches some hand edits the game would silently coerce or discard, such as a tile list entry with nonnumeric coordinates. It rejects duplicate JSON or SNBT keys to prevent one entry from overwriting another. Stick to the export format when editing by hand. The checker rejects JSON comments and indexed SNBT lists such as `tiles: [0:{...}]`, even though the game can read them.
+
+A passing layout can still describe a broken machine. For example, `ebf_no_coils.json` passes offline even though the furnace cannot form. Run the corresponding [GameTest](ci.md) in the pack to check behavior.
+
 ## Format
 
 New exports use `format_version: 2`, a palette keyed by single-character symbols, and a `layers` array in Y-major order. Versions other than 1 and 2 are rejected; a missing version is treated as version 1 for backward compatibility. The loader throws `IOException` with explicit messages for missing layers and unknown palette keys; on a load failure the server log identifies the file and the offending key.
