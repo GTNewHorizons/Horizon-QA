@@ -117,6 +117,9 @@ jobs:
             python3 -B tools/check_multiplayer_probe.py "$dir" "$1"
           }
           run_chest direct
+          # Prepare the desktop entry directory before both Java 17 clients start lwjgl3ify
+          export XDG_DATA_HOME="$RUNNER_TEMP/xdg-data"
+          mkdir -p "$XDG_DATA_HOME/applications"
           run_chest shared --server-task :examples:runServer17 --prepare-client-task :examples:runClient17 \
             --gradle-argument=--init-script=tools/multiplayer-probe.init.gradle \
             --gradle-argument=-PhqaProbe=shared --gradle-argument=--no-configuration-cache
