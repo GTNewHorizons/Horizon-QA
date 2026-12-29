@@ -1,6 +1,9 @@
 package com.gtnewhorizons.horizonqa.internal;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.nio.file.Path;
@@ -74,6 +77,49 @@ public class MultiplayerReplyTest {
     }
 
     @Test
+    public void timeoutWithdrawsUnreadClickBeforeLaterCleanupFinishes() throws Exception {
+        Path directory = folder.getRoot()
+            .toPath();
+        var stalled = new CompletableFuture<Void>();
+        var method = MultiplayerReplyTest.class
+            .getMethod("delayedCleanup", GameTestHelper.class, Path.class, CompletableFuture.class);
+        var definition = new GameTestDefinition("mod:Test.delayedCleanup", method, "", 40, "", true, 0)
+            .withArguments("remote", 0, new Object[] { directory, stalled });
+        var instance = new GameTestInstance(definition, 0, 0, 0);
+        instance.start(null);
+        for (int tick = 0; tick < 10 && !instance.getStatus()
+            .isDone(); tick++) {
+            instance.tickStart();
+            instance.tickEnd();
+        }
+        assertTrue(instance.getFailureCause() instanceof SequenceStepTimeoutException);
+        assertFalse(instance.isDone());
+        assertNull(new MultiplayerFiles.Inbox(directory).poll());
+        stalled.complete(null);
+        instance.tickEnd();
+        assertTrue(instance.isDone());
+        assertNull(instance.getCleanupFailureCause());
+        assertTrue(
+            instance.getDiagnostics()
+                .contains("Alice pendingAction=mod:click"));
+    }
+
+    public static void delayedCleanup(GameTestHelper helper, Path directory, CompletableFuture<Void> stalled) {
+        var participant = new MultiplayerRun.Participant("Alice", directory);
+        var sequence = helper.startSequence();
+        helper.afterTestAsync(200, () -> {
+            participant.finishCase(helper);
+            return CompletableFuture.completedFuture(null);
+        });
+        helper.afterTestAsync(30, () -> {
+            assertTrue(MultiplayerFiles.expired(directory, 1));
+            return stalled;
+        });
+        sequence.thenExecuteAsync("click", 2, () -> participant.action(sequence, "mod:click", ""))
+            .thenSucceed();
+    }
+
+    @Test
     public void delayedReadSkipsExpiredClickAndCanClaimCleanup() {
         Path dir = folder.getRoot()
             .toPath();
@@ -82,7 +128,7 @@ public class MultiplayerReplyTest {
         MultiplayerFiles.expire(dir, 1);
         MultiplayerFiles.publish(MultiplayerFiles.requestFile(dir, 2), new MultiplayerFiles.Request("2", "", "", true));
         MultiplayerFiles.Inbox inbox = new MultiplayerFiles.Inbox(dir);
-        org.junit.Assert.assertNull(inbox.poll());
+        assertNull(inbox.poll());
         MultiplayerFiles.Request cleanup = inbox.poll();
         assertTrue(cleanup.captureFailure);
         assertEquals("", cleanup.action);
@@ -105,9 +151,10 @@ public class MultiplayerReplyTest {
             CompletableFuture.completedFuture(null),
             Collections.singletonList("lastScreen=GuiChest"));
         Path cleanup = dir.resolve("2.reply.json");
-        org.junit.Assert.assertNull(MultiplayerFiles.read(cleanup, Reply.class));
+        assertNull(MultiplayerFiles.read(cleanup, Reply.class));
         action.completeExceptionally(new AssertionError("late failure"));
         Reply reply = MultiplayerFiles.read(cleanup, Reply.class);
+        assertNotNull(reply);
         assertEquals(Collections.singletonList("lastScreen=GuiChest"), reply.diagnostics);
         CompletableFuture<Void> result = new CompletableFuture<>();
         reply.complete(result, "Alice", "");
@@ -120,10 +167,12 @@ public class MultiplayerReplyTest {
             .toPath();
         MultiplayerFiles
             .publish(MultiplayerFiles.requestFile(dir, 1), new MultiplayerFiles.Request("1", "mod:click", "", false));
-        assertEquals("mod:click", MultiplayerFiles.claim(dir, 1).action);
+        MultiplayerFiles.Request claimed = MultiplayerFiles.claim(dir, 1);
+        assertNotNull(claimed);
+        assertEquals("mod:click", claimed.action);
         MultiplayerFiles.expire(dir, 1);
-        org.junit.Assert.assertFalse(MultiplayerFiles.expired(dir, 1));
-        org.junit.Assert.assertNull(MultiplayerFiles.claim(dir, 1));
+        assertFalse(MultiplayerFiles.expired(dir, 1));
+        assertNull(MultiplayerFiles.claim(dir, 1));
     }
 
     private RunResult optionalCase(Throwable failure) throws Exception {

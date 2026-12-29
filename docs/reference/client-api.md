@@ -117,7 +117,7 @@ Client actions preserve the same verdicts as server steps, including when a comp
 
 Use `server(label, action)` for fixture setup and `awaitServer(label, assertion)` for checks on the server. Each scenario positions its own players. Register restoration of positions, rotations and inventory before changing them. The scenario registers cleanup for the participating clients.
 
-When a step expires, the server withdraws unread actions. A client that has already claimed an action closes its operation queue and waits for both the returned stage and session teardown before acknowledging cleanup. Return a stage that covers all of the work. An outstanding stage or missing acknowledgement after 200 server ticks aborts the run before the next case.
+The server withdraws unread actions as soon as the sequence ends, including on timeout, before any asynchronous cleanup starts. A client that has already claimed an action closes its operation queue and waits for both the returned stage and session teardown before acknowledging cleanup. Return a stage that covers all of the work. An outstanding stage or missing acknowledgement after 200 server ticks aborts the run before the next case.
 
 For a failed or timed-out case, inspect JUnit output for each player's last screen, action, pending request and final capture path when a frame is available.
 

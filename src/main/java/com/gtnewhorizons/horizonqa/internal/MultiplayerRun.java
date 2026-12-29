@@ -4,7 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -38,9 +38,7 @@ public final class MultiplayerRun {
 
     private final Runnable start;
     private final List<String> players = Collections.unmodifiableList(new ArrayList<>(MultiplayerFiles.players()));
-    private final Map<String, Pending> pending = new HashMap<>();
-    private final Map<String, Long> sent = new HashMap<>();
-    private final LinkedHashSet<String> used = new LinkedHashSet<>();
+    private final Map<String, Participant> participants = new LinkedHashMap<>();
     private ChunkCoordinates waitingPosition;
     private boolean listening;
     private boolean started;
@@ -50,7 +48,7 @@ public final class MultiplayerRun {
         if (players.isEmpty() || new LinkedHashSet<>(players).size() != players.size()) {
             throw new IllegalArgumentException("Multiplayer player names must be unique");
         }
-        players.forEach(MultiplayerFiles::participant);
+        for (String name : players) participants.put(name, new Participant(name, MultiplayerFiles.participant(name)));
         this.start = start;
         active = this;
     }
@@ -78,42 +76,24 @@ public final class MultiplayerRun {
             .func_152612_a(name);
     }
 
-    public CompletableFuture<Void> action(String player, String action, String argument) {
+    public CompletableFuture<Void> action(GameTestSequence sequence, String player, String action, String argument) {
         MultiplayerFiles.validateActionId(action);
         Objects.requireNonNull(argument, "argument");
-        CompletableFuture<Void> result = send(player, action, argument, false, ignored -> {});
-        used.add(player);
-        return result;
-    }
-
-    private CompletableFuture<Void> send(String player, String action, String argument, boolean captureFailure,
-        Consumer<String> diagnostic) {
         player(player);
-        if (pending.containsKey(player))
-            throw new IllegalStateException("Client already has an active action: " + player);
-        long sequence = sent.getOrDefault(player, 0L) + 1;
-        String id = Long.toString(sequence);
-        CompletableFuture<Void> result = new CompletableFuture<>();
-        MultiplayerFiles.publish(
-            MultiplayerFiles.requestFile(MultiplayerFiles.participant(player), sequence),
-            new Request(id, action, argument, captureFailure));
-        sent.put(player, sequence);
-        pending.put(player, new Pending(id, action, result, diagnostic));
-        return result;
+        return participants.get(player)
+            .action(sequence, action, argument);
     }
 
     public CompletableFuture<Void> finishCase(GameTestHelper helper) {
         List<CompletableFuture<Void>> cleanup = new ArrayList<>();
-        for (String player : used) {
+        for (Participant participant : participants.values()) {
+            if (!participant.used) continue;
+            String player = participant.name;
             try {
-                Pending action = pending.remove(player);
-                if (action != null) {
-                    MultiplayerFiles.expire(MultiplayerFiles.participant(player), sent.get(player));
-                    helper.recordDiagnostic(player + " pendingAction=" + action.action);
-                    action.result.cancel(false);
-                }
+                participant.finishCase(helper);
+                player(player);
                 cleanup.add(
-                    send(player, "", "", helper.hasFailed(), line -> helper.recordDiagnostic(player + " " + line)));
+                    participant.send("", "", helper.hasFailed(), line -> helper.recordDiagnostic(player + " " + line)));
             } catch (RuntimeException failure) {
                 // One missing participant must not short-circuit cleanup of the other windows
                 CompletableFuture<Void> failed = new CompletableFuture<>();
@@ -121,7 +101,6 @@ public final class MultiplayerRun {
                 cleanup.add(failed);
             }
         }
-        used.clear();
         return CompletableFuture.allOf(cleanup.toArray(new CompletableFuture<?>[0]));
     }
 
@@ -169,18 +148,70 @@ public final class MultiplayerRun {
             started = true;
             start.run();
         }
-        for (String player : new ArrayList<>(pending.keySet())) {
-            Pending action = pending.get(player);
-            Path dir = MultiplayerFiles.participant(player);
-            Reply reply = MultiplayerFiles.read(dir.resolve(action.id + ".reply.json"), Reply.class);
-            if (connected(player) == null) {
-                pending.remove(player);
+        for (Participant participant : participants.values()) {
+            participant.poll();
+        }
+    }
+
+    static final class Participant {
+
+        private final String name;
+        private final Path directory;
+        private long sent;
+        private Pending pending;
+        private boolean used;
+
+        Participant(String name, Path directory) {
+            this.name = name;
+            this.directory = directory;
+        }
+
+        CompletableFuture<Void> action(GameTestSequence sequence, String action, String argument) {
+            if (!used) sequence.onExecutionEnd(this::withdraw);
+            CompletableFuture<Void> result = send(action, argument, false, ignored -> {});
+            used = true;
+            return result;
+        }
+
+        private void withdraw() {
+            if (pending == null) return;
+            MultiplayerFiles.expire(directory, sent);
+            pending.result.cancel(false);
+        }
+
+        private CompletableFuture<Void> send(String action, String argument, boolean captureFailure,
+            Consumer<String> diagnostic) {
+            if (pending != null) throw new IllegalStateException("Client already has an active action: " + name);
+            long sequence = sent + 1;
+            String id = Long.toString(sequence);
+            MultiplayerFiles.publish(
+                MultiplayerFiles.requestFile(directory, sequence),
+                new Request(id, action, argument, captureFailure));
+            sent = sequence;
+            pending = new Pending(id, action, new CompletableFuture<>(), diagnostic);
+            return pending.result;
+        }
+
+        void finishCase(GameTestHelper helper) {
+            used = false;
+            if (pending == null) return;
+            helper.recordDiagnostic(name + " pendingAction=" + pending.action);
+            pending = null;
+        }
+
+        private void poll() {
+            // Keep the canceled action for finishCase diagnostics even if a late reply arrives
+            Pending action = pending;
+            if (action == null || action.result.isCancelled()) return;
+            Reply reply = MultiplayerFiles.read(directory.resolve(action.id + ".reply.json"), Reply.class);
+            if (connected(name) == null) {
+                pending = null;
                 action.result
-                    .completeExceptionally(new IllegalStateException("Multiplayer client disconnected: " + player));
+                    .completeExceptionally(new IllegalStateException("Multiplayer client disconnected: " + name));
             } else if (reply != null && action.id.equals(reply.id)) {
-                pending.remove(player);
+                pending = null;
                 reply.diagnostics.forEach(action.diagnostic);
-                reply.complete(action.result, player, action.action);
+                reply.complete(action.result, name, action.action);
             }
         }
     }
