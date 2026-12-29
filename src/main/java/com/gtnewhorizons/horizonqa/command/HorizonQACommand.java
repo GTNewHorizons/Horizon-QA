@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -21,6 +22,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ChatComponentText;
+import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.ChatStyle;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
@@ -29,6 +31,7 @@ import net.minecraft.world.WorldServer;
 import com.gtnewhorizons.horizonqa.HorizonQAMod;
 import com.gtnewhorizons.horizonqa.HorizonQAProperties;
 import com.gtnewhorizons.horizonqa.HorizonQAProperties.PropertyIssue;
+import com.gtnewhorizons.horizonqa.api.PlacedStructure;
 import com.gtnewhorizons.horizonqa.api.TestPos;
 import com.gtnewhorizons.horizonqa.api.gt.GTNHGameTestHelper;
 import com.gtnewhorizons.horizonqa.internal.DiscoveryIssue;
@@ -53,6 +56,7 @@ public class HorizonQACommand extends CommandBase {
 
     private static final String[] SUBCOMMANDS = { "run", "runall", "runfailed", "tp", "runthis", "runthat", "pos",
         "clearall", "load", "export", "clear", "label", "labels" };
+    private static final String[] LAB_SUBCOMMANDS = { "close", "pos", "tp", "labels" };
     private static final String[] LABEL_SUBCOMMANDS = { "list", "remove", "clear" };
 
     private final GameTestCatalog catalog;
@@ -68,7 +72,22 @@ public class HorizonQACommand extends CommandBase {
 
     @Override
     public String getCommandUsage(ICommandSender sender) {
-        return "/horizonqa <run|runall|runfailed|tp|runthis|runthat|pos|clearall|load|export|clear|label|labels>";
+        return "/horizonqa <" + String.join("|", subcommands()) + ">";
+    }
+
+    private static boolean manualLaboratory() {
+        return !HorizonQAProperties.manualSessionId()
+            .isEmpty();
+    }
+
+    private static String[] subcommands() {
+        return manualLaboratory() ? LAB_SUBCOMMANDS : SUBCOMMANDS;
+    }
+
+    private static boolean allowedInLaboratory(String[] args) {
+        if ("labels".equals(args[0])) return args.length == 2 && "list".equals(args[1]);
+        return Arrays.asList(LAB_SUBCOMMANDS)
+            .contains(args[0]);
     }
 
     @Override
@@ -89,7 +108,16 @@ public class HorizonQACommand extends CommandBase {
                 .addChatMessage(new ChatComponentText(EnumChatFormatting.YELLOW + "Usage: " + getCommandUsage(sender)));
             return;
         }
+        if (manualLaboratory() && !allowedInLaboratory(args)) {
+            sender.addChatMessage(new ChatComponentTranslation("horizonqa.manual.command_unavailable"));
+            return;
+        }
         switch (args[0]) {
+            case "close":
+                boolean closed = manualLaboratory() && GameTestRunner.closeActiveManual();
+                sender.addChatMessage(
+                    new ChatComponentTranslation(closed ? "horizonqa.manual.closed" : "horizonqa.manual.not_open"));
+                break;
             case "run":
                 handleRun(sender, args);
                 break;
@@ -140,7 +168,13 @@ public class HorizonQACommand extends CommandBase {
     @SuppressWarnings("rawtypes")
     public List addTabCompletionOptions(ICommandSender sender, String[] args) {
         if (args.length == 1) {
-            return getListOfStringsMatchingLastWord(args, SUBCOMMANDS);
+            return getListOfStringsMatchingLastWord(args, subcommands());
+        }
+        if (manualLaboratory()) {
+            if (args.length == 2 && "labels".equals(args[0])) {
+                return getListOfStringsMatchingLastWord(args, "list");
+            }
+            if (!"tp".equals(args[0])) return null;
         }
         if (args.length == 2) {
             if ("run".equals(args[0])) {
@@ -371,7 +405,7 @@ public class HorizonQACommand extends CommandBase {
 
     private void handleTeleport(ICommandSender sender, String[] args) {
         if (args.length < 2) {
-            sender.addChatMessage(new ChatComponentText(EnumChatFormatting.RED + "Usage: /horizonqa tp <testId>"));
+            sender.addChatMessage(new ChatComponentText(EnumChatFormatting.RED + "Usage: /horizonqa tp <cellId>"));
             return;
         }
 
@@ -383,12 +417,9 @@ public class HorizonQACommand extends CommandBase {
             return;
         }
 
-        List<TestCell> cells = new ArrayList<>(
-            InteractiveTestSession.get()
-                .getKnownCells());
+        List<TestCell> cells = new ArrayList<>(navigationCells());
         if (cells.isEmpty()) {
-            sender.addChatMessage(
-                new ChatComponentText(EnumChatFormatting.RED + "No test cells found. Run /horizonqa runall first."));
+            sender.addChatMessage(noNavigationCells());
             return;
         }
 
@@ -397,11 +428,11 @@ public class HorizonQACommand extends CommandBase {
         if (cell == null) {
             sender.addChatMessage(
                 new ChatComponentText(
-                    EnumChatFormatting.RED + "No placed test cell for '"
+                    EnumChatFormatting.RED + "No placed cell for '"
                         + EnumChatFormatting.YELLOW
                         + testId
                         + EnumChatFormatting.RED
-                        + "'. Use tab completion after /horizonqa runall."));
+                        + "'. Use tab completion to see placed cells."));
             return;
         }
 
@@ -596,7 +627,7 @@ public class HorizonQACommand extends CommandBase {
     }
 
     private void handlePos(ICommandSender sender, String[] args) {
-        if (rejectInteractiveOnlyInNonInteractiveMode(sender, "/horizonqa run <testId>")) return;
+        if (!manualLaboratory() && rejectInteractiveOnlyInNonInteractiveMode(sender, "/horizonqa run <testId>")) return;
         EntityPlayer player = requirePlayer(sender);
         if (player == null) return;
 
@@ -604,33 +635,23 @@ public class HorizonQACommand extends CommandBase {
         int py = (int) Math.floor(player.posY);
         int pz = (int) Math.floor(player.posZ);
 
-        TestCell cell = HorizonQACommandUtils.findTestContaining(
-            px,
-            py,
-            pz,
-            InteractiveTestSession.get()
-                .getKnownCells());
+        TestCell cell = navigationCell(px, py, pz, navigationCells());
         if (cell == null) {
-            cell = HorizonQACommandUtils.findNearestTest(
-                px,
-                py,
-                pz,
-                InteractiveTestSession.get()
-                    .getKnownCells());
-        }
-        if (cell == null) {
-            sender.addChatMessage(
-                new ChatComponentText(EnumChatFormatting.RED + "No test cells found. Run /horizonqa runall first."));
+            sender.addChatMessage(noNavigationCells());
             return;
         }
 
         int relX = px - cell.originX();
         int relY = py - cell.originY();
         int relZ = pz - cell.originZ();
-        String call = String.format("helper.absolute(%d, %d, %d)", relX, relY, relZ);
+        String call = String
+            .format("%s.absolute(%d, %d, %d)", manualLaboratory() ? "fixture" : "helper", relX, relY, relZ);
 
         sender.addChatMessage(
-            new ChatComponentText(EnumChatFormatting.AQUA + "Test: " + EnumChatFormatting.YELLOW + cell.testId()));
+            new ChatComponentText(
+                EnumChatFormatting.AQUA + (manualLaboratory() ? "Structure: " : "Test: ")
+                    + EnumChatFormatting.YELLOW
+                    + cell.testId()));
         sender.addChatMessage(
             new ChatComponentText(
                 EnumChatFormatting.AQUA + "World:    "
@@ -1027,6 +1048,30 @@ public class HorizonQACommand extends CommandBase {
         }
         EntityPlayer player = requirePlayer(sender);
         if (player == null) return;
+        if (manualLaboratory()) {
+            Map<TestCell, PlacedStructure> placements = GameTestRunner.manualStructures();
+            TestCell cell = navigationCell(
+                (int) Math.floor(player.posX),
+                (int) Math.floor(player.posY),
+                (int) Math.floor(player.posZ),
+                placements.keySet());
+            if (cell == null) {
+                sender.addChatMessage(noNavigationCells());
+                return;
+            }
+            PlacedStructure fixture = placements.get(cell);
+            sender.addChatMessage(
+                new ChatComponentTranslation(
+                    "horizonqa.manual.labels",
+                    cell.testId(),
+                    fixture.labelNames()
+                        .size()));
+            for (String label : fixture.labelNames()) {
+                TestPos pos = fixture.absolute(label);
+                sender.addChatMessage(new ChatComponentText(label + ": " + formatBlockPos(pos.x(), pos.y(), pos.z())));
+            }
+            return;
+        }
         ItemStack wand = findWand(player);
         if (wand == null) {
             sender.addChatMessage(
@@ -1177,10 +1222,27 @@ public class HorizonQACommand extends CommandBase {
         }
     }
 
+    private static TestCell navigationCell(int x, int y, int z, Collection<TestCell> cells) {
+        TestCell cell = HorizonQACommandUtils.findTestContaining(x, y, z, cells);
+        return cell != null ? cell : HorizonQACommandUtils.findNearestTest(x, y, z, cells);
+    }
+
+    private static Collection<TestCell> navigationCells() {
+        return manualLaboratory() ? GameTestRunner.manualStructures()
+            .keySet()
+            : InteractiveTestSession.get()
+                .getKnownCells();
+    }
+
+    private static ChatComponentText noNavigationCells() {
+        return new ChatComponentText(
+            EnumChatFormatting.RED + (manualLaboratory() ? "No structures placed in this laboratory."
+                : "No test cells found. Run /horizonqa runall first."));
+    }
+
     private static String[] knownCellIds() {
         List<String> ids = new ArrayList<>();
-        for (TestCell cell : InteractiveTestSession.get()
-            .getKnownCells()) {
+        for (TestCell cell : navigationCells()) {
             ids.add(cell.testId());
         }
         ids.sort(String::compareTo);

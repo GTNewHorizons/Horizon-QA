@@ -47,7 +47,7 @@ jobs:
           status=0
           xvfb-run -a -s "-screen 0 1280x1024x24" ./gradlew -p build/unpacked/scripts/client-tests runClientTests \
             --project-root "$PWD" --report-dir "$PWD/build/portable/client" \
-            --tests horizonqaexamples:ClientMobTests,horizonqaexamples:HelperApiTests.testChicken || status=$?
+            --tests horizonqaexamples:ClientMobTests,horizonqaexamples:HelperApiTests.testChicken,horizonqaexamples:HelperApiTests.rejectManualSessionOutsideLab || status=$?
           wait "$server" || status=$?
           if (( status )); then exit "$status"; fi
           xvfb-run -a -s "-screen 0 1280x1024x24" ./gradlew -p build/unpacked/scripts/client-tests runClientTests \
@@ -76,6 +76,22 @@ jobs:
           test -f build/portable/chicken/verification.log
           test -f build/portable/server/verification.log
           test -f build/portable/client/verification.log
+      - name: Leave a lab and open an ordinary world
+        timeout-minutes: 8
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -o pipefail
+          lab="$PWD/build/lab"
+          mkdir -p "$lab/game"
+          printf '%s\n' soundCategory_music:0.25 soundCategory_master:0.25 pauseOnLostFocus:true > "$lab/game/options.txt"
+          xvfb-run -a -s "-screen 0 1280x1024x24" ./gradlew --no-configuration-cache -I scripts/client-test-isolation.init.gradle \
+            -PhorizonQaClientTask=:examples:runClient "-PhorizonQaClientReportDir=$lab" "-PrunDir=$lab/game" \
+            :examples:runClient --mcJvmArgs=-Dhorizonqa.manualSession=horizonqaexamples:ChickenLab.prepare \
+            --mcJvmArgs=-Dhorizonqaexamples.checkLab=true | tee "$lab/launch.log"
+          grep -q 'IllegalArgumentException: primary lab cleanup failure' "$lab/launch.log"
+          grep -q 'Suppressed: java.lang.IllegalStateException: suppressed lab cleanup failure' "$lab/launch.log"
+          grep -q LAB_LIFECYCLE_PASSED "$lab/launch.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -84,6 +100,7 @@ jobs:
             build/portable/**/*.json
             build/portable/**/*.xml
             build/portable/**/*.log
+            build/lab/launch.log
 
   sonar:
     name: SonarCloud

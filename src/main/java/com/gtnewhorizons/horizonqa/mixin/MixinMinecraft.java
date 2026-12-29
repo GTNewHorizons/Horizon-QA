@@ -42,9 +42,9 @@ public abstract class MixinMinecraft {
 
     @Inject(method = "displayGuiScreen", at = @At("HEAD"))
     private void horizonqa$prepareScreenChange(GuiScreen requested, CallbackInfo ci) {
-        if (HorizonQAProperties.clientTestsEnabled()) LwjglInput.screenChanging(requested);
+        if (HorizonQAProperties.clientAutomationEnabled()) LwjglInput.screenChanging(requested);
         ClientTestRuntime.recordStartupScreenChange(requested);
-        if (!HorizonQAProperties.clientTestsEnabled() || !(requested instanceof GuiIngameMenu)) return;
+        if (!ClientTestRuntime.isRunning() || !(requested instanceof GuiIngameMenu)) return;
         Minecraft mc = Minecraft.getMinecraft();
         ClientSession.recordLifecycleDiagnostic(
             "pauseScreenRequested previous=" + (mc.currentScreen == null ? "<none>"
@@ -68,14 +68,14 @@ public abstract class MixinMinecraft {
 
     @Inject(method = "setIngameFocus", at = @At("HEAD"), cancellable = true)
     private void horizonqa$leaveNativeCursorAlone(CallbackInfo ci) {
-        if (HorizonQAProperties.clientTestsEnabled()) ci.cancel();
+        if (HorizonQAProperties.clientAutomationEnabled()) ci.cancel();
     }
 
     @WrapOperation(
         method = "runGameLoop",
         at = @At(value = "FIELD", target = "Lnet/minecraft/client/Minecraft;isGamePaused:Z", opcode = Opcodes.PUTFIELD))
     private void horizonqa$keepClientAndServerTicking(Minecraft mc, boolean paused, Operation<Void> original) {
-        original.call(mc, paused && !HorizonQAProperties.clientTestsEnabled());
+        original.call(mc, paused && !ClientTestRuntime.isRunning());
     }
 
     @Inject(
@@ -87,7 +87,7 @@ public abstract class MixinMinecraft {
 
     @WrapMethod(method = "runGameLoop")
     private void horizonqa$gameLoop(Operation<Void> original) {
-        if (!HorizonQAProperties.clientTestsEnabled()) {
+        if (!HorizonQAProperties.clientAutomationEnabled()) {
             original.call();
             return;
         }
@@ -111,7 +111,7 @@ public abstract class MixinMinecraft {
     @Unique
     private static void horizonqa$rethrowFatal(Throwable error) {
         if (FatalErrors.isFatal(error)) {
-            if (HorizonQAProperties.clientTestsEnabled()) ReportedRun.clientCrashed(error);
+            if (ClientTestRuntime.isRunning()) ReportedRun.clientCrashed(error);
             throw (Error) error;
         }
     }

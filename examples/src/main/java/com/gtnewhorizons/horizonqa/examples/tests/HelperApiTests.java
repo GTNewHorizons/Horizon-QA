@@ -14,6 +14,7 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraftforge.common.util.FakePlayer;
 
 import com.gtnewhorizons.horizonqa.api.GameTestHelper;
+import com.gtnewhorizons.horizonqa.api.ManualSession;
 import com.gtnewhorizons.horizonqa.api.TestPos;
 import com.gtnewhorizons.horizonqa.api.Weather;
 import com.gtnewhorizons.horizonqa.api.annotation.BeforeBatch;
@@ -197,6 +198,28 @@ public class HelperApiTests {
                 }
             })
             .thenSucceed();
+    }
+
+    /** An ordinary test world must be rejected before acquiring a runner or registering mob cleanup. */
+    @GameTest(timeoutTicks = 20)
+    public static void rejectManualSessionOutsideLab(GameTestHelper helper) {
+        FakePlayer player = helper.spawnFakePlayer("LabVisitor");
+        boolean spawn = helper.getWorld()
+            .getGameRules()
+            .getGameRuleBooleanValue("doMobSpawning");
+        EntityChicken chicken = helper.spawnEntity(new EntityChicken(helper.getWorld()), 1, 1, 1);
+        helper.afterTest(chicken::setDead);
+        try (ManualSession ignored = ManualSession
+            .open(helper.getWorld(), player, session -> helper.fail("Setup ran"))) {
+            helper.fail("Opened a laboratory outside its scratch save");
+        } catch (IllegalArgumentException expected) {
+            helper.assertFalse(chicken.isDead);
+            helper.assertTrue(
+                spawn == helper.getWorld()
+                    .getGameRules()
+                    .getGameRuleBooleanValue("doMobSpawning"));
+            helper.succeed();
+        }
     }
 
     @GameTest(timeoutTicks = 20)
