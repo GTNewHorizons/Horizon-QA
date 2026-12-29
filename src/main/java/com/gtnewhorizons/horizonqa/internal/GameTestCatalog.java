@@ -52,6 +52,18 @@ public final class GameTestCatalog {
         diagnostics = new DiscoveryDiagnostics(invalidTests, invalidHooks, duplicateIds, issues);
     }
 
+    /** A catalog for sessions that never discover or execute tests. */
+    public static GameTestCatalog empty() {
+        return new GameTestCatalog(
+            Collections.emptyList(),
+            Collections.emptyMap(),
+            Collections.emptyMap(),
+            Collections.emptyList(),
+            Collections.emptyList(),
+            Collections.emptyList(),
+            Collections.emptyList());
+    }
+
     public List<GameTestDefinition> tests() {
         return tests;
     }

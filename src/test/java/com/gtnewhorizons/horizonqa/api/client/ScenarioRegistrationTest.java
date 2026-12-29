@@ -25,6 +25,40 @@ public class ScenarioRegistrationTest {
     }
 
     @Test
+    public void tickWaitConsumesOnlyItsOwnLabelAndRejectsBudgets() {
+        var definition = new GameTestDefinition("test:wait", null, "", 200, "", true, 0);
+        var helper = new GameTestHelper(new GameTestInstance(definition, 0, 0, 0), null, 0, 0, 0);
+        var sequence = helper.startSequence();
+        var scenario = new ClientScenario(sequence, new ClientTest(helper));
+
+        assertThrows(IllegalArgumentException.class, () -> scenario.waitTicks(-1));
+        assertThrows(IllegalArgumentException.class, () -> scenario.waitTicks(0));
+        scenario.step("observe the cooldown")
+            .waitTicks(5)
+            .server("check state", () -> {});
+        var steps = sequence.stepResults();
+        assertEquals(2, steps.size());
+        assertEquals(
+            "IDLE",
+            steps.get(0)
+                .kind());
+        assertEquals(
+            "observe the cooldown",
+            steps.get(0)
+                .label());
+        assertEquals(
+            "check state",
+            steps.get(1)
+                .label());
+
+        scenario.withinTicks(10);
+        assertThrows(IllegalStateException.class, () -> scenario.waitTicks(1));
+        scenario.awaitServer("ready", () -> {})
+            .succeed();
+        assertThrows(IllegalStateException.class, () -> scenario.waitTicks(1));
+    }
+
+    @Test
     public void unfinishedDragCannotBeSkipped() throws Exception {
         GameTestDefinition definition = new GameTestDefinition(
             "test:drag",

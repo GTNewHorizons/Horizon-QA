@@ -2,7 +2,6 @@ name: Build and test
 
 on:
   pull_request:
-    branches: [ master, main ]
   push:
     branches: [ master, main ]
 
@@ -21,6 +20,99 @@ jobs:
 
   build-and-test:
     uses: GTNewHorizons/GTNH-Actions-Workflows/.github/workflows/build-and-test.yml@master
+
+  portable-tools:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: |
+            8
+            17
+            21
+            25
+      - uses: gradle/actions/setup-gradle@4c125117fe7c5aed11272ec4213f602f012f89f2
+      - name: Verify the packaged tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth x11-xserver-utils libgl1 libglx-mesa0 libgl1-mesa-dri
+          ./gradlew :hqaTools :examples:classes
+          unzip -q build/libs/*-tools.zip -d build/unpacked
+          HQA_VERIFIER="$PWD/build/unpacked/tools/verify-client-reports.py" python3 -B tools/test_verify_client_reports.py
+      - name: Run both launchers in parallel and check retention
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          launch() {
+            ./gradlew -p build/unpacked/scripts/client-tests "$1" --project-root "$PWD" \
+              --report-dir "$PWD/build/portable/$2" --tests "$3" "${@:4}"
+          }
+          launch runServerTests server horizonqaexamples:BasicTests.simpleFail,horizonqaexamples:ParameterizedTests --accept-eula &
+          server=$!
+          status=0
+          xvfb-run -a -s "-screen 0 1280x1024x24" ./gradlew -p build/unpacked/scripts/client-tests runClientTests \
+            --project-root "$PWD" --report-dir "$PWD/build/portable/client" \
+            --tests horizonqaexamples:ClientMobTests,horizonqaexamples:HelperApiTests.testChicken,horizonqaexamples:HelperApiTests.rejectManualSessionOutsideLab || status=$?
+          wait "$server" || status=$?
+          if (( status )); then exit "$status"; fi
+          xvfb-run -a -s "-screen 0 1280x1024x24" ./gradlew -p build/unpacked/scripts/client-tests runClientTests \
+            --project-root "$PWD" --report-dir "$PWD/build/portable/chicken" \
+            --tests horizonqaexamples:HelperApiTests.testChicken
+          if launch runServerTests negative/missing horizonqaexamples:Missing.case --accept-eula; then
+            exit 1
+          fi
+          python3 -c 'import json; assert json.load(open("build/portable/negative/missing/launch-result.json"))["exitCode"] == 2'
+          grep -q '^Horizon-QA error exit=2 ' build/portable/negative/missing/verification.log
+          required="$PWD/build/portable/negative/required"
+          if xvfb-run -a -s "-screen 0 1280x1024x24" ./gradlew -p build/unpacked/scripts/client-tests runClientTests \
+              --project-root "$PWD" --report-dir "$required" --retained-runs 1 --tests horizonqaexamples:ClientMobTests \
+              --gradle-argument=--mcJvmArgs=-Dhorizonqaexamples.failFixture=true; then
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json, pathlib
+          report = pathlib.Path("build/portable/negative/required")
+          assert json.loads((report / "launch-result.json").read_text())["exitCode"] == 1
+          tests = json.loads((report / "horizonqa-result.json").read_text())["tests"]
+          assert [t["name"] for t in tests if t["status"] != "passed"] == ["fixtureWithoutSession"], tests
+          PY
+          grep -q '^Horizon-QA failed exit=1 ' "$required/verification.log"
+          test ! -d build/portable/negative/missing
+          test -f build/portable/chicken/verification.log
+          test -f build/portable/server/verification.log
+          test -f build/portable/client/verification.log
+      - name: Leave a lab and open an ordinary world
+        timeout-minutes: 8
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -o pipefail
+          lab="$PWD/build/lab"
+          mkdir -p "$lab/game"
+          printf '%s\n' soundCategory_music:0.25 soundCategory_master:0.25 pauseOnLostFocus:true > "$lab/game/options.txt"
+          xvfb-run -a -s "-screen 0 1280x1024x24" ./gradlew --no-configuration-cache -I scripts/client-test-isolation.init.gradle \
+            -PhorizonQaClientTask=:examples:runClient "-PhorizonQaClientReportDir=$lab" "-PrunDir=$lab/game" \
+            :examples:runClient --mcJvmArgs=-Dhorizonqa.manualSession=horizonqaexamples:ChickenLab.prepare \
+            --mcJvmArgs=-Dhorizonqaexamples.checkLab=true | tee "$lab/launch.log"
+          grep -q 'IllegalArgumentException: primary lab cleanup failure' "$lab/launch.log"
+          grep -q 'Suppressed: java.lang.IllegalStateException: suppressed lab cleanup failure' "$lab/launch.log"
+          grep -q LAB_LIFECYCLE_PASSED "$lab/launch.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: portable-reports
+          path: |
+            build/portable/**/*.json
+            build/portable/**/*.xml
+            build/portable/**/*.log
+            build/lab/launch.log
 
   sonar:
     name: SonarCloud
@@ -51,8 +143,9 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@4c125117fe7c5aed11272ec4213f602f012f89f2 # v5
 
-      - name: Cache SonarCloud packages
-        uses: actions/cache@v4
+      - name: Restore SonarCloud packages
+        id: sonar-cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.sonar/cache
           key: ${{ runner.os }}-sonar
@@ -68,6 +161,15 @@ jobs:
           -Dsonar.qualitygate.wait=true
           build
           sonar
+
+      - name: Save SonarCloud packages
+        if: >-
+          github.event_name == 'push' && github.ref_name == github.event.repository.default_branch &&
+          steps.sonar-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.sonar/cache
+          key: ${{ steps.sonar-cache.outputs.cache-primary-key }}
 
   documentation:
     name: Validate documentation
