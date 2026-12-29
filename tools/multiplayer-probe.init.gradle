@@ -1,3 +1,33 @@
+// Export the real example client after the isolation script snapshots its classpath
+gradle.afterProject { project ->
+    def properties = gradle.startParameter.projectProperties
+    if (project.path != ':examples' || properties.hqaProbe != 'shared' || !properties.horizonQaClientLaunchFile) return
+    project.tasks.named('runClient17').configure { task ->
+        task.doFirst {
+            File descriptor = new File(properties.horizonQaClientLaunchFile)
+            File launch = descriptor.parentFile
+            launch.mkdirs()
+            def classpath = []
+            task.classpath.files.findAll { it.exists() }.eachWithIndex { source, index ->
+                File target = new File(launch, index.toString())
+                project.copy {
+                    from source
+                    into target
+                }
+                classpath.add(source.isDirectory() ? target.path : new File(target, source.name).path)
+            }
+            descriptor.setText(groovy.json.JsonOutput.toJson([
+                javaExecutable: task.javaLauncher.get().executablePath.asFile.path,
+                mainClass: task.mainClass.get(),
+                classpath: classpath,
+                jvmArgs: task.allJvmArgs + task.calculateJvmArgs(),
+                args: task.args + task.calculateArgs()
+            ]), 'UTF-8')
+            throw new StopExecutionException()
+        }
+    }
+}
+
 // Inject failures only in the nested builds of the multiplayer launcher regression tests
 gradle.projectsEvaluated {
     def properties = gradle.startParameter.projectProperties

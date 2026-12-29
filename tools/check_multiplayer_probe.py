@@ -1,4 +1,4 @@
-"""Check negative runs produced by the multiplayer launcher CI step."""
+"""Check process exits and evidence from the multiplayer launcher CI step."""
 
 import json
 from pathlib import Path
@@ -8,6 +8,22 @@ import xml.etree.ElementTree as ET
 
 def check_run(report, probe):
     result = json.loads((report / "launch-result.json").read_text(encoding="utf-8"))
+    if probe in {"direct", "shared"}:
+        assert result["exitCode"] == result["processExitCode"] == 0, result
+        assert not result["timedOut"] and not result["forcedTermination"], result
+        assert result["clientExitCodes"] == {"Alice": 0, "Bob": 0}, result
+        assert (report / "prepared-client/launch.log").is_file() == (probe == "shared")
+        for player in result["clientExitCodes"]:
+            assert (report / f"clients/player-{player}/launch.log").stat().st_size > 0
+        status = json.loads((report / "horizonqa-result.json").read_text(encoding="utf-8"))
+        case, = status["tests"]
+        assert case["id"] == "horizonqaexamples:MultiplayerChestTests.chestUpdateReachesSecondClient", case
+        assert case["status"] == "passed", case
+        suite = ET.parse(report / "TEST-horizonqa.xml").getroot()
+        test, = suite.findall("testcase")
+        assert test.get("name") == case["name"] and test.get("classname") == case["classname"]
+        assert suite.get("failures") == suite.get("errors") == suite.get("skipped") == "0"
+        return
     assert result["exitCode"] == 2 and not result["timedOut"], result
     if probe == "prepared":
         assert result["clientFailure"].endswith("exited before multiplayer shutdown"), result

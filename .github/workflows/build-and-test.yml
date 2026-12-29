@@ -23,7 +23,7 @@ jobs:
 
   portable-tools:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 50
     permissions:
       contents: read
     steps:
@@ -104,12 +104,28 @@ jobs:
           grep -q 'IllegalArgumentException: primary lab cleanup failure' "$lab/launch.log"
           grep -q 'Suppressed: java.lang.IllegalStateException: suppressed lab cleanup failure' "$lab/launch.log"
           grep -q LAB_LIFECYCLE_PASSED "$lab/launch.log"
+      - name: Verify the chest scenario with direct and shared client launches
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          run_chest() {
+            local dir="$PWD/build/portable/multiplayer/$1"
+            xvfb-run -a -s "-screen 0 1280x1024x24" ./gradlew -p build/unpacked/scripts/client-tests runMultiplayerTests \
+              --project-root "$PWD" --accept-eula --report-dir "$dir" --players Alice,Bob \
+              --tests horizonqaexamples:MultiplayerChestTests.chestUpdateReachesSecondClient \
+              --shutdown-seconds 45 --timeout-seconds 420 "${@:2}"
+            python3 -B tools/check_multiplayer_probe.py "$dir" "$1"
+          }
+          run_chest direct
+          run_chest shared --server-task :examples:runServer17 --prepare-client-task :examples:runClient17 \
+            --gradle-argument=--init-script=tools/multiplayer-probe.init.gradle \
+            --gradle-argument=-PhqaProbe=shared --gradle-argument=--no-configuration-cache
       - name: Check multiplayer failure evidence, client exits and startup disconnects
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
           probe() {
-            local dir="$PWD/build/portable/$1"
+            local dir="$PWD/build/portable/failures/$1"
             if xvfb-run -a -s "-screen 0 1280x1024x24" ./gradlew -p build/unpacked/scripts/client-tests runMultiplayerTests \
                 --project-root "$PWD" --accept-eula --report-dir "$dir" --players "$2" \
                 --tests horizonqaexamples:MultiplayerCleanupTests --shutdown-seconds 45 --timeout-seconds 420 \
@@ -128,9 +144,11 @@ jobs:
         with:
           name: portable-reports
           path: |
-            build/portable/**/*.json
+            build/portable/**/launch-result.json
+            build/portable/**/horizonqa-result.json
             build/portable/**/*.xml
             build/portable/**/*.log
+            build/portable/**/multiplayer/player-*/artifacts/**/*.png
             build/lab/launch.log
 
   sonar:
