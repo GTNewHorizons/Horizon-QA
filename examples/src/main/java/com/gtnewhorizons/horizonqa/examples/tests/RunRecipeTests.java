@@ -106,7 +106,7 @@ public class RunRecipeTests {
         helper.assertThrows(GameTestAssertException.class, () -> ebf.runRecipe(budget));
         assertWarp(helper, budget, "timeout");
         helper.assertTrue(ebf.isProcessing());
-        helper.assertEquals(DURATION - 1, ebf.progress());
+        helper.assertEquals(DURATION - 1L, ebf.progress());
         ebf.runRecipe(1);
         assertWarp(helper, 1, "predicate");
         helper.succeed();
@@ -196,7 +196,7 @@ public class RunRecipeTests {
         Multiblock ebf = furnace(helper, 1, DURATION - 1);
         helper.gtnh()
             .fastForwardTicks(ticksToCompletion(helper, ebf) - 1);
-        helper.assertEquals(DURATION - 1, ebf.progress());
+        helper.assertEquals(DURATION - 1L, ebf.progress());
         IGregTechTileEntity hatch = helper.gtnh()
             .gtTile(helper.pos("energy_hatch"));
         hatch.decreaseStoredEnergyUnits(hatch.getStoredEU(), false);
@@ -579,7 +579,7 @@ public class RunRecipeTests {
                 helper.assertEquals(cycles > 1, target.isProcessing());
                 helper.assertEquals(0, target.progress());
             } else {
-                int lead = timing == RelinkTiming.ONE_TICK_AHEAD ? 1 : 0;
+                long lead = timing == RelinkTiming.ONE_TICK_AHEAD ? 1L : 0L;
                 helper.assertEquals(other.progress() - lead, target.progress());
             }
             linkUnit(helper, otherTile);
@@ -596,7 +596,7 @@ public class RunRecipeTests {
         assertWarp(helper, remaining, directWatch ? "completed" : "predicate");
         helper.assertFalse(target.isProcessing());
         target.outputHatch(0)
-            .assertContains(GTModHandler.getDistilledWater(700 * cycles));
+            .assertContains(GTModHandler.getDistilledWater(700L * cycles));
         assertFinishOrder(helper, order, cycles);
         helper.succeed();
     }
@@ -615,7 +615,7 @@ public class RunRecipeTests {
                 .getRecipesDone(gtnh.multiBlockController(helper.pos("controller"))));
         assertRecipeEvents(helper, cycles, null);
         target.outputHatch(0)
-            .assertContains(GTModHandler.getDistilledWater(700 * cycles));
+            .assertContains(GTModHandler.getDistilledWater(700L * cycles));
         helper.succeed();
     }
 
@@ -680,7 +680,7 @@ public class RunRecipeTests {
                 .duration(MTEPurificationPlant.CYCLE_TIME_TICKS)
                 .eut(TierEU.RECIPE_ZPM));
         target.inputHatch(0)
-            .fill(Materials.Water.getFluid(1000 * cycles));
+            .fill(Materials.Water.getFluid(1000L * cycles));
         return target;
     }
 
