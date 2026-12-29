@@ -2,12 +2,14 @@ package com.gtnewhorizons.horizonqa.report;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Locale;
 
 import org.apache.commons.lang3.text.translate.JavaUnicodeEscaper;
 
+import com.google.common.io.Resources;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -19,7 +21,7 @@ import com.gtnewhorizons.horizonqa.api.TestPos;
 
 public final class StatusJsonReporter {
 
-    private static final int SCHEMA_VERSION = 5;
+    private static final int SCHEMA_VERSION = readSchemaVersion();
     private static final Gson GSON = new GsonBuilder().serializeNulls()
         .disableHtmlEscaping()
         .setPrettyPrinting()
@@ -27,6 +29,19 @@ public final class StatusJsonReporter {
     private static final JavaUnicodeEscaper ASCII = JavaUnicodeEscaper.outsideOf(0, 0x7e);
 
     private StatusJsonReporter() {}
+
+    private static int readSchemaVersion() {
+        try {
+            return Integer.parseInt(
+                Resources
+                    .toString(
+                        Resources.getResource(StatusJsonReporter.class, "/META-INF/horizonqa/status-schema"),
+                        StandardCharsets.UTF_8)
+                    .trim());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
 
     public static void write(RunResult result, File outputFile) throws IOException {
         AtomicReportWriter.write(
@@ -37,6 +52,7 @@ public final class StatusJsonReporter {
     static String toJson(RunResult result, File outputFile) {
         JsonObject out = new JsonObject();
         out.addProperty("schemaVersion", SCHEMA_VERSION);
+        if (HorizonQAProperties.LAUNCH_ID != null) out.addProperty("launchId", HorizonQAProperties.LAUNCH_ID);
         out.addProperty("status", result.status());
         out.addProperty("exitCode", result.exitCode());
         out.add("configuration", configuration());

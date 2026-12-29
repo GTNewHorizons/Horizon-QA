@@ -1,5 +1,7 @@
 package com.gtnewhorizons.horizonqa.api.gt;
 
+import java.util.Locale;
+
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.WorldServer;
 
@@ -10,8 +12,10 @@ import com.gtnewhorizons.horizonqa.api.event.MachineFormed;
 import com.gtnewhorizons.horizonqa.api.event.MaintenanceFixed;
 import com.gtnewhorizons.horizonqa.api.event.StructureCheckRan;
 import com.gtnewhorizons.horizonqa.api.event.state.FormedCause;
+import com.gtnewhorizons.horizonqa.api.gt.adapter.GTAdapter;
 import com.gtnewhorizons.horizonqa.internal.TestEventRecorder;
 
+import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
 import gregtech.api.metatileentity.implementations.MTEHatchInput;
@@ -20,6 +24,7 @@ import gregtech.api.metatileentity.implementations.MTEHatchInputDebug;
 import gregtech.api.metatileentity.implementations.MTEHatchOutputBus;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 import gregtech.api.recipe.RecipeMap;
+import gregtech.api.util.shutdown.ShutDownReason;
 import gregtech.common.tileentities.machines.MTEHatchCraftingInputME;
 import gregtech.common.tileentities.machines.MTEHatchInputME;
 
@@ -330,31 +335,32 @@ public final class Multiblock {
     }
 
     /**
-     * {@link MTEMultiBlockBase#enableWorking()} then time-warps until the machine starts processing
-     * and becomes idle again, with a default tick bound.
+     * Runs {@link #runRecipe(int)} with a budget of {@value #DEFAULT_RUN_TICKS} simulated ticks.
      */
     public void runRecipe() {
         runRecipe(DEFAULT_RUN_TICKS);
     }
 
     /**
-     * {@link MTEMultiBlockBase#enableWorking()} then time-warps until the machine starts processing
-     * and becomes idle again, or until {@code maxTicks} simulated ticks have elapsed.
+     * Enables the controller and waits for processing to start and then return to idle. Startup and
+     * back-to-back recipes share one budget of {@code maxTicks} simulated ticks. Becoming idle on
+     * the last tick succeeds.
      *
      * <p>
-     * Uses a two-phase stop condition: first waits for the machine to become active (recipe found
-     * and started), then waits for it to return to idle (recipe completed). This avoids the false-idle
-     * problem where the machine hasn't yet picked up a recipe on the first tick.
-     * A startup timeout reports elapsed simulated ticks. Recipe progress and duration are unknown.
+     * An already active recipe counts as started. A normal shutdown after the last cycle succeeds.
+     * An observed abort still fails if another tile re-enables the controller on the same tick.
+     * A timeout reports elapsed simulated ticks and, if active, the current recipe's progress
+     * and known duration. These observations are independent of event recording.
+     * Assert the expected outputs separately.
      *
-     * @throws GameTestAssertException if the machine never starts processing within {@code maxTicks},
-     *                                 or if it is still active at timeout
+     * @throws GameTestAssertException if processing never starts or remains active at the deadline,
+     *                                 if the controller is lost or replaced, if GregTech reports an abort, or if
+     *                                 processing stops before the expected end without a counted completion
      */
     public void runRecipe(int maxTicks) {
         MTEMultiBlockBase multi = resolveController();
         multi.enableWorking();
-        boolean[] sawActive = { false };
-        TestPos abs = absPos;
+        RecipeRun run = new RecipeRun(multi);
         int simulated = TimeWarpHandler.fastForward(
             world,
             helper.originX(),
@@ -365,38 +371,110 @@ public final class Multiblock {
             helper.originZ() + helper.warpRange(),
             maxTicks,
             helper.dynamo(),
-            () -> {
-                TileEntity te = world.getTileEntity(abs.x(), abs.y(), abs.z());
-                if (!(te instanceof IGregTechTileEntity igte)) return true;
-                if (helper.adapter()
-                    .isActive(igte.getMetaTileEntity())) {
-                    sawActive[0] = true;
-                    return false;
-                }
-                return sawActive[0];
-            },
+            run,
             helper.recorder(),
             helper.adapter(),
-            java.util.Collections.singletonList(abs));
+            java.util.Collections.singletonList(absPos));
+        run.assertFinished(simulated, maxTicks);
+    }
 
-        if (!sawActive[0]) {
-            FailureDiagnostic diagnostic = null;
-            if (simulated > 0 && simulated == maxTicks
-                && world.getTileEntity(abs.x(), abs.y(), abs.z()) instanceof IGregTechTileEntity) {
-                diagnostic = new FailureDiagnostic(
-                    relPos(),
-                    new FailureDiagnostic.MachineTimeout(false, simulated, null, null),
-                    helper.recorder());
+    private enum RecipeState {
+        WAITING,
+        ACTIVE,
+        FINISHED,
+        ABORTED
+    }
+
+    private final class RecipeRun implements TimeWarpHandler.StopCondition {
+
+        private final MTEMultiBlockBase controller;
+        private final GTAdapter gt = helper.adapter();
+        private int lastProgress;
+        private int lastDuration;
+        private long lastRecipesDone;
+        private boolean finalTick;
+        private ShutDownReason shutdown;
+        private RecipeState state = RecipeState.WAITING;
+
+        RecipeRun(MTEMultiBlockBase controller) {
+            this.controller = controller;
+            lastRecipesDone = gt.getRecipesDone(controller);
+            observeProgress(false);
+        }
+
+        private void observeProgress(boolean finalUpdate) {
+            if (state == RecipeState.ABORTED) return;
+            if (gt.isActive(controller)) {
+                lastProgress = gt.getProgressTime(controller);
+                lastDuration = gt.getMaxProgressTime(controller);
+                lastRecipesDone = gt.getRecipesDone(controller);
+                state = RecipeState.ACTIVE;
+            } else if (state == RecipeState.ACTIVE) {
+                shutdown = gt.getRecipeShutdownReason(controller, lastRecipesDone);
+                boolean completed = shutdown == null && gt.reachedRecipeEnd(controller, lastRecipesDone, finalUpdate);
+                state = completed ? RecipeState.FINISHED : RecipeState.ABORTED;
             }
+        }
+
+        private boolean controllerPresent() {
+            TileEntity te = world.getTileEntity(absPos.x(), absPos.y(), absPos.z());
+            return te instanceof IGregTechTileEntity tile && !te.isInvalid() && tile.getMetaTileEntity() == controller;
+        }
+
+        @Override
+        public void observeController(IMetaTileEntity observed, boolean afterTick) {
+            if (observed != controller || !controllerPresent()) return;
+            observeProgress(afterTick && finalTick);
+            finalTick = !afterTick && gt.isFinalRecipeTick(controller);
+        }
+
+        @Override
+        public boolean shouldStop() {
+            if (!controllerPresent()) return true;
+            observeProgress(false);
+            return state == RecipeState.ABORTED || state == RecipeState.FINISHED;
+        }
+
+        void assertFinished(int simulated, int maxTicks) {
+            String reason;
+            String hint = "";
+            FailureDiagnostic.MachineTimeout timeout = null;
+            if (!controllerPresent()) {
+                reason = "lost its controller";
+            } else if (state == RecipeState.FINISHED) {
+                return;
+            } else if (state == RecipeState.ACTIVE) {
+                reason = "is still active";
+                timeout = new FailureDiagnostic.MachineTimeout(
+                    true,
+                    simulated,
+                    lastProgress,
+                    lastDuration > 0 ? lastDuration : null);
+            } else if (state == RecipeState.WAITING) {
+                shutdown = gt.getRecipeShutdownReason(controller, lastRecipesDone);
+                reason = "never started processing";
+                timeout = new FailureDiagnostic.MachineTimeout(false, simulated, null, null);
+                hint = ". Check recipe inputs, energy supply and maintenance.";
+            } else {
+                reason = shutdown == null ? "stopped early" : "aborted processing";
+            }
+            if (shutdown != null) {
+                reason += " (" + shutdown.getKey() + (shutdown.wasCritical() ? ", critical" : "") + ")";
+            }
+            boolean started = state != RecipeState.WAITING;
             throw new GameTestAssertException(
-                "Machine at " + absPos
-                    + " never started processing within "
-                    + simulated
-                    + " ticks (maxTicks="
-                    + maxTicks
-                    + "). Check: recipe inputs present? energy supplied? maintenance fixed?",
+                String.format(
+                    Locale.ROOT,
+                    "Machine at %s %s after %d simulated ticks (maxTicks=%d, started=%b, last progress=%s)%s",
+                    absPos,
+                    reason,
+                    simulated,
+                    maxTicks,
+                    started,
+                    started ? lastProgress + "/" + lastDuration : "unavailable",
+                    hint),
                 absPos,
-                diagnostic);
+                timeout == null ? null : new FailureDiagnostic(relPos(), timeout, helper.recorder()));
         }
     }
 
@@ -451,14 +529,12 @@ public final class Multiblock {
         if (!(te instanceof IGregTechTileEntity igte)) {
             throw error("No GT tile entity at controller position " + absPos);
         }
-        if (!(igte.getMetaTileEntity() instanceof MTEMultiBlockBase multi)) {
-            throw error(
-                "TE at " + absPos
-                    + " is not an MTEMultiBlockBase (found: "
-                    + igte.getMetaTileEntity()
-                        .getClass()
-                        .getSimpleName()
-                    + ")");
+        var mte = igte.getMetaTileEntity();
+        if (!(mte instanceof MTEMultiBlockBase multi)) {
+            String type = mte == null ? "null"
+                : mte.getClass()
+                    .getSimpleName();
+            throw error("TE at " + absPos + " is not an MTEMultiBlockBase (found: " + type + ")");
         }
         return multi;
     }

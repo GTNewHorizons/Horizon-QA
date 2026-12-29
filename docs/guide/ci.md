@@ -60,6 +60,16 @@ Modes are presets. Override specific behavior when the workflow needs it:
 
 ## Report files
 
+For isolated dedicated-server runs with automatic cleanup and retention, use the [portable test supervisor](client-tools.md#isolated-dedicated-server-runs):
+
+```sh
+./gradlew -p /path/to/unpacked/scripts/client-tests runServerTests \
+    --project-root "$PWD" --server-task :runServer \
+    --tests mymod:MachineTests --accept-eula
+```
+
+It uses the same storage policy as client tests, including `--keep-runtime-files`, `--retained-runs` and repository defaults. Ordinary direct `runServer` commands below retain their caller-managed working directory.
+
 By default reports are written in the server process working directory:
 
 ```text
@@ -104,7 +114,7 @@ Relative paths resolve from the Minecraft server process working directory, whic
 
 Required assertion failures and timeouts are emitted as `<failure>`. Infrastructure problems known before JUnit writing, such as cleanup, template, configuration, selection, and report-path failures, are emitted as `<error>`. Optional failures and intentional skips are emitted as `<skipped>` so JUnit publishers can show them without failing the suite aggregate. Intentional skips put their reason in the element's `message` attribute.
 
-Reports are attempted once in order: console, status JSON, then JUnit XML. A report-sink failure is added to the run result for later sinks and the process exit code, so JUnit describes any earlier reporting failure. If JUnit itself fails, no JUnit artifact can describe that failure.
+Horizon-QA writes the console and JUnit reports before publishing the final status JSON. If JUnit cannot be written, the JSON records the reporting error and exit code 2. If the final JSON cannot be written, HQA records that error in the surviving JUnit report and requests exit code 2.
 
 JUnit uses actual elapsed time rather than `ticks / 20`. Its suite time is measured independently and is not the sum of test durations. Unavailable measurements use `time="0.000"` with an explicit `wallTimeState=unavailable` marker. This placeholder does not mean an observed zero-duration test. Partial measurements retain their state in report metadata.
 
@@ -187,7 +197,7 @@ lines used for JUnit `<system-out>`; the field is omitted when there is no outpu
 
 Schema 5 reports may include `tests[].failure.diagnostic` alongside `message`, `type` and `stackTrace`. Check for the object before reading its `code`. Earlier schema 5 reports and failures without structured facts omit it. Successful cases have no `failure`. The diagnostic does not change the case status, JUnit outcome or exit code.
 
-Run `-Dhorizonqa.tests=horizonqaexamples:FailureDiagnosticTests` to check the captured facts in three required tests and produce the four intentional optional failures shown below. In a Gradle launch, pass each property through its own `--mcJvmArgs`.
+Run `-Dhorizonqa.tests=horizonqaexamples:FailureDiagnosticTests` to check the captured facts and distinguish final-tick completion from power loss. The suite also produces the four intentional optional failures shown below. In a Gradle launch, pass each property through its own `--mcJvmArgs`.
 
 #### Exact inventory counts
 
@@ -237,7 +247,9 @@ Coordinates and `TestPos` identify the inventory by `position` alone. This examp
 }
 ```
 
-When `runUntilMachineIdle` reaches its deadline with the controller still active, `progressTicks` and `durationTicks` describe the current recipe. The controller supplies these values directly. A measured zero is preserved. Unknown observations are omitted.
+When `runRecipe` or `runUntilMachineIdle` reaches its deadline with the controller still active, `progressTicks` and `durationTicks` describe the current recipe. If a second recipe starts immediately, `runRecipe` keeps the original deadline and reports progress for that second recipe. A measured zero is preserved. Unknown observations are omitted.
+
+With a zero-tick budget, `runRecipe` reports the controller state observed on entry and sets `elapsedTicks` to `0`. Finishing on the last allowed tick succeeds. If the recipe aborts or the controller is lost or replaced, `runRecipe` reports the specific failure without a timeout diagnostic.
 
 ```json title="stillRunning"
 {
@@ -402,4 +414,4 @@ instructions above instead.
 
 ## Client automation
 
-Use the [client test guide](client-tests.md) to author real-client scenarios and run them through the existing Gradle task. Integrated clients use the same selectors, result protocol and required/optional failure policy described on this page.
+Use the [client test guide](client-tests.md) to author real-client scenarios and the [portable client tools](client-tools.md) to launch and verify them. Integrated clients use the same selectors, result protocol and required/optional failure policy described on this page.

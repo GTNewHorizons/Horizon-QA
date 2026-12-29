@@ -6,7 +6,7 @@ public class GameTestAssertException extends AssertionError {
     private final int y;
     private final int z;
     private final boolean hasPosition;
-    private final FailureDiagnostic diagnostic;
+    private final transient FailureDiagnostic diagnostic;
 
     public GameTestAssertException(String message, int x, int y, int z) {
         super(message);
@@ -31,7 +31,10 @@ public class GameTestAssertException extends AssertionError {
         this.diagnostic = diagnostic;
     }
 
-    /** Structured facts captured by the assertion, or null for an uninstrumented assertion. */
+    /**
+     * Structured facts used by the status JSON reporter. Returns null for an uninstrumented
+     * assertion or after Java deserialization.
+     */
     public FailureDiagnostic diagnostic() {
         return diagnostic;
     }

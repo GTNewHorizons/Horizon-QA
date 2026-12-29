@@ -2,11 +2,16 @@ package com.gtnewhorizons.horizonqa.report;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Collections;
@@ -47,6 +52,22 @@ public class FailureDiagnosticTest {
     }
 
     @Test
+    public void javaSerializationPreservesAssertionMessageAndPositionWithoutReportData() throws Exception {
+        GameTestAssertException failure = failure(start(true), new FailureDiagnostic.MachineTimeout(true, 10, 0, 200));
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
+            out.writeObject(failure);
+        }
+        try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+            GameTestAssertException restored = (GameTestAssertException) in.readObject();
+            assertEquals(failure.getMessage(), restored.getMessage());
+            assertEquals(ABSOLUTE, restored.getPos());
+            assertNull(restored.diagnostic());
+        }
+        assertNotNull(failure.diagnostic());
+    }
+
+    @Test
     public void retryTimeoutReportsLastCountsAndFailedStepAlongsideReadableFailure() throws Exception {
         GameTestInstance instance = start(true);
         new GameTestHelper(instance, null, 100, 64, 200).startSequence()
@@ -63,7 +84,13 @@ public class FailureDiagnosticTest {
 
         SequenceStepTimeoutException timeout = (SequenceStepTimeoutException) instance.getFailureCause();
         GameTestAssertException lastAssertion = (GameTestAssertException) timeout.getCause();
-        assertSame(lastAssertion.diagnostic(), timeout.diagnostic());
+        FailureDiagnostic expected = lastAssertion.diagnostic();
+        FailureDiagnostic forwarded = timeout.diagnostic();
+        assertNotNull(expected);
+        assertNotNull(forwarded);
+        assertEquals(expected.position(), forwarded.position());
+        assertEquals(expected.details(), forwarded.details());
+        assertEquals(expected.recentEvents(), forwarded.recentEvents());
         RunResult result = result(instance);
         assertEquals(1, result.exitCode());
         JsonObject test = reportedCase(result);

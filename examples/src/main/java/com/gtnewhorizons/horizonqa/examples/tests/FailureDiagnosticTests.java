@@ -54,6 +54,8 @@ public class FailureDiagnosticTests {
     @GameTest(template = "ebf")
     public static void verifyStartupDetails(GameTestHelper helper) {
         Multiblock furnace = prepareFurnace(helper);
+        FailureDiagnostic initial = diagnostic(helper, () -> furnace.runRecipe(0));
+        helper.assertEquals(new FailureDiagnostic.MachineTimeout(false, 0, null, null), initial.details());
         FailureDiagnostic idle = diagnostic(helper, () -> furnace.runRecipe(10));
         helper.assertEquals(helper.pos("controller"), idle.position());
         helper.assertEquals(new FailureDiagnostic.MachineTimeout(false, 10, null, null), idle.details());
@@ -70,7 +72,7 @@ public class FailureDiagnosticTests {
         TestPos controller = helper.pos("controller");
         GTNHGameTestHelper gt = helper.gtnh();
         Multiblock furnace = prepareFurnace(helper);
-        supplyRecipe(furnace);
+        supplyRecipe(furnace, 10);
         FailureDiagnostic active = diagnostic(helper, () -> gt.runUntilMachineIdle(controller, 10));
         helper.assertEquals(controller, active.position());
         int duration = gt.adapter()
@@ -79,13 +81,79 @@ public class FailureDiagnosticTests {
         helper.assertEquals(
             new FailureDiagnostic.MachineTimeout(true, 10, furnace.progress(), duration),
             active.details());
+        FailureDiagnostic immediate = diagnostic(helper, () -> furnace.runRecipe(0));
+        helper.assertEquals(
+            new FailureDiagnostic.MachineTimeout(true, 0, furnace.progress(), duration),
+            immediate.details());
         helper.succeed();
+    }
+
+    /**
+     * An already active recipe can finish before the first post-tick observation.
+     *
+     * @param helper test fixture
+     */
+    @GameTest(template = "ebf")
+    public static void activeRecipeFinishesInOneRemainingTick(GameTestHelper helper) {
+        Multiblock furnace = furnaceOnLastTick(helper);
+        furnace.energyHatch(0)
+            .supply(TierEU.EV, 1, 1);
+        furnace.runRecipe(1);
+        helper.assertFalse(furnace.isProcessing(), "The recipe should have completed on its final tick");
+        helper.assertInventoryCount("output_bus", Materials.NickelAluminide.getIngots(1), 4);
+        helper.succeed();
+    }
+
+    /**
+     * Power loss on the same tick must preserve its own failure cause.
+     *
+     * @param helper test fixture
+     */
+    @GameTest(template = "ebf")
+    public static void activeRecipeLosesPowerOnLastTick(GameTestHelper helper) {
+        Multiblock furnace = furnaceOnLastTick(helper);
+        GTNHGameTestHelper gt = helper.gtnh();
+        gt.multiBlockController(helper.pos("controller"))
+            .setPowerfailEventCreationStatus(false);
+        var hatch = gt.gtTile(helper.pos("energy_hatch"));
+        hatch.decreaseStoredEnergyUnits(hatch.getStoredEU(), false);
+        GameTestAssertException failure = helper
+            .assertThrows(GameTestAssertException.class, () -> furnace.runRecipe(1));
+        helper.assertTrue(
+            failure.getMessage()
+                .contains("power_loss"),
+            failure.getMessage());
+        helper.assertNull(failure.diagnostic());
+        furnace.outputs()
+            .assertEmpty();
+        helper.succeed();
+    }
+
+    private static Multiblock furnaceOnLastTick(GameTestHelper helper) {
+        GTNHGameTestHelper gt = helper.gtnh();
+        Multiblock furnace = prepareFurnace(helper);
+        supplyRecipe(furnace, 1);
+        for (int tick = 0; tick < 100 && !furnace.isProcessing(); tick++) {
+            gt.fastForwardTicks(1);
+        }
+        helper.assertTrue(furnace.isProcessing(), "Expected an active recipe before runRecipe");
+        int duration = gt.adapter()
+            .getMaxProgressTime(gt.metaTileEntity(helper.pos("controller")));
+        int advance = duration - furnace.progress() - 1;
+        if (advance > 0) {
+            furnace.energyHatch(0)
+                .supply(TierEU.EV, 1, advance);
+            gt.fastForwardTicks(advance);
+        }
+        helper.assertEquals(duration - 1, furnace.progress());
+        return furnace;
     }
 
     private static FailureDiagnostic diagnostic(GameTestHelper helper, Runnable action) {
         GameTestAssertException failure = helper.assertThrows(GameTestAssertException.class, action);
-        helper.assertNotNull(failure.diagnostic(), failure.getMessage());
-        return failure.diagnostic();
+        FailureDiagnostic diagnostic = failure.diagnostic();
+        if (diagnostic == null) throw failure;
+        return diagnostic;
     }
 
     /**
@@ -132,7 +200,7 @@ public class FailureDiagnosticTests {
      */
     @GameTest(template = "ebf", required = false)
     public static void stillRunning(GameTestHelper helper) {
-        supplyRecipe(prepareFurnace(helper));
+        supplyRecipe(prepareFurnace(helper), 10);
         helper.gtnh()
             .runUntilMachineIdle(helper.pos("controller"), 10);
         helper.succeed();
@@ -140,17 +208,18 @@ public class FailureDiagnosticTests {
 
     private static Multiblock prepareFurnace(GameTestHelper helper) {
         Multiblock furnace = helper.gtnh()
+            .withWarpRange(3)
             .multiblock(helper.pos("controller"));
         furnace.assertFormed();
         furnace.fixMaintenance();
         return furnace;
     }
 
-    private static void supplyRecipe(Multiblock furnace) {
+    private static void supplyRecipe(Multiblock furnace, int ticks) {
         furnace.inputBus(0)
             .insert(Materials.Nickel.getDust(1), Materials.Aluminium.getDust(3))
             .programmedCircuit(0);
         furnace.energyHatch(0)
-            .supply(TierEU.EV, 1, 900);
+            .supply(TierEU.EV, 1, ticks);
     }
 }

@@ -37,6 +37,7 @@ Use `pos("label")` when a position must be stored or passed to another API. Use 
 | `afterTestAsync(int, Supplier<? extends CompletionStage<?>>)` | Register bounded asynchronous teardown before ordinary cleanup |
 | `hasFailed()` | Check on the server thread if execution or a previous cleanup has failed or timed out |
 | `getTestId()` | Obtain the selected test id including its parameter case suffix |
+| `artifact(String)` | Get the path for a [file the test keeps](../guide/writing-tests.md#keeping-files-from-a-test) |
 | `recordDiagnostic(String)` | Append a report line from the server test thread |
 
 For [client scenarios](../guide/client-tests.md), `ClientTest.scenario(helper)` creates the sequence and attaches one session. Register client-thread cleanup with `scenario.afterTest(c -> ...)`. Independent `helper.afterTestAsync(...)` callbacks can coexist with that session.

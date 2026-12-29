@@ -28,6 +28,7 @@ examples/
     SequencePhaseTests.java
     StructureTests.java
     GTNHExampleTests.java
+    RunRecipeTests.java
   src/main/resources/assets/horizonqaexamples/horizonqastructures/
 ```
 
@@ -61,6 +62,7 @@ Start with one passing smoke test:
 | `SequencePhaseTests` | START/END tick phases, ordering rules, timeout-boundary behavior   |
 | `StructureTests`     | Template loading and block-level assertions                        |
 | `GTNHExampleTests`   | EBF recipes, fluid hatches, maintenance flags, EU supply, temporary recipes, negative formation |
+| `RunRecipeTests`     | Startup and completion deadlines, chained recipes, controller loss, power loss and normal shutdown |
 
 ## Adding an example
 

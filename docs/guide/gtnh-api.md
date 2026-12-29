@@ -39,7 +39,7 @@ ebf.outputs().assertContains(
 1. The controller label is test-local and rotation-aware.
 2. Maintenance flags are real recipe preconditions, so most positive tests fix them before running.
 3. The virtual supply job adds `voltage × amperage` EU to this hatch on each simulated warp tick for the requested duration.
-4. `runRecipe()` enables the controller, waits until it becomes active, then continues until it returns to idle or reaches its tick bound. It watches the controller for event diffs.
+4. `runRecipe()` enables the controller and allows 1,500 simulated ticks for processing to start and return to idle. It watches the controller for event diffs.
 5. Fluent bus assertions ignore `ItemStack.stackSize` unless an `ItemMatcher.count(...)` requirement is supplied.
 
 Hatch and bus indices are positions in GregTech's live typed lists, such as `mInputBusses` and `mEnergyHatches`. They are not template labels. Use labels to find important world positions, and use the facade when the controller's standard lists describe the machine correctly.
@@ -50,10 +50,10 @@ Time-warp force-ticks GregTech tile entities without waiting at 20 TPS.
 
 | API | Behavior |
 |---|---|
-| `ebf.runRecipe(maxTicks)` | Wait for processing to start, then for the controller to become idle; watches the controller |
+| `ebf.runRecipe(maxTicks)` | Wait for processing to start and return to idle within one tick budget |
 | `gtnh.runUntilMachineIdle(controller, maxTicks)` | Stop as soon as the controller is idle, even if no recipe ever started |
 | `gtnh.fastForwardTicks(n)` | Simulate exactly `n` ticks without controller recipe diffs |
-| `gtnh.fastForwardTicks(n, watchedAbsolutePositions)` | Simulate `n` ticks and diff the listed world-absolute controllers |
+| `gtnh.fastForwardTicks(n, watchedAbsolutePositions)` | Simulate `n` ticks and watch each distinct world-absolute controller position once |
 
 ```mermaid
 flowchart TD
@@ -69,11 +69,20 @@ flowchart TD
 
 `runUntilMachineIdle` is not an imperative equivalent of `runRecipe`. Use it only when the machine is already known to be active or when immediate idle is an acceptable result.
 
-The [machine deadline diagnostics](ci.md#machine-deadlines) distinguish a `runRecipe` startup failure from a controller still running when `runUntilMachineIdle` expires. The latter reports the controller's last progress and known duration even with event recording disabled.
+`runRecipe(maxTicks)` counts a recipe already in progress as started. If the controller immediately starts another recipe, the helper keeps waiting for idle within the original budget. Returning to idle on the last allowed tick succeeds. For controllers that continuously restart, such as the Purification Plant, use `gtnh.fastForwardTicks(n)` to observe a bounded interval.
 
-!!! warning "`runRecipe` timeout edge"
+The helper throws `GameTestAssertException` if processing never starts, the controller is still active at the deadline, the controller disappears or is replaced, or GregTech reports an abort. It also fails if processing stops early, even if a neighboring tile clears the shutdown flag. The message includes the controller position, simulated ticks spent, whether processing started, and the last observed progress. If processing never started, progress is unavailable. These checks work with event recording disabled.
 
-    The current implementation fails when a controller never starts, but it does not yet fail when the controller starts and remains active at the tick bound. When that distinction matters, call `ebf.assertNoExplosion()` and assert `!ebf.isProcessing()` after `runRecipe(maxTicks)`.
+The [machine deadline diagnostics](ci.md#machine-deadlines) distinguish a `runRecipe` startup timeout from an active recipe at the deadline in either `runRecipe` or `runUntilMachineIdle`. For an interrupted recipe or a lost controller, `runRecipe` reports the specific failure without a timeout diagnostic.
+
+Failure messages include the GregTech shutdown key when available and flag critical shutdowns. This distinguishes `NONE` from `CRITICAL_NONE` even though both have the key `none`. Re-enabling a machine on the same tick cannot undo an abort the helper has already observed.
+
+**Assert the expected output separately** after `runRecipe` returns. Two cases deserve particular care.
+
+- A Concrete Backfiller can shut down with `NONE` when it finishes its last cycle. The helper accepts this when GregTech counts the completion in the same update. A driller running out of pipes or energy, or an Advanced Assembly Line losing power, can give the same signals.
+- For a linked purification unit, include the unit and each plant in the warp range. The helper follows the unit if it switches plants and waits for the unit to become idle. If another tile stops and re-enables a plant, its unit can restart without reporting a shutdown. A later cycle can finish even though the interrupted cycle produced nothing.
+
+Try `horizonqaexamples:RunRecipeTests.completesOnLastTick`, `RunRecipeTests.failsOnLastTickPowerLoss` and `RunRecipeTests.backfillerShutsDownAfterCompletingJob`. The [event reference](../reference/events.md#differ-behavior) explains how the helper detects cycle boundaries and interruptions.
 
 The default warp region extends 32 blocks in each positive axis from the test origin. Increase it for large structures:
 
@@ -90,6 +99,8 @@ gtnh.fastForwardTicks(
     200,
     Collections.singletonList(helper.absolute("controller")));
 ```
+
+A watched GregTech meta tile must be a multiblock controller. Passing a hatch throws `IllegalArgumentException` before the warp starts, even with event recording disabled. See `RunRecipeTests.rejectsWatchedHatch`.
 
 The event recorder clock advances inside the warp, so trace timestamps represent logical test time rather than wall-clock duration. See [Test event log](../reference/events.md).
 
