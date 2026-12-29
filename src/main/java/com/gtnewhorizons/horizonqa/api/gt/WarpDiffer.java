@@ -85,7 +85,10 @@ final class WarpDiffer {
             // A relink can take a newly started multi-tick cycle straight to the next cycle at zero.
             boolean reset = recipe.progressTime() < prev.progressTime()
                 || (finalUpdate && prev.maxProgressTime() > 1 && recipe.progressTime() == 0);
-            if (!recipe.isActive() || reset) {
+            // One-tick cycles also stay at zero. Neither a new duration nor a new count proves a restart by itself.
+            boolean countedRestart = recipe.progressTime() == 0 && recipe.maxProgressTime() != prev.maxProgressTime()
+                && adapter.reachedRecipeEnd(mte, previous.recipesDone(), false);
+            if (!recipe.isActive() || reset || countedRestart) {
                 finished = shutdownKey == null && adapter.reachedRecipeEnd(mte, previous.recipesDone(), finalUpdate);
             }
         }

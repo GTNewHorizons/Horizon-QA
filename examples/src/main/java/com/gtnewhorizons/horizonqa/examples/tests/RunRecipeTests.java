@@ -279,12 +279,53 @@ public class RunRecipeTests {
             .insert(Materials.Lead.getDust(1));
         ebf.runRecipe(2);
         assertWarp(helper, 2, "predicate");
-        assertRecipeEvents(helper, 1, null);
+        assertFinishedDurations(helper, 1);
         ebf.outputs()
             .assertContains(
                 ItemMatcher.of(Materials.Gold.getIngots(1))
                     .count(2));
         helper.succeed();
+    }
+
+    @GameTest(template = "ebf", batch = "run_recipe")
+    public static void oneTickThenLongRecipe(GameTestHelper helper) {
+        Multiblock ebf = furnace(helper, 1, 300, 1);
+        var gtnh = helper.gtnh();
+        gtnh.withTestRecipe(
+            ebf,
+            GTValues.RA.stdBuilder()
+                .itemInputs(Materials.Tin.getDust(1))
+                .itemOutputs(Materials.Gold.getIngots(1))
+                .duration(DURATION)
+                .eut(TierEU.EV));
+
+        helper.assertEquals(1, ticksToCompletion(helper, ebf));
+        ebf.inputBus(0)
+            .insert(Materials.Tin.getDust(1));
+        ebf.runRecipe(1 + DURATION);
+        assertWarp(helper, 1 + DURATION, "predicate");
+        helper.assertFalse(ebf.isProcessing());
+        helper.assertEquals(
+            2L,
+            gtnh.adapter()
+                .getRecipesDone(gtnh.multiBlockController(helper.pos("controller"))));
+        ebf.outputs()
+            .assertContains(
+                ItemMatcher.of(Materials.Gold.getIngots(1))
+                    .count(2));
+        assertFinishedDurations(helper, 1, DURATION);
+        helper.succeed();
+    }
+
+    private static void assertFinishedDurations(GameTestHelper helper, Integer... expected) {
+        if (!HorizonQAProperties.eventsEnabled()) return;
+        List<Integer> durations = new ArrayList<>();
+        for (TestEvent event : helper.getRecorder()
+            .snapshot()) {
+            if (event instanceof RecipeFinished finish) durations.add(finish.durationTicks());
+            helper.assertFalse(event instanceof RecipeAborted);
+        }
+        helper.assertEquals(Arrays.asList(expected), durations);
     }
 
     private static void interruptBeforeCompletion(GameTestHelper helper, int duration, int progress, int completed) {
@@ -706,7 +747,7 @@ public class RunRecipeTests {
             gtnh.adapter()
                 .getRecipesDone(turbine) > 1,
             "Expected multiple one-tick cycles");
-        assertRecipeEvents(helper, 1, null);
+        assertFinishedDurations(helper, 1);
         helper.succeed();
     }
 
