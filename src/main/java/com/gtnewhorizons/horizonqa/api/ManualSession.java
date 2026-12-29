@@ -17,6 +17,7 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.world.WorldServer;
 
 import com.gtnewhorizons.horizonqa.HorizonQAProperties;
+import com.gtnewhorizons.horizonqa.internal.FatalErrors;
 import com.gtnewhorizons.horizonqa.internal.GameTestRunner;
 import com.gtnewhorizons.horizonqa.internal.ScratchWorldMobs;
 
@@ -99,7 +100,10 @@ public final class ManualSession implements AutoCloseable {
         return runner.placeManualStructure(world, template, rotation, this::onClose);
     }
 
-    /** Registers restoration before a mutation, in reverse setup order. Also runs after failed setup. */
+    /**
+     * Registers restoration before a mutation, in reverse setup order. Also runs after failed setup.
+     * During server shutdown, nonfatal cleanup failures are logged after all callbacks have run.
+     */
     public void onClose(@Nonnull Runnable action) {
         requireOpen();
         cleanup.addFirst(action);
@@ -132,7 +136,10 @@ public final class ManualSession implements AutoCloseable {
                     .run();
             } catch (RuntimeException | Error thrown) {
                 if (failure == null) failure = thrown;
-                else if (failure != thrown) failure.addSuppressed(thrown);
+                else if (FatalErrors.isFatal(thrown) && !FatalErrors.isFatal(failure)) {
+                    thrown.addSuppressed(failure);
+                    failure = thrown;
+                } else if (failure != thrown) failure.addSuppressed(thrown);
             }
         }
         if (failure instanceof RuntimeException) throw (RuntimeException) failure;

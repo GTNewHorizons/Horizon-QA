@@ -89,6 +89,8 @@ jobs:
             -PhorizonQaClientTask=:examples:runClient "-PhorizonQaClientReportDir=$lab" "-PrunDir=$lab/game" \
             :examples:runClient --mcJvmArgs=-Dhorizonqa.manualSession=horizonqaexamples:ChickenLab.prepare \
             --mcJvmArgs=-Dhorizonqaexamples.checkLab=true | tee "$lab/launch.log"
+          grep -q 'IllegalArgumentException: primary lab cleanup failure' "$lab/launch.log"
+          grep -q 'Suppressed: java.lang.IllegalStateException: suppressed lab cleanup failure' "$lab/launch.log"
           grep -q LAB_LIFECYCLE_PASSED "$lab/launch.log"
       - uses: actions/upload-artifact@v4
         if: always()

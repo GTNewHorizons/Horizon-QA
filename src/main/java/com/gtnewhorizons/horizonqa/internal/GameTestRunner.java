@@ -10,6 +10,9 @@ import java.util.function.Consumer;
 
 import net.minecraft.world.WorldServer;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.apache.logging.log4j.LogManager;
+
 import com.gtnewhorizons.horizonqa.HorizonQAProperties;
 import com.gtnewhorizons.horizonqa.api.PlacedStructure;
 
@@ -169,8 +172,15 @@ public final class GameTestRunner {
 
     public static void shutdown() {
         GameTestRunner runner = activeRunner();
-        if (runner != null) {
+        if (runner == null) return;
+        boolean manual = runner.kind == Kind.MANUAL;
+        try {
             runner.abortAndRelease("Server stopped before test completion", null);
+        } catch (RuntimeException | Error failure) {
+            if (!manual) throw failure;
+            FatalErrors.rethrow(failure);
+            LogManager.getLogger("GameTest")
+                .error("Manual laboratory cleanup failed at shutdown:\n{}", ExceptionUtils.getStackTrace(failure));
         }
     }
 

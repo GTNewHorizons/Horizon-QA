@@ -59,6 +59,26 @@ public class GameTestRunnerTest {
         assertFalse(GameTestRunner.isManualActive());
     }
 
+    @Test
+    public void manualShutdownLogsOrdinaryFailuresButPropagatesFatalErrors() {
+        GameTestRunner runner = new GameTestRunner();
+        assertTrue(runner.tryStartManual(() -> {}, () -> { throw new IllegalStateException("cleanup"); }));
+        GameTestRunner.shutdown();
+        assertFalse(GameTestRunner.isManualActive());
+
+        assertTrue(runner.tryStartManual(() -> {}, () -> { throw new LinkageError("fatal"); }));
+        assertThrows(LinkageError.class, GameTestRunner::shutdown);
+        assertFalse(GameTestRunner.isManualActive());
+    }
+
+    @Test
+    public void explicitManualCloseStillReportsCleanupFailure() {
+        GameTestRunner runner = new GameTestRunner();
+        assertTrue(runner.tryStartManual(() -> {}, () -> { throw new IllegalStateException("cleanup"); }));
+        assertThrows(IllegalStateException.class, runner::closeManual);
+        assertFalse(GameTestRunner.isManualActive());
+    }
+
     private static int cleanupRuns;
     private static boolean cleanupAcquiredOwnership;
     private static GameTestRunner cleanupCandidate;
