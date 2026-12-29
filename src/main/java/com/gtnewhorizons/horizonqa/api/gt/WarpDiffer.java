@@ -1,13 +1,14 @@
 package com.gtnewhorizons.horizonqa.api.gt;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.WorldServer;
 
+import com.github.bsideup.jabel.Desugar;
 import com.gtnewhorizons.horizonqa.api.TestPos;
 import com.gtnewhorizons.horizonqa.api.event.MachineDeformed;
 import com.gtnewhorizons.horizonqa.api.event.MachineExploded;
@@ -43,34 +44,77 @@ final class WarpDiffer {
     private final WorldServer world;
     private final TestEventRecorder recorder;
     private final GTAdapter adapter;
-    private final List<TestPos> watched;
-    private final Map<TestPos, RecipeStateSnapshot> lastState = new HashMap<>();
-    private final Map<TestPos, MaintenanceSnapshot> lastMaintenance = new HashMap<>();
-    private final Map<TestPos, Integer> lastProgressMilestone = new HashMap<>();
-    private final List<TestPos> dropped = new ArrayList<>();
+    private final List<Watch> watched = new ArrayList<>();
+    private final Map<IMetaTileEntity, Watch> byController = new IdentityHashMap<>();
 
-    WarpDiffer(WorldServer world, TestEventRecorder recorder, GTAdapter adapter, List<TestPos> watched) {
+    private static final class Watch {
+
+        final TestPos pos;
+        final IMetaTileEntity controller;
+        final List<Observation> updates = new ArrayList<>(2);
+        Observation previous;
+        boolean finalTick;
+        MaintenanceSnapshot maintenance;
+        int milestone;
+
+        Watch(TestPos pos, IMetaTileEntity controller, MaintenanceSnapshot maintenance) {
+            this.pos = pos;
+            this.controller = controller;
+            this.maintenance = maintenance;
+        }
+
+        Observation latest() {
+            return updates.isEmpty() ? previous : updates.get(updates.size() - 1);
+        }
+    }
+
+    @Desugar
+    private record Observation(RecipeStateSnapshot recipe, long recipesDone, String shutdownKey, boolean finished) {}
+
+    private Observation observe(IMetaTileEntity mte, Observation previous, boolean finalUpdate) {
+        RecipeStateSnapshot recipe = adapter.snapshotRecipeState(mte);
+        String shutdownKey = null;
+        boolean finished = false;
+        if (previous != null && previous.recipe()
+            .isActive()) {
+            RecipeStateSnapshot prev = previous.recipe();
+            if (!recipe.isActive()) {
+                var shutdown = adapter.getRecipeShutdownReason(mte, previous.recipesDone());
+                if (shutdown != null) shutdownKey = shutdown.getKey();
+            }
+            // A relink can take a newly started multi-tick cycle straight to the next cycle at zero.
+            boolean reset = recipe.progressTime() < prev.progressTime()
+                || (finalUpdate && prev.maxProgressTime() > 1 && recipe.progressTime() == 0);
+            // One-tick cycles also stay at zero. Neither a new duration nor a new count proves a restart by itself.
+            boolean countedRestart = recipe.progressTime() == 0 && recipe.maxProgressTime() != prev.maxProgressTime()
+                && adapter.reachedRecipeEnd(mte, previous.recipesDone(), false);
+            if (!recipe.isActive() || reset || countedRestart) {
+                finished = shutdownKey == null && adapter.reachedRecipeEnd(mte, previous.recipesDone(), finalUpdate);
+            }
+        }
+        return new Observation(recipe, adapter.getRecipesDone(mte), shutdownKey, finished);
+    }
+
+    WarpDiffer(WorldServer world, TestEventRecorder recorder, GTAdapter adapter) {
         this.world = world;
         this.recorder = recorder;
         this.adapter = adapter;
-        this.watched = new ArrayList<>(watched);
     }
 
     /**
      * Take pre-warp snapshots and emit {@code MachineFormed(OBSERVED_ON_FIRST_POLL)} for already-formed controllers.
      */
-    void primeBeforeWarp() {
-        for (TestPos pos : watched) {
+    void primeBeforeWarp(List<TestPos> positions) {
+        for (TestPos pos : positions) {
             IMetaTileEntity mte = mteAt(pos);
-            if (mte == null) {
-                dropped.add(pos);
-                continue;
-            }
-            RecipeStateSnapshot snap = adapter.snapshotRecipeState(mte);
-            lastState.put(pos, snap);
-            lastMaintenance.put(pos, adapter.snapshotMaintenance(mte));
-            lastProgressMilestone.put(pos, 0);
-            if (snap.formed()) {
+            if (mte == null) continue;
+            Observation snap = observe(mte, null, false);
+            Watch watch = new Watch(pos, mte, adapter.snapshotMaintenance(mte));
+            watched.add(watch);
+            byController.put(mte, watch);
+            watch.previous = snap;
+            if (snap.recipe()
+                .formed()) {
                 String cls = mte.getClass()
                     .getSimpleName();
                 HatchTopology topo = adapter.snapshotHatches(mte);
@@ -84,30 +128,46 @@ final class WarpDiffer {
                         topo));
             }
         }
-        watched.removeAll(dropped);
-        dropped.clear();
     }
 
-    /** Diff each watched controller against its prior snapshot, emitting transitions. */
+    void observeController(IMetaTileEntity controller, boolean afterTick) {
+        Watch watch = byController.get(controller);
+        if (watch == null || mteAt(watch.pos) != controller) return;
+        Observation last = watch.latest();
+        // Relinking between two plant updates can advance the same unit twice in one tick.
+        if (afterTick || last.recipe()
+            .isActive() != adapter.isActive(controller)) {
+            watch.updates.add(observe(controller, last, afterTick && watch.finalTick));
+        }
+        watch.finalTick = !afterTick && adapter.isFinalRecipeTick(controller);
+    }
+
+    /** Emit transitions in watch order, independently of the order in which the progress tiles ticked. */
     void onTickEnd() {
-        for (TestPos pos : watched) {
+        for (var it = watched.iterator(); it.hasNext();) {
+            Watch watch = it.next();
+            TestPos pos = watch.pos;
             IMetaTileEntity mte = mteAt(pos);
-            if (mte == null) {
-                handleControllerGone(pos);
+            Observation prev = watch.previous;
+            if (mte != watch.controller) {
+                if (mte == null) handleControllerGone(watch);
+                byController.remove(watch.controller);
+                it.remove();
                 continue;
             }
 
-            RecipeStateSnapshot prev = lastState.getOrDefault(pos, RecipeStateSnapshot.EMPTY);
-            RecipeStateSnapshot now = adapter.snapshotRecipeState(mte);
-
-            diffFormation(pos, mte, prev, now);
-            diffRecipe(pos, prev, now);
-            diffMaintenance(pos, mte);
-
-            lastState.put(pos, now);
+            Observation now = observe(mte, watch.latest(), false);
+            diffFormation(pos, mte, prev.recipe(), now.recipe());
+            for (Observation update : watch.updates) {
+                diffRecipe(watch, prev, update);
+                prev = update;
+            }
+            diffRecipe(watch, prev, now);
+            diffMaintenance(watch);
+            watch.previous = now;
+            watch.updates.clear();
+            watch.finalTick = false;
         }
-        watched.removeAll(dropped);
-        dropped.clear();
     }
 
     private void diffFormation(TestPos pos, IMetaTileEntity mte, RecipeStateSnapshot prev, RecipeStateSnapshot now) {
@@ -134,7 +194,10 @@ final class WarpDiffer {
         }
     }
 
-    private void diffRecipe(TestPos pos, RecipeStateSnapshot prev, RecipeStateSnapshot now) {
+    private void diffRecipe(Watch watch, Observation before, Observation after) {
+        TestPos pos = watch.pos;
+        RecipeStateSnapshot prev = before.recipe();
+        RecipeStateSnapshot now = after.recipe();
         boolean wasRunning = prev.maxProgressTime() > 0 && prev.progressTime() > 0;
         boolean nowRunning = now.maxProgressTime() > 0 && now.progressTime() > 0;
 
@@ -147,14 +210,13 @@ final class WarpDiffer {
                     now.eut(),
                     now.maxProgressTime(),
                     now.parallels()));
-            lastProgressMilestone.put(pos, 0);
+            watch.milestone = 0;
         }
 
         if (nowRunning && now.maxProgressTime() > 0) {
             int percent = (int) (100L * now.progressTime() / now.maxProgressTime());
             int milestone = percent / 25 * 25;
-            int last = lastProgressMilestone.getOrDefault(pos, 0);
-            if (milestone > last && milestone > 0 && milestone < 100) {
+            if (milestone > watch.milestone && milestone > 0 && milestone < 100) {
                 final int m = milestone;
                 final int pt = now.progressTime();
                 final int max = now.maxProgressTime();
@@ -166,15 +228,15 @@ final class WarpDiffer {
                         pt,
                         max,
                         m));
-                lastProgressMilestone.put(pos, milestone);
+                watch.milestone = milestone;
             }
         }
 
-        if (wasRunning && !nowRunning) {
+        if (prev.isActive() && (!now.isActive() || after.finished())) {
             int progressAtStop = prev.progressTime();
             int maxProgress = prev.maxProgressTime();
-            boolean finishedNaturally = progressAtStop >= maxProgress - 1;
-            if (finishedNaturally) {
+            String shutdown = after.shutdownKey();
+            if (after.finished()) {
                 recorder.record(
                     () -> new RecipeFinished(
                         recorder.clock()
@@ -182,8 +244,7 @@ final class WarpDiffer {
                         pos,
                         maxProgress));
             } else {
-                String reason = now.checkRecipeResultId() == null || now.checkRecipeResultId()
-                    .isEmpty() ? "unknown" : now.checkRecipeResultId();
+                String reason = shutdown != null ? shutdown : now.checkRecipeResultId();
                 recorder.record(
                     () -> new RecipeAborted(
                         recorder.clock()
@@ -191,16 +252,16 @@ final class WarpDiffer {
                         pos,
                         progressAtStop,
                         maxProgress,
-                        reason));
+                        reason == null || reason.isEmpty() ? "unknown" : reason));
             }
-            lastProgressMilestone.put(pos, 0);
+            watch.milestone = 0;
         }
     }
 
-    private void diffMaintenance(TestPos pos, IMetaTileEntity mte) {
-        MaintenanceSnapshot prev = lastMaintenance.getOrDefault(pos, MaintenanceSnapshot.OK);
-        MaintenanceSnapshot now = adapter.snapshotMaintenance(mte);
-        int newlySet = now.newlySetSince(prev);
+    private void diffMaintenance(Watch watch) {
+        TestPos pos = watch.pos;
+        MaintenanceSnapshot now = adapter.snapshotMaintenance(watch.controller);
+        int newlySet = now.newlySetSince(watch.maintenance);
         if (newlySet != 0) {
             for (int bit = 1; bit <= MaintenanceSnapshot.CROWBAR; bit <<= 1) {
                 if ((newlySet & bit) != 0) {
@@ -214,12 +275,13 @@ final class WarpDiffer {
                 }
             }
         }
-        lastMaintenance.put(pos, now);
+        watch.maintenance = now;
     }
 
-    private void handleControllerGone(TestPos pos) {
-        RecipeStateSnapshot prev = lastState.get(pos);
-        boolean wasFormed = prev != null && prev.formed();
+    private void handleControllerGone(Watch watch) {
+        TestPos pos = watch.pos;
+        boolean wasFormed = watch.previous.recipe()
+            .formed();
         recorder.record(
             () -> new MachineExploded(
                 recorder.clock()
@@ -234,12 +296,11 @@ final class WarpDiffer {
                     pos,
                     DeformedCause.POST_EXPLOSION));
         }
-        dropped.add(pos);
     }
 
     private IMetaTileEntity mteAt(TestPos pos) {
         TileEntity te = world.getTileEntity(pos.x(), pos.y(), pos.z());
-        if (!(te instanceof IGregTechTileEntity igte)) return null;
+        if (!(te instanceof IGregTechTileEntity igte) || te.isInvalid()) return null;
         return igte.getMetaTileEntity();
     }
 }

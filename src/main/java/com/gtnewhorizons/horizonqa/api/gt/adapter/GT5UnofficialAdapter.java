@@ -5,6 +5,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.List;
+import java.util.function.Consumer;
 
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.world.chunk.Chunk;
@@ -19,6 +20,8 @@ import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.implementations.MTEExtendedPowerMultiBlockBase;
 import gregtech.api.metatileentity.implementations.MTEHatchOutput;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
+import gregtech.common.tileentities.machines.multi.purification.MTEPurificationPlant;
+import gregtech.common.tileentities.machines.multi.purification.MTEPurificationUnitBase;
 
 /** {@link GTAdapter} targeting GTNH GT5-Unofficial; resolves all reflective lookups at construction time. */
 public final class GT5UnofficialAdapter implements GTAdapter {
@@ -171,6 +174,30 @@ public final class GT5UnofficialAdapter implements GTAdapter {
     @Override
     public long getRecipesDone(IMetaTileEntity mte) {
         return asMultiBlock(mte).recipesDone;
+    }
+
+    @Override
+    public void forEachRecipeController(IGregTechTileEntity tile, Consumer<IMetaTileEntity> observer) {
+        IMetaTileEntity mte = tile.getMetaTileEntity();
+        if (!(mte instanceof MTEMultiBlockBase)) return;
+        if (mte instanceof MTEPurificationUnitBase<?>unit && unit.getController() != null) return;
+        observer.accept(mte);
+        if (mte instanceof MTEPurificationPlant plant) {
+            for (var link : plant.getLinkedUnits()) {
+                var unit = link.metaTileEntity();
+                if (unit.getController() == plant) observer.accept(unit);
+            }
+        }
+    }
+
+    @Override
+    public boolean isFinalRecipeTick(IMetaTileEntity controller) {
+        // On relink the unit still shows the old plant's progress until the new plant updates it.
+        if (controller instanceof MTEPurificationUnitBase<?>unit) {
+            var plant = unit.getController();
+            if (plant != null) controller = plant;
+        }
+        return GTAdapter.super.isFinalRecipeTick(controller);
     }
 
     @Override
