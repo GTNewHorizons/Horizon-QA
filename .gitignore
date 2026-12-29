@@ -4,6 +4,7 @@
 /.vscode/
 /run/
 /build/
+/scripts/**/build/
 /eclipse/
 .classpath
 .project
@@ -38,3 +39,4 @@ layout.json
 .claude/
 /site/
 .codegraph/*
+__pycache__/

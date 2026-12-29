@@ -1,5 +1,8 @@
 package com.gtnewhorizons.horizonqa.examples.tests;
 
+import java.io.IOException;
+import java.io.PrintWriter;
+
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.passive.EntityChicken;
 import net.minecraft.init.Blocks;
@@ -11,6 +14,7 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraftforge.common.util.FakePlayer;
 
 import com.gtnewhorizons.horizonqa.api.GameTestHelper;
+import com.gtnewhorizons.horizonqa.api.ManualSession;
 import com.gtnewhorizons.horizonqa.api.TestPos;
 import com.gtnewhorizons.horizonqa.api.Weather;
 import com.gtnewhorizons.horizonqa.api.annotation.BeforeBatch;
@@ -196,6 +200,28 @@ public class HelperApiTests {
             .thenSucceed();
     }
 
+    /** An ordinary test world must be rejected before acquiring a runner or registering mob cleanup. */
+    @GameTest(timeoutTicks = 20)
+    public static void rejectManualSessionOutsideLab(GameTestHelper helper) {
+        FakePlayer player = helper.spawnFakePlayer("LabVisitor");
+        boolean spawn = helper.getWorld()
+            .getGameRules()
+            .getGameRuleBooleanValue("doMobSpawning");
+        EntityChicken chicken = helper.spawnEntity(new EntityChicken(helper.getWorld()), 1, 1, 1);
+        helper.afterTest(chicken::setDead);
+        try (ManualSession ignored = ManualSession
+            .open(helper.getWorld(), player, session -> helper.fail("Setup ran"))) {
+            helper.fail("Opened a laboratory outside its scratch save");
+        } catch (IllegalArgumentException expected) {
+            helper.assertFalse(chicken.isDead);
+            helper.assertTrue(
+                spawn == helper.getWorld()
+                    .getGameRules()
+                    .getGameRuleBooleanValue("doMobSpawning"));
+            helper.succeed();
+        }
+    }
+
     @GameTest(timeoutTicks = 20)
     public static void fakePlayerSpawn(GameTestHelper helper) {
         FakePlayer player = helper.spawnFakePlayer("GameTestBot");
@@ -233,6 +259,21 @@ public class HelperApiTests {
             }
             return false;
         });
+    }
+
+    @GameTest(timeoutTicks = 20)
+    public static void keepsMeasurements(GameTestHelper helper) throws IOException {
+        helper.setBlock(0, 0, 0, Blocks.chest);
+        helper.insertItem(0, 0, 0, new ItemStack(Items.diamond, 5));
+        IInventory chest = (IInventory) helper.assertTileEntityPresent(0, 0, 0);
+        try (PrintWriter csv = new PrintWriter(helper.artifact("chest.csv"), "UTF-8")) {
+            csv.println("slot,items");
+            for (int slot = 0; slot < chest.getSizeInventory(); slot++) {
+                ItemStack stack = chest.getStackInSlot(slot);
+                csv.println(slot + "," + (stack == null ? 0 : stack.stackSize));
+            }
+        }
+        helper.succeed();
     }
 
     @GameTest(timeoutTicks = 5, required = false)
