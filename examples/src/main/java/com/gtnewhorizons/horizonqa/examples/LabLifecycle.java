@@ -102,11 +102,16 @@ public final class LabLifecycle {
                         && order.equals(Arrays.asList(2, 1)),
                     "incomplete cleanup");
             }
-            ManualSession.open(world, player, s -> s.onClose(() -> restored = true));
+            ManualSession.open(world, player, session -> {
+                session.onClose(() -> restored = true);
+                session.onClose(() -> { throw new IllegalStateException("suppressed lab cleanup failure"); });
+                session.onClose(() -> { throw new IllegalArgumentException("primary lab cleanup failure"); });
+            });
             serverThread = Thread.currentThread();
             stage = Stage.REOPENED;
         } else if (stage == Stage.NORMAL) {
             check(restored, "shutdown skipped cleanup");
+            check(!GameTestRunner.isManualActive(), "shutdown retained the manual runner");
             check(!ScratchWorldMobs.INSTANCE.owns(world), "ordinary save owned by lab");
             WorldServer other = server.worldServerForDimension(1);
             EntityChicken witness = new EntityChicken(other);
