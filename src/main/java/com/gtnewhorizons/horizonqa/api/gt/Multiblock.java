@@ -474,7 +474,8 @@ public final class Multiblock {
                     started ? lastProgress + "/" + lastDuration : "unavailable",
                     hint),
                 absPos,
-                timeout == null ? null : new FailureDiagnostic(relPos(), timeout, helper.recorder()));
+                timeout == null ? null
+                    : new FailureDiagnostic(helper.absoluteToRelative(absPos), timeout, helper.recorder()));
         }
     }
 
@@ -551,10 +552,6 @@ public final class Multiblock {
                 forceReset,
                 nowFormed));
         return nowFormed;
-    }
-
-    private TestPos relPos() {
-        return helper.absoluteToRelative(absPos);
     }
 
     private GameTestAssertException error(String message) {

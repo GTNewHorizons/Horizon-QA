@@ -145,7 +145,7 @@ public class FailureDiagnosticTests {
                 .supply(TierEU.EV, 1, advance);
             gt.fastForwardTicks(advance);
         }
-        helper.assertEquals(duration - 1, furnace.progress());
+        helper.assertEquals(duration - 1L, furnace.progress());
         return furnace;
     }
 
