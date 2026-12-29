@@ -203,12 +203,12 @@ public class RunRecipeTests {
         return ebf;
     }
 
-    @GameTest(template = "ebf", batch = "run_recipe")
+    @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void reenableAfterPowerLoss(GameTestHelper helper) {
         assertReenabledAfterPowerLoss(helper, furnace(helper, 1, 10), 300);
     }
 
-    @GameTest(template = "ebf", batch = "run_recipe")
+    @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void reenableAfterLastTickPowerLoss(GameTestHelper helper) {
         assertReenabledAfterPowerLoss(helper, unpoweredOnLastTick(helper), 1);
     }
@@ -218,7 +218,7 @@ public class RunRecipeTests {
         var tile = gtnh.gtTile(helper.pos("controller"));
         var controller = gtnh.multiBlockController(helper.pos("controller"));
         controller.setPowerfailEventCreationStatus(false);
-        GameTestAssertException failure = runWithTrigger(helper, ebf, budget, laterTrigger(helper), () -> {
+        GameTestAssertException failure = runWithTrigger(helper, ebf, budget, helper.pos("after_controller"), () -> {
             if (tile.wasShutdown()) {
                 helper.assertEquals(ShutDownReasonRegistry.POWER_LOSS, tile.getLastShutDownReason());
                 controller.enableWorking();
@@ -236,44 +236,39 @@ public class RunRecipeTests {
         helper.succeed();
     }
 
-    @GameTest(template = "ebf", batch = "run_recipe")
+    @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void stopAndReenableBetweenObservations(GameTestHelper helper) {
         interruptBeforeCompletion(helper, DURATION, DURATION / 4, 0);
     }
 
-    @GameTest(template = "ebf", batch = "run_recipe")
+    @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void stopBeforeFinalTick(GameTestHelper helper) {
         interruptBeforeCompletion(helper, DURATION, DURATION - 1, 0);
     }
 
-    @GameTest(template = "ebf", batch = "run_recipe")
+    @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void stopBeforeSecondFinalTick(GameTestHelper helper) {
         interruptBeforeCompletion(helper, DURATION, DURATION - 1, 1);
     }
 
-    @GameTest(template = "ebf", batch = "run_recipe")
+    @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void interruptOneTickRecipe(GameTestHelper helper) {
         interruptBeforeCompletion(helper, 1, 0, 0);
     }
 
-    @GameTest(template = "ebf", batch = "run_recipe")
+    @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void interruptSecondOneTickRecipe(GameTestHelper helper) {
         interruptBeforeCompletion(helper, 1, 0, 1);
     }
 
-    @GameTest(template = "ebf", batch = "run_recipe")
+    @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void earlierTileInterruptsBeforeFinalTick(GameTestHelper helper) {
-        interruptBeforeCompletion(helper, DURATION, DURATION - 1, 0, earlierTrigger(helper), false);
+        interruptBeforeCompletion(helper, DURATION, DURATION - 1, 0, helper.pos("before_controller"), false);
     }
 
-    @GameTest(template = "ebf", batch = "run_recipe")
+    @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void restartDoesNotHideEarlierInterruption(GameTestHelper helper) {
-        interruptBeforeCompletion(helper, DURATION, DURATION / 4, 0, earlierTrigger(helper), true);
-    }
-
-    private static TestPos earlierTrigger(GameTestHelper helper) {
-        TestPos hatch = helper.pos("energy_hatch");
-        return TestPos.at(hatch.x(), hatch.y(), hatch.z() + 3);
+        interruptBeforeCompletion(helper, DURATION, DURATION / 4, 0, helper.pos("before_controller"), true);
     }
 
     @GameTest(template = "ebf", batch = "run_recipe")
@@ -293,7 +288,7 @@ public class RunRecipeTests {
     }
 
     private static void interruptBeforeCompletion(GameTestHelper helper, int duration, int progress, int completed) {
-        interruptBeforeCompletion(helper, duration, progress, completed, laterTrigger(helper), false);
+        interruptBeforeCompletion(helper, duration, progress, completed, helper.pos("after_controller"), false);
     }
 
     private static void interruptBeforeCompletion(GameTestHelper helper, int duration, int progress, int completed,
@@ -715,7 +710,7 @@ public class RunRecipeTests {
         helper.succeed();
     }
 
-    @GameTest(template = "ebf", batch = "run_recipe")
+    @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void removeControllerDuringWarp(GameTestHelper helper) {
         Multiblock ebf = furnace(helper, 1, 300);
         assertInterrupted(helper, ebf, () -> helper.destroyBlock("controller"), "lost its controller");
@@ -723,7 +718,7 @@ public class RunRecipeTests {
         helper.succeed();
     }
 
-    @GameTest(template = "ebf", batch = "run_recipe")
+    @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void replaceControllerDuringWarp(GameTestHelper helper) {
         Multiblock ebf = furnace(helper, 1, 300);
         IGregTechTileEntity controller = helper.gtnh()
@@ -739,17 +734,17 @@ public class RunRecipeTests {
         helper.succeed();
     }
 
-    @GameTest(template = "ebf", batch = "run_recipe")
+    @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void shutdownWithoutReasonDuringSecondCycleIsAnAbort(GameTestHelper helper) {
         interruptSecondCycle(helper, 1, ShutDownReasonRegistry.NONE);
     }
 
-    @GameTest(template = "ebf", batch = "run_recipe")
+    @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void abortAsSecondRecipeStarts(GameTestHelper helper) {
         interruptSecondCycle(helper, 0, ShutDownReasonRegistry.NONE);
     }
 
-    @GameTest(template = "ebf", batch = "run_recipe")
+    @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void powerLossAsSecondRecipeStarts(GameTestHelper helper) {
         interruptSecondCycle(helper, 0, ShutDownReasonRegistry.POWER_LOSS);
     }
@@ -792,16 +787,11 @@ public class RunRecipeTests {
             helper,
             ebf,
             300,
-            laterTrigger(helper),
+            helper.pos("after_controller"),
             () -> { if (ebf.isProcessing()) interrupt.run(); });
         String message = failure.getMessage();
         helper.assertTrue(message.contains(reason) && message.contains("started=true"), message);
         return failure;
-    }
-
-    private static TestPos laterTrigger(GameTestHelper helper) {
-        TestPos hatch = helper.pos("input_hatch");
-        return TestPos.at(hatch.x() + 1, hatch.y(), hatch.z());
     }
 
     private static GameTestAssertException runWithTrigger(GameTestHelper helper, Multiblock ebf, int budget,
