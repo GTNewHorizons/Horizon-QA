@@ -22,6 +22,7 @@ import com.gtnewhorizons.horizonqa.HorizonQAMod;
 import com.gtnewhorizons.horizonqa.HorizonQAProperties;
 import com.gtnewhorizons.horizonqa.internal.FatalErrors;
 import com.gtnewhorizons.horizonqa.internal.ReportedRun;
+import com.gtnewhorizons.horizonqa.internal.ScratchWorldMobs;
 import com.gtnewhorizons.horizonqa.report.IssueResult;
 import com.gtnewhorizons.horizonqa.report.RunReportWriter;
 import com.gtnewhorizons.horizonqa.report.RunResult;
@@ -37,6 +38,7 @@ import io.netty.channel.Channel;
 public final class ClientTestRuntime {
 
     private static volatile boolean running = HorizonQAProperties.clientTestsEnabled();
+    private static volatile boolean soundEnabled = HorizonQAProperties.clientSoundEnabled();
     // Client-thread diagnostic state, released after client cleanup has drained
     private static NetworkManager startupConnection;
     private final Runnable startTests;
@@ -61,12 +63,23 @@ public final class ClientTestRuntime {
 
     public ClientTestRuntime(Runnable startTests) {
         this.startTests = startTests;
+        soundEnabled = HorizonQAProperties.clientSoundEnabled();
         running = true;
     }
 
     /** Effective client audio level. The configured value remains available to options persistence */
     public static float soundLevel(SoundCategory category, float configuredLevel) {
-        return running && !HorizonQAProperties.clientSoundEnabled() ? 0.0F : configuredLevel;
+        return running && !soundEnabled ? 0.0F : configuredLevel;
+    }
+
+    /** Internal client-thread override. Saved volume settings remain unchanged */
+    public static void setSoundEnabled(boolean enabled) {
+        soundEnabled = enabled;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (!enabled) mc.getSoundHandler()
+            .stopSounds();
+        mc.getSoundHandler()
+            .setSoundLevel(SoundCategory.MASTER, mc.gameSettings.getSoundLevel(SoundCategory.MASTER));
     }
 
     /** Records the actual local connection returned by Minecraft's integrated-server bootstrap */
@@ -189,6 +202,7 @@ public final class ClientTestRuntime {
         HorizonQAMod.LOG.info("CLIENT_TEST scratchWorld={}", directory.getAbsolutePath());
         WorldSettings settings = new WorldSettings(0L, WorldSettings.GameType.CREATIVE, false, false, WorldType.FLAT);
         settings.enableCommands();
+        ScratchWorldMobs.INSTANCE.register(directory);
         mc.launchIntegratedServer(save, save, settings);
     }
 
@@ -224,6 +238,7 @@ public final class ClientTestRuntime {
             this::restoreProgressTitle,
             LwjglInput::restoreInput,
             () -> mc.loadWorld(null),
+            ScratchWorldMobs.INSTANCE::unregister,
             () -> {
                 if (settingsChanged) {
                     mc.gameSettings.guiScale = originalGuiScale;

@@ -135,6 +135,32 @@ Follow [Design principle 6, "Leave no trace"](../contributing/principles.md):
 
 The built-in isolation scan fails when a GregTech tile entity leaks into the outer cell margin and warns about blocks outside a template footprint. It does not detect every kind of global or entity state. Register explicit cleanup for anything else your test mutates. See [Fixtures, coordinates, and isolation](../concepts/fixtures-and-isolation.md#cleanup-ownership).
 
+## Keeping files from a test
+
+Horizon-QA always writes the test result itself. If a test also produces its own file, such as measurements or a data dump, get its path from `helper.artifact(...)`:
+
+```java
+try (PrintWriter csv = new PrintWriter(helper.artifact("energy.csv"), "UTF-8")) {
+    csv.println("tick,eu");
+    csv.println("1,512");
+}
+```
+
+The file stays next to the results, in a directory of its own test, and the report lists its path:
+
+```text
+<report directory>/
+├── TEST-horizonqa.xml                  written by Horizon-QA
+├── horizonqa-result.json               written by Horizon-QA
+└── artifacts/
+    └── mymod_EnergyTests.drain/
+        └── energy.csv                  written by the test
+```
+
+[Client screenshots](client-tests.md) use the same directory. The name must be a simple file name without directories.
+
+Don't write to a relative path such as `new File("energy.csv")`. It points into the game directory, which the [portable launcher](client-tools.md#storage-and-retention) removes after the run.
+
 ## Assertions and failure messages
 
 Failure messages are read by humans in CI long before anyone reaches for the in-game overlay. Write messages that answer **what was expected vs. what was observed**.

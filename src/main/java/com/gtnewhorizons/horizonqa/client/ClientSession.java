@@ -53,12 +53,7 @@ public final class ClientSession {
     public ClientSession(GameTestHelper helper, Consumer<List<String>> windowDiagnostics) {
         this.windowDiagnostics = windowDiagnostics;
         frames = new FrameCapture(
-            new File(
-                HorizonQAProperties.junitReportFile()
-                    .getAbsoluteFile()
-                    .getParentFile(),
-                "artifacts/" + helper.getTestId()
-                    .replaceAll("[^a-zA-Z0-9._-]", "_")),
+            HorizonQAProperties.artifactDirectory(helper.getTestId()),
             file -> diagnostics.add("artifact=" + file.getAbsolutePath()));
     }
 
@@ -269,6 +264,7 @@ public final class ClientSession {
         List<Runnable> teardownActions = new ArrayList<>();
         teardownActions.add(LwjglInput::end);
         teardownActions.addAll(cleanup);
+        teardownActions.add(() -> ClientTestRuntime.setSoundEnabled(HorizonQAProperties.clientSoundEnabled()));
         teardownActions.add(
             () -> Minecraft.getMinecraft()
                 .displayGuiScreen(null));

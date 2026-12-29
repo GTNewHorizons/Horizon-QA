@@ -58,7 +58,7 @@ See [Automated client tests](client-tests.md) for live targets, input gestures, 
 
 | Method                                     | Phase | What it does                                  |
 |--------------------------------------------|-------|-----------------------------------------------|
-| `thenIdle(n)`                              |       | Skip `n` ticks                                |
+| `thenIdle(n)`, `thenIdle(label, n)`         |       | Advance by `n` ticks, optionally naming the interval in reports |
 | `thenExecute(Runnable)`                    | END   | Run once at scheduled tick                    |
 | `thenExecuteAtStart(Runnable)`             | START | Run once at scheduled tick, before world tick |
 | `thenExecuteAtEnd(Runnable)`               | END   | Alias of `thenExecute`                        |
