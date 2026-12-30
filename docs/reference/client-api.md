@@ -40,9 +40,9 @@ A `ClientTarget` resolver receives the window currently being observed and runs 
 | `resizeWindow(width, height)` | Resize the existing OS window, await normal game resize handling and a rendered frame |
 | `client(label, action)`, `server(label, action)` | Run a custom action once on the indicated thread |
 | `waitTicks(n)` | Delay the next step by a positive number of integrated-server ticks. Accepts `step(label)` and rejects `withinTicks(n)` |
-| `awaitClient(label, assertion)`, `awaitServer(label, assertion)` | Retry assertions on the indicated thread |
+| `awaitClient(label, assertion)`, `awaitServer(label, assertion)` | Retry assertions on the indicated thread. `awaitServer` also accepts a true/false condition. `awaitClient` ignores a returned value, so its callback must assert |
 | `awaitServerAccelerated(label, multiplier, assertion)` | Retry server assertions while requesting accelerated full server ticks |
-| `async(label, action)`, `awaitAsync(label, assertion)` | Await custom asynchronous work once or retry completed assertion failures |
+| `async(label, action)`, `awaitAsync(label, assertion)` | Await custom asynchronous work once, or retry it after an assertion failure or a `false` result |
 | `afterTest(cleanup)` | Register client cleanup when this step executes |
 | `succeed()` | Append the success step and finish authoring |
 

@@ -39,8 +39,8 @@ import com.gtnewhorizons.horizonqa.api.event.EventLog;
 import com.gtnewhorizons.horizonqa.api.gt.GTNHGameTestHelper;
 import com.gtnewhorizons.horizonqa.internal.FixtureEntities;
 import com.gtnewhorizons.horizonqa.internal.GameTestInstance;
-import com.gtnewhorizons.horizonqa.internal.GameTestSequence;
 import com.gtnewhorizons.horizonqa.internal.RandomBlockTicks;
+import com.gtnewhorizons.horizonqa.internal.SequenceRunner;
 import com.mojang.authlib.GameProfile;
 
 import cpw.mods.fml.common.Loader;
@@ -112,8 +112,8 @@ public class GameTestHelper {
      *
      * @throws IllegalStateException if the test already has a sequence, including one created by a scenario
      */
-    public GameTestSequence startSequence() {
-        GameTestSequence seq = new GameTestSequence(instance);
+    public final GameTestSequence startSequence() {
+        SequenceRunner seq = new SequenceRunner(instance);
         instance.setSequence(seq);
         return seq;
     }

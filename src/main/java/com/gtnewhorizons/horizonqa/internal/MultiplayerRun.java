@@ -77,7 +77,7 @@ public final class MultiplayerRun {
             .func_152612_a(name);
     }
 
-    public CompletableFuture<Void> action(GameTestSequence sequence, String player, String action, String argument) {
+    public CompletableFuture<Void> action(SequenceRunner sequence, String player, String action, String argument) {
         MultiplayerFiles.validateActionId(action);
         Objects.requireNonNull(argument, "argument");
         player(player);
@@ -167,7 +167,7 @@ public final class MultiplayerRun {
             this.directory = directory;
         }
 
-        CompletableFuture<Void> action(GameTestSequence sequence, String action, String argument) {
+        CompletableFuture<Void> action(SequenceRunner sequence, String action, String argument) {
             // Cancelling another player's action can trigger a fallback after this player's withdrawal.
             if (used) sequence.requireExecuting();
             else sequence.onExecutionEnd(this::withdraw);

@@ -59,7 +59,7 @@ public class GameTestInstance {
     private Throwable failureCause;
     private Throwable cleanupFailureCause;
     private String failureContext = "";
-    private GameTestSequence sequence;
+    private SequenceRunner sequence;
     private BooleanSupplier succeedWhen;
     private boolean succeedAtTimeout;
     private final List<EachTickCallback> eachTickCallbacks = new ArrayList<>();
@@ -307,7 +307,7 @@ public class GameTestInstance {
         AssertionError lastAssertion = null;
         if (sequence != null) {
             message += ". " + sequence.describeActiveStep(tickCount);
-            GameTestSequence.SequenceStepSnapshot activeStep = sequence.getActiveStep();
+            SequenceRunner.SequenceStepSnapshot activeStep = sequence.getActiveStep();
             if (activeStep != null) lastAssertion = activeStep.lastAssertion();
             sequence.failActiveStep(tickCount);
         }
@@ -469,7 +469,7 @@ public class GameTestInstance {
         };
     }
 
-    public void setSequence(GameTestSequence seq) {
+    public void setSequence(SequenceRunner seq) {
         if (sequence != null) throw new IllegalStateException("A test can own only one sequence");
         this.sequence = java.util.Objects.requireNonNull(seq, "sequence");
     }

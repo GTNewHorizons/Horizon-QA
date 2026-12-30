@@ -3,6 +3,7 @@ package com.gtnewhorizons.horizonqa.api.client;
 import java.awt.Point;
 import java.util.Objects;
 import java.util.concurrent.CompletionStage;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -12,9 +13,9 @@ import com.gtnewhorizons.horizonqa.client.ClientTestRuntime;
 import com.gtnewhorizons.horizonqa.client.FrameCapture;
 import com.gtnewhorizons.horizonqa.client.LwjglInput;
 import com.gtnewhorizons.horizonqa.client.LwjglWindow;
-import com.gtnewhorizons.horizonqa.internal.GameTestSequence;
-import com.gtnewhorizons.horizonqa.internal.GameTestSequence.StepOperation;
 import com.gtnewhorizons.horizonqa.internal.ScratchWorldMobs;
+import com.gtnewhorizons.horizonqa.internal.SequenceRunner;
+import com.gtnewhorizons.horizonqa.internal.SequenceRunner.StepOperation;
 
 /**
  * Fluent authoring for one client test, backed by its existing server-owned sequence.
@@ -27,7 +28,7 @@ public final class ClientScenario {
 
     private static final int DEFAULT_TIMEOUT_TICKS = 100;
 
-    private final GameTestSequence sequence;
+    private final SequenceRunner sequence;
     private final ClientTest session;
     private int defaultTimeout = DEFAULT_TIMEOUT_TICKS;
     private Integer nextTimeout;
@@ -35,7 +36,7 @@ public final class ClientScenario {
     private boolean finished;
     private DragStep pendingDrag;
 
-    ClientScenario(GameTestSequence sequence, ClientTest session) {
+    ClientScenario(SequenceRunner sequence, ClientTest session) {
         this.sequence = Objects.requireNonNull(sequence, "sequence");
         this.session = Objects.requireNonNull(session, "session");
     }
@@ -189,7 +190,11 @@ public final class ClientScenario {
         return async(StepOperation.CLIENT_ACTION, label, c -> c.run(action));
     }
 
-    /** Retries client-thread assertions until they pass, with at most one attempt in flight */
+    /**
+     * Retries client-thread assertions until they pass, with at most one attempt in flight.
+     * The callback must assert. A true/false result is ignored, so {@code c -> c.mainWindow().isOpen()} would pass at
+     * once
+     */
     public ClientScenario awaitClient(String label, Consumer<ClientTest> assertion) {
         Objects.requireNonNull(assertion, "assertion");
         return awaitAsync(StepOperation.CLIENT_WAIT, label, c -> c.run(assertion));
@@ -229,6 +234,11 @@ public final class ClientScenario {
         return this;
     }
 
+    /** Waits at END until the server condition returns true, using the next or default bounded-step budget */
+    public ClientScenario awaitServer(String label, BooleanSupplier condition) {
+        return awaitServer(label, SequenceRunner.asAssertion(condition));
+    }
+
     /**
      * Waits on server state while requesting 1 to 100 full server ticks per normal loop iteration in CI.
      * The next/default budget still counts simulated server ticks. Other steps retain their normal rate.
@@ -240,6 +250,11 @@ public final class ClientScenario {
         Objects.requireNonNull(assertion, "assertion");
         sequence.thenWaitUntilAccelerated(takeLabel(label), takeTimeout(), multiplier, assertion);
         return this;
+    }
+
+    /** Like the assertion form, but waits until the server condition returns true */
+    public ClientScenario awaitServerAccelerated(String label, int multiplier, BooleanSupplier condition) {
+        return awaitServerAccelerated(label, multiplier, SequenceRunner.asAssertion(condition));
     }
 
     /**

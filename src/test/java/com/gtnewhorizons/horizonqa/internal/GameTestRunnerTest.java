@@ -292,7 +292,7 @@ public class GameTestRunnerTest {
         instance.addCleanup(() -> events.add("server cleanup"));
         instance.start(null);
         CompletableFuture<Void> operation = new CompletableFuture<>();
-        GameTestSequence sequence = new GameTestSequence(instance);
+        SequenceRunner sequence = new SequenceRunner(instance);
         sequence.thenExecuteAsync("pending client action", 10, () -> operation);
         instance.setSequence(sequence);
         GameTestRunner runner = new GameTestRunner();

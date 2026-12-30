@@ -8,6 +8,7 @@ import org.junit.Test;
 import com.gtnewhorizons.horizonqa.api.GameTestHelper;
 import com.gtnewhorizons.horizonqa.internal.GameTestDefinition;
 import com.gtnewhorizons.horizonqa.internal.GameTestInstance;
+import com.gtnewhorizons.horizonqa.internal.SequenceRunner;
 
 public class ScenarioRegistrationTest {
 
@@ -28,7 +29,7 @@ public class ScenarioRegistrationTest {
     public void tickWaitConsumesOnlyItsOwnLabelAndRejectsBudgets() {
         var definition = new GameTestDefinition("test:wait", null, "", 200, "", true, 0);
         var helper = new GameTestHelper(new GameTestInstance(definition, 0, 0, 0), null, 0, 0, 0);
-        var sequence = helper.startSequence();
+        var sequence = (SequenceRunner) helper.startSequence();
         var scenario = new ClientScenario(sequence, new ClientTest(helper));
 
         assertThrows(IllegalArgumentException.class, () -> scenario.waitTicks(-1));
@@ -69,7 +70,7 @@ public class ScenarioRegistrationTest {
             true,
             0);
         GameTestHelper helper = new GameTestHelper(new GameTestInstance(definition, 0, 0, 0), null, 0, 0, 0);
-        var sequence = helper.startSequence();
+        var sequence = (SequenceRunner) helper.startSequence();
         var scenario = new ClientScenario(sequence, new ClientTest(helper));
         var drag = scenario.drag(ClientTarget.of("slider", window -> null))
             .to(200, 100);

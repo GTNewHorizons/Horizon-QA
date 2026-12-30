@@ -108,5 +108,5 @@ See [Test event log](../reference/events.md) for emitted records and [Debugging 
 | Author API | `@GameTest`, `GameTestHelper`, sequences, assertions, and GTNH helpers |
 | Discovery (`GameTestRegistry`) | Reads Forge metadata, loads holders, validates signatures, and rejects duplicate IDs |
 | Structures (`HybridStructureLoader`) | Loads classpath templates, rotates fixtures, restores data, and resolves labels |
-| Execution (`GameTestInstance`, `GameTestSequence`) | Drives a case through ticks, completion and cleanup |
+| Execution (`GameTestInstance`, `SequenceRunner`) | Drives a case through ticks, completion and cleanup |
 | Reported execution (`ReportedRun`, `RunReportWriter`) | Coordinates batches and publishes `RunResult` to the console, JUnit and JSON |

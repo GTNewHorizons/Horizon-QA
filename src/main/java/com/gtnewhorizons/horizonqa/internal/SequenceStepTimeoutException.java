@@ -3,7 +3,7 @@ package com.gtnewhorizons.horizonqa.internal;
 import com.gtnewhorizons.horizonqa.api.FailureDiagnostic;
 import com.gtnewhorizons.horizonqa.api.GameTestAssertException;
 import com.gtnewhorizons.horizonqa.api.TestPos;
-import com.gtnewhorizons.horizonqa.internal.GameTestSequence.SequenceStepSnapshot;
+import com.gtnewhorizons.horizonqa.internal.SequenceRunner.SequenceStepSnapshot;
 
 public final class SequenceStepTimeoutException extends GameTestAssertException {
 

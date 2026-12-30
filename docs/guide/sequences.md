@@ -42,6 +42,7 @@ For a client test, `ClientTest.scenario(helper)` creates the test’s single seq
 | `thenExecuteForAtStart(n, Runnable)`       | START | Same, before world tick                       |
 | `thenExecuteForAtEnd(n, Runnable)`         | END   | Alias of `thenExecuteFor`                     |
 | `thenWaitUntil(Runnable)`                  | END   | Retry while the callback throws `AssertionError` |
+| `thenWaitUntil(BooleanSupplier)`           | END   | Retry while the callback returns `false`. The other `Runnable` waits accept this form too |
 | `thenWaitUntilAtStart(Runnable)`           | START | Same, before world tick                       |
 | `thenWaitUntilAtEnd(Runnable)`             | END   | Alias of `thenWaitUntil`                      |
 | `thenWaitUntil(maxTicks, Runnable)`        | END   | Retry assertion failures for at most `maxTicks` |
@@ -51,7 +52,7 @@ For a client test, `ClientTest.scenario(helper)` creates the test’s single seq
 | `thenSucceed()`                            | END   | Pass the test                                 |
 | `thenFail(msg)`                            | END   | Fail the test                                 |
 
-`thenExecuteAsync(label, maxTicks, supplier)` invokes a supplier of `CompletionStage<?>` once at END and waits without blocking. `thenWaitUntilAsync(label, maxTicks, supplier)` retries completed assertion failures, keeping at most one operation in flight. Unexpected exceptions preserve their original cause. The budget includes time in flight, and the next step starts only after completion is consumed on the server thread. See [Automated client tests](client-tests.md) for their fluent client authoring surface and advanced use.
+`thenExecuteAsync(label, maxTicks, supplier)` invokes a supplier of `CompletionStage<?>` once at END and waits without blocking. `thenWaitUntilAsync(label, maxTicks, supplier)` retries assertion failures and stages that complete with `false`, keeping at most one operation in flight. Unexpected exceptions preserve their original cause. The budget includes time in flight, and the next step starts only after completion is consumed on the server thread. See [Automated client tests](client-tests.md) for their fluent client authoring surface and advanced use.
 
 ## Tick phases
 
@@ -135,6 +136,14 @@ source without wrapping or replacing that original failure.
 
 is more reliable than `thenIdle(fixedRecipeLength)`. See [Design principle 4](../contributing/principles.md).
 
+A wait also accepts a true/false condition and continues once it returns `true`. Prefer an assertion when the failure needs explaining, because a timeout reports the last assertion message.
+
+```java
+.thenWaitUntil("machine starts", 40, () -> ebf.isProcessing())
+```
+
+A one-line lambda that returns a boolean is such a condition. `() -> list.remove(item)` waits until something is removed. Use a block, `() -> { list.remove(item); }`, to ignore the result. Try `horizonqaexamples:SequencePhaseTests.waitsForTrueCondition`.
+
 Wait steps retry only `AssertionError`, which includes Horizon-QA assertion failures. A runtime exception or another error fails the test immediately instead of being treated as a condition that may become true later.
 
 Bounded waits attempt their condition once per matching phase, including both their first and final scheduled ticks. If the final attempt still throws an assertion, the test fails immediately with the step number, declaration callsite, attempt count, and latest assertion message. When the condition succeeds, the sequence continues immediately at the next legal phase. Add an explicit `thenIdle(...)` when a test intentionally needs fixed spacing or a minimum observation period; an idle following a wait is measured from the tick when that wait actually completes.
@@ -149,8 +158,7 @@ helper.startSequence()
     .thenSucceed();
 ```
 
-Unlabeled steps are still identified automatically by their sequence index and source file line. Sequence state is
-also available through `getSteps()` and `getActiveStep()` for investigation tooling.
+Unlabeled steps are still identified automatically by their sequence index and source file line.
 
 ## Step events and failure context
 

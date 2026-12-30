@@ -4,6 +4,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import net.minecraft.init.Blocks;
+import net.minecraft.init.Items;
+import net.minecraft.item.ItemStack;
+
 import com.gtnewhorizons.horizonqa.api.GameTestHelper;
 import com.gtnewhorizons.horizonqa.api.TickCallbackHandle;
 import com.gtnewhorizons.horizonqa.api.annotation.BeforeBatch;
@@ -43,6 +47,18 @@ public class SequencePhaseTests {
                 events.add("end");
                 helper.assertIterableEquals(Arrays.asList("start", "end"), events);
             })
+            .thenSucceed();
+    }
+
+    @GameTest(timeoutTicks = 40)
+    public static void waitsForTrueCondition(GameTestHelper helper) {
+        ItemStack apple = new ItemStack(Items.apple);
+        helper.setBlock(1, 1, 1, Blocks.chest);
+        helper.setBlock(1, 2, 1, Blocks.hopper);
+        helper.insertItem(1, 2, 1, apple);
+        helper.startSequence()
+            .thenWaitUntil("hopper empties into chest", 20, () -> helper.countItems(1, 1, 1, apple) == 1)
+            .thenExecute(() -> helper.assertInventoryContains(1, 1, 1, apple))
             .thenSucceed();
     }
 

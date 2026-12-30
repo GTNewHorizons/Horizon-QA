@@ -107,7 +107,7 @@ public class MultiplayerReplyTest {
 
     public static void delayedCleanup(GameTestHelper helper, Path directory, CompletableFuture<Void> stalled) {
         var participant = new MultiplayerRun.Participant("Alice", directory);
-        var sequence = helper.startSequence();
+        var sequence = (SequenceRunner) helper.startSequence();
         helper.afterTestAsync(200, () -> {
             participant.finishCase(helper);
             return CompletableFuture.completedFuture(null);
@@ -174,7 +174,7 @@ public class MultiplayerReplyTest {
     }
 
     public static void recoverOnTimeout(GameTestHelper helper, Recovery recovery) {
-        var sequence = helper.startSequence();
+        var sequence = (SequenceRunner) helper.startSequence();
         helper.afterTestAsync(30, () -> recovery.stalled);
         // Bob's withdrawal runs first, while he is idle. Cancelling Alice's click then triggers the fallback.
         sequence.thenExecuteAsync("Bob acts first", 5, () -> {
