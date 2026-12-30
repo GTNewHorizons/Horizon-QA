@@ -31,7 +31,7 @@ public class ClientProxy extends CommonProxy {
                 .bus()
                 .register(new MultiplayerClientRuntime());
         } else if (HorizonQAProperties.clientTestsEnabled()) {
-            clientTests = new com.gtnewhorizons.horizonqa.client.ClientTestRuntime(() -> startTests(null));
+            clientTests = new com.gtnewhorizons.horizonqa.client.ClientTestRuntime(() -> startTests(null), preview);
             FMLCommonHandler.instance()
                 .bus()
                 .register(clientTests);

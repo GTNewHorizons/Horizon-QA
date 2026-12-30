@@ -105,7 +105,7 @@ public class OptionalModCompatibilityTests {
 }
 ```
 
-Discovery checks `requiredMods` from Forge ASM metadata before loading the holder. If a required mod is missing, selected tests in that holder are skipped without template placement, batch hooks, or method execution. An exact `horizonqa.tests` selector still produces a reported skipped case with the missing-mod reason.
+Discovery checks `requiredMods` from Forge ASM metadata before loading the holder. If a required mod is missing, selected tests in that holder are skipped without template placement, batch hooks, or method execution. An exact request for an individual test still reports the skip and its reason. If the missing mod prevents discovery of [parameterized rows](parameterized-tests.md), prefix mode reports a skipped group. [Exact mode](ci.md#require-exact-ids) rejects the unresolved group or row with exit code 2.
 
 Use a runtime assumption when the precondition depends on live state rather than classpath presence:
 

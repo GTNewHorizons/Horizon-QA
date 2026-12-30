@@ -27,6 +27,7 @@ import com.gtnewhorizons.horizonqa.internal.ScratchWorldMobs;
 import com.gtnewhorizons.horizonqa.report.IssueResult;
 import com.gtnewhorizons.horizonqa.report.RunReportWriter;
 import com.gtnewhorizons.horizonqa.report.RunResult;
+import com.gtnewhorizons.horizonqa.report.SelectionPreviewReporter;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Loader;
@@ -43,6 +44,7 @@ public final class ClientTestRuntime {
     // Client-thread diagnostic state, released after client cleanup has drained
     private static NetworkManager startupConnection;
     private final Runnable startTests;
+    private final SelectionPreviewReporter preview;
     private final File stopRequest = new File(
         HorizonQAProperties.junitReportFile()
             .getAbsoluteFile()
@@ -63,6 +65,11 @@ public final class ClientTestRuntime {
     private String displayedProgress;
 
     public ClientTestRuntime(Runnable startTests) {
+        this(startTests, null);
+    }
+
+    public ClientTestRuntime(Runnable startTests, SelectionPreviewReporter preview) {
+        this.preview = preview;
         this.startTests = startTests;
         soundEnabled = HorizonQAProperties.clientSoundEnabled();
         running = true;
@@ -281,11 +288,7 @@ public final class ClientTestRuntime {
         if (restored != finished) {
             finished = restored;
             try {
-                finished = RunReportWriter.write(
-                    restored,
-                    HorizonQAProperties.junitReportFile(),
-                    HorizonQAProperties.statusReportFile(),
-                    HorizonQAMod.LOG);
+                finished = publishFailure(preview, restored);
             } catch (RuntimeException | Error error) {
                 FatalErrors.rethrow(error);
                 HorizonQAMod.LOG.error("Could not publish client shutdown failure", error);
@@ -409,15 +412,20 @@ public final class ClientTestRuntime {
             message,
             ready ? message : clientDetails(message),
             true);
-        finish(
-            RunReportWriter.write(
-                RunResult.preRun(
-                    HorizonQAProperties.modeName(),
-                    Collections.singletonList(issue),
-                    HorizonQAProperties.junitReportFile()
-                        .getPath()),
-                HorizonQAProperties.junitReportFile(),
-                HorizonQAProperties.statusReportFile(),
-                HorizonQAMod.LOG));
+        RunResult failure = RunResult.preRun(
+            HorizonQAProperties.modeName(),
+            Collections.singletonList(issue),
+            HorizonQAProperties.junitReportFile()
+                .getPath());
+        finish(publishFailure(preview, failure));
+    }
+
+    static RunResult publishFailure(SelectionPreviewReporter preview, RunResult result) {
+        if (preview != null) return preview.write(result);
+        return RunReportWriter.write(
+            result,
+            HorizonQAProperties.junitReportFile(),
+            HorizonQAProperties.statusReportFile(),
+            HorizonQAMod.LOG);
     }
 }

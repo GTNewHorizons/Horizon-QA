@@ -54,6 +54,11 @@ For a consumer checkout with Horizon QA already configured as a development depe
 
 The standalone supervisor uses the consumer's Gradle wrapper and existing RFG task. Keep client test classes out of normal published artifacts.
 
+All three launchers use prefix matching by default. To run only a complete ID or parameter row, pass
+`--selection-mode exact` (or `-PhorizonQaSelectionMode=exact`) with `--tests`. For example,
+`--selection-mode exact --tests 'mymod:ScreenTests.openAndReturn[small]'` selects one row.
+The launcher passes the same selection mode to the runtime and the report verifier.
+
 If the consumer pins another Horizon-QA release, add `--horizon-qa-jar /absolute/path/to/horizonqa-dev.jar`.
 For this invocation the init script replaces direct `com.github.GTNewHorizons:Horizon-QA` dependencies for compilation and development runs. No change to the consumer's build is needed.
 It does not add a missing dependency or replace arbitrary file or transitive dependencies.
@@ -197,6 +202,10 @@ For a supervised run, pass `--launch-id <id>` from `launch-result.json` to requi
 
 Set `launch_started_at` to the Unix start timestamp recorded before that launch.
 Omit `--tests` only when verifying a run selected independently, such as a manual command.
+For an exact run, supply `--selection-mode exact` and the original `--tests` value to the verifier.
+Both reports must confirm the mode. Older schema-5 reports that omit it in both files use prefix matching.
+Exact runs require distinct IDs, reject unexpected cases and unresolved groups, and must account for
+every requested ID on exit 0 or 1. Case order may differ.
 The verifier accepts schema `5` only and checks:
 
 - Matching JSON/JUnit identities, outcomes and counts

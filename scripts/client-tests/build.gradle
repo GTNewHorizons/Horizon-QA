@@ -22,6 +22,8 @@ import java.util.concurrent.TimeUnit
 abstract class RunTests extends DefaultTask {
     @Input @Option(option = 'tests', description = 'Required Horizon QA test selector')
     abstract Property<String> getTests()
+    @Input @Option(option = 'selection-mode', description = 'Match test selectors by prefix (default) or exact ID')
+    abstract Property<String> getSelectionMode()
     @Internal @Option(option = 'project-root', description = 'Target project directory')
     abstract Property<String> getProjectRoot()
     @Input abstract Property<String> getRuntimeTask()
@@ -57,6 +59,7 @@ abstract class RunTests extends DefaultTask {
     @TaskAction
     void launch() {
         if (!tests.get().trim()) throw new GradleException('A nonempty --tests selector is required')
+        if (!(selectionMode.get() in ['prefix', 'exact'])) throw new GradleException('Expected --selection-mode prefix or exact')
         if (!client.get() && !acceptEula.get())
             throw new GradleException('Server tests require --accept-eula after accepting https://www.minecraft.net/eula')
         List<String> players = participants()
@@ -113,6 +116,7 @@ abstract class RunTests extends DefaultTask {
                 '--mcJvmArgs=-Dhorizonqa.autoRun': 'true',
                 '--mcJvmArgs=-Dhorizonqa.stopServer': 'true',
                 '--mcJvmArgs=-Dhorizonqa.tests': tests.get(),
+                '--mcJvmArgs=-Dhorizonqa.selectionMode': selectionMode.get(),
                 '--mcJvmArgs=-Dhorizonqa.reportDir': report.path,
                 '--mcJvmArgs=-Dhorizonqa.reportFile': new File(report, 'TEST-horizonqa.xml').path,
                 '--mcJvmArgs=-Dhorizonqa.statusFile': status.path,
@@ -227,7 +231,8 @@ abstract class RunTests extends DefaultTask {
             }
             if (!summary.timedOut && !summary.forcedTermination && summary.clientFailure == null) {
                 Process verification = new ProcessBuilder(pythonExecutable.get(), verificationScript.get(),
-                    report.path, '--tests', tests.get(), '--launch-id', id, '--earliest', Double.toString(startedAt))
+                    report.path, '--tests', tests.get(), '--selection-mode', selectionMode.get(),
+                    '--launch-id', id, '--earliest', Double.toString(startedAt))
                     .redirectErrorStream(true).redirectOutput(new File(report, 'verification.log')).start()
                 owned.put(verification.pid(), verification.toHandle())
                 if (!verification.waitFor(30, TimeUnit.SECONDS)) {
@@ -722,6 +727,7 @@ tasks.withType(RunTests).configureEach {
     group = 'verification'
     description = 'Run an isolated Minecraft test runtime with a bounded process lifetime'
     tests.convention(providers.gradleProperty('horizonQaTests'))
+    selectionMode.convention(providers.gradleProperty('horizonQaSelectionMode').orElse('prefix'))
     projectRoot.convention(providers.gradleProperty('horizonQaProjectRoot').orElse(layout.projectDirectory.dir('../..').asFile.absolutePath))
     acceptEula.convention(false)
     retainedRuns.convention(providers.gradleProperty('horizonQaRetainedRuns'))

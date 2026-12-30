@@ -488,7 +488,7 @@ public class HorizonQACommand extends CommandBase {
             propertyIssues.addAll(HorizonQAProperties.reportInfrastructureIssues());
             logPropertyIssues(propertyIssues);
             return toPropertyIssueResults(propertyIssues);
-        }).start();
+        }).startCommand();
         if (status == ReportedRun.StartStatus.ALREADY_ACTIVE) {
             reportExecutionAlreadyActive(sender);
             return;

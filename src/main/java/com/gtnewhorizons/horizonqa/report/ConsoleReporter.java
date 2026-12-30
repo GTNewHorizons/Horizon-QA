@@ -18,6 +18,7 @@ public final class ConsoleReporter {
     public static void report(RunResult result) {
         LOG.info("=======================================================");
         LOG.info("  GameTest Results");
+        LOG.info("  Selection mode: {}", result.selectionMode());
         LOG.info("-------------------------------------------------------");
 
         if (!result.issues()
@@ -202,7 +203,9 @@ public final class ConsoleReporter {
     }
 
     static String selectorArgument(String testId) {
-        return "--mcJvmArgs='-Dhorizonqa.tests=" + testId.replace("'", "'\"'\"'") + "'";
+        return "--mcJvmArgs=-Dhorizonqa.selectionMode=exact --mcJvmArgs='-Dhorizonqa.tests="
+            + testId.replace("'", "'\"'\"'")
+            + "'";
     }
 
     private static boolean hasText(String value) {

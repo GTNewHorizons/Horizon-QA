@@ -3,10 +3,13 @@ package com.gtnewhorizons.horizonqa.report;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystemLoopException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -180,7 +183,57 @@ public final class ReportPathPreflight {
         return String.join("+", parent.labels);
     }
 
+    /** Check before creating directories. Publishing a preview must leave both execution reports reachable. */
+    static IssueResult checkPreview(Path target, Path... reports) throws IOException {
+        if (Files.isDirectory(target)) {
+            return issue("reportPath:preview", "directory", target, "Preview target is a directory: " + target, null);
+        }
+        Path preview = resolveOutput(target);
+        for (Path report : reports) {
+            Path output = resolveOutput(report);
+            boolean same = preview.equals(output)
+                || (Files.exists(target) && Files.exists(report) && Files.isSameFile(target, report));
+            if (same || preview.startsWith(output) || output.startsWith(preview)) {
+                String message = same ? "Preview and execution report paths resolve to the same file: " + target
+                    : "One report path is a parent of the other: " + target + " and " + report;
+                return issue("reportPath:preview", "conflict", target, message, null);
+            }
+        }
+        return null;
+    }
+
+    /** Follow each link before interpreting the next component, including ".." after a missing directory. */
+    private static Path resolveOutput(Path path) throws IOException {
+        Path absolute = path.toAbsolutePath()
+            .normalize();
+        Path resolved = absolute.getRoot();
+        Deque<Path> remaining = new ArrayDeque<>();
+        absolute.forEach(remaining::addLast);
+        int links = 0;
+        while (!remaining.isEmpty()) {
+            Path next = resolved.resolve(remaining.removeFirst())
+                .normalize();
+            if (!Files.isSymbolicLink(next)) {
+                resolved = next;
+                continue;
+            }
+            if (++links > 40) throw new FileSystemLoopException(next.toString());
+            Path link = resolved.resolve(Files.readSymbolicLink(next))
+                .toAbsolutePath();
+            resolved = link.getRoot();
+            for (int i = link.getNameCount() - 1; i >= 0; i--) {
+                remaining.addFirst(link.getName(i));
+            }
+        }
+        return resolveExisting(resolved);
+    }
+
     private static String pathKey(Path path) {
+        String value = resolveExisting(path).toString();
+        return isWindows() ? value.toLowerCase(Locale.ROOT) : value;
+    }
+
+    private static Path resolveExisting(Path path) {
         Path resolved = path.toAbsolutePath()
             .normalize();
         try {
@@ -196,11 +249,7 @@ public final class ReportPathPreflight {
             }
         } catch (IOException | SecurityException ignored) {}
 
-        String value = resolved.toString();
-        if (isWindows()) {
-            return value.toLowerCase(Locale.ROOT);
-        }
-        return value;
+        return resolved;
     }
 
     private static boolean isWindows() {

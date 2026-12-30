@@ -60,6 +60,7 @@ public class ReporterOutputTest {
         JUnitXmlReporter.write(result, output);
 
         String xml = read(output);
+        assertTrue(xml.contains("name=\"horizonqa.selectionMode\" value=\"prefix\""));
         assertTrue(xml.contains("tests=\"2\" failures=\"1\" errors=\"1\" skipped=\"0\""));
         assertTrue(xml.contains("message=\"bad &lt;message&gt;\""));
         assertTrue(xml.contains("trace &amp; detail"));
@@ -395,7 +396,7 @@ public class ReporterOutputTest {
     @Test
     public void consoleSelectorArgumentQuotesParameterizedTestIds() {
         assertEquals(
-            "--mcJvmArgs='-Dhorizonqa.tests=mod:Suite.case[it'\"'\"'s]'",
+            "--mcJvmArgs=-Dhorizonqa.selectionMode=exact --mcJvmArgs='-Dhorizonqa.tests=mod:Suite.case[it'\"'\"'s]'",
             ConsoleReporter.selectorArgument("mod:Suite.case[it's]"));
     }
 

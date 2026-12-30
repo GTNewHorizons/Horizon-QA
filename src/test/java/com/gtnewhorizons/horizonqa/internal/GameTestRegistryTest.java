@@ -35,6 +35,7 @@ public class GameTestRegistryTest {
         Map<String, Object> metadata = new HashMap<>();
         metadata.put("value", "testmod");
         metadata.put("clientOnly", true);
+        metadata.put("requiredMods", Collections.singletonList("optionalmod"));
         table.addASMData(null, GameTestHolder.class.getName(), "unavailable.client.ScreenTests", "unused", metadata);
         table.addASMData(
             null,
@@ -43,6 +44,22 @@ public class GameTestRegistryTest {
             "opens()V",
             Collections.emptyMap());
         GameTestCatalog server = GameTestRegistry.discoverTests(table, mod -> true, false);
+        GameTestSelection preview = server.select(true, Collections.emptyList());
+        assertTrue(
+            preview.selectedTests()
+                .isEmpty());
+        GameTestDefinition excluded = preview.unavailableTests()
+            .get(0);
+        assertTrue(
+            server.requirements(excluded)
+                .clientOnly());
+        assertEquals("testmod:ScreenTests.opens", excluded.getTestId());
+        assertNull(excluded.getMethod());
+        assertEquals(
+            "CLIENT_ONLY_TEST_SELECTION",
+            exact(server, excluded.getTestId()).infrastructureIssues()
+                .get(0)
+                .kind());
         assertEquals(
             "CLIENT_ONLY_TEST_SELECTION",
             server
@@ -70,6 +87,21 @@ public class GameTestRegistryTest {
             server.diagnostics()
                 .issues()
                 .isEmpty());
+        GameTestCatalog missingMod = GameTestRegistry.discoverTests(table, mod -> false, false);
+        GameTestDefinition gated = exact(missingMod, excluded.getTestId()).unavailableTests()
+            .get(0);
+        assertTrue(
+            gated.getDiscoverySkipReason()
+                .contains("client"));
+        assertTrue(
+            gated.getDiscoverySkipReason()
+                .contains("Required mod is not loaded: optionalmod"));
+        assertEquals(
+            Collections.singletonList("optionalmod"),
+            missingMod.requirements(gated)
+                .requiredMods());
+        assertNull(gated.getMethod());
+
         GameTestCatalog client = GameTestRegistry.discoverTests(table, mod -> true, true);
         assertFalse(
             client.diagnostics()
@@ -138,6 +170,11 @@ public class GameTestRegistryTest {
         assertNull(definition.getMethod());
         assertTrue(definition.isSkippedAtDiscovery());
         assertEquals("Required mod is not loaded: optionalmod", definition.getDiscoverySkipReason());
+        assertEquals(
+            Collections.singletonList("optionalmod"),
+            catalog.requirements(definition)
+                .requiredMods());
+        assertEquals(Collections.singletonList(definition), exact(catalog, definition.getTestId()).selectedTests());
     }
 
     @Test
@@ -156,6 +193,10 @@ public class GameTestRegistryTest {
         GameTestDefinition definition = catalog.tests()
             .get(0);
         assertFalse(definition.isSkippedAtDiscovery());
+        assertEquals(
+            Collections.singletonList("optionalmod"),
+            catalog.requirements(definition)
+                .requiredMods());
         assertEquals(
             ModGatedTests.class,
             definition.getMethod()
@@ -182,6 +223,25 @@ public class GameTestRegistryTest {
             catalog.tests()
                 .get(0)
                 .isUnresolvedCaseFamily());
+        GameTestDefinition group = catalog.tests()
+            .get(0);
+        for (String id : Arrays.asList(group.getTestId(), group.getTestId() + "[lv]")) {
+            GameTestSelection selection = exact(catalog, id);
+            assertTrue(
+                selection.selectedTests()
+                    .isEmpty());
+            assertEquals(Collections.singletonList(group), selection.unavailableTests());
+            assertEquals(
+                "UNRESOLVED_TEST_SELECTION",
+                selection.infrastructureIssues()
+                    .get(0)
+                    .kind());
+            assertTrue(
+                selection.infrastructureIssues()
+                    .get(0)
+                    .message()
+                    .contains("optionalmod"));
+        }
     }
 
     @Test
@@ -203,6 +263,11 @@ public class GameTestRegistryTest {
         DuplicateTestId duplicate = catalog.diagnostics()
             .duplicateIds()
             .get(0);
+        assertEquals(
+            "DUPLICATE_TEST_SELECTION",
+            exact(catalog, duplicate.testId()).infrastructureIssues()
+                .get(0)
+                .kind());
         assertTrue(
             duplicate.holderClassNames()
                 .contains(firstHolder));
@@ -336,6 +401,10 @@ public class GameTestRegistryTest {
         ASMDataTable table = new ASMDataTable();
         addGatedAsmData(table, holderClassName);
         return table;
+    }
+
+    private static GameTestSelection exact(GameTestCatalog catalog, String id) {
+        return catalog.select(false, Collections.singletonList(new TestSelector(SelectorType.EXACT_TEST_ID, id)));
     }
 
     private static ASMDataTable holderAsmData(Class<?> holderClass) {
