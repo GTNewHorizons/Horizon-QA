@@ -66,8 +66,8 @@ public class GameTestRunnerTest {
         GameTestRunner.shutdown();
         assertFalse(GameTestRunner.isManualActive());
 
-        assertTrue(runner.tryStartManual(() -> {}, () -> { throw new LinkageError("fatal"); }));
-        assertThrows(LinkageError.class, GameTestRunner::shutdown);
+        assertTrue(runner.tryStartManual(() -> {}, () -> { throw new OutOfMemoryError("fatal"); }));
+        assertThrows(OutOfMemoryError.class, GameTestRunner::shutdown);
         assertFalse(GameTestRunner.isManualActive());
     }
 

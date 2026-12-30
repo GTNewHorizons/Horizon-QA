@@ -5,7 +5,7 @@ public final class FatalErrors {
     private FatalErrors() {}
 
     public static boolean isFatal(Throwable error) {
-        return error instanceof VirtualMachineError || error instanceof ThreadDeath || error instanceof LinkageError;
+        return error instanceof VirtualMachineError || error instanceof ThreadDeath;
     }
 
     public static void rethrow(Throwable error) {

@@ -21,19 +21,19 @@ public class GameTestInstanceFatalErrorTest {
     }
 
     @Test
-    public void linkageErrorRunsCleanupReleasesOwnershipAndRethrows() throws Exception {
+    public void fatalErrorRunsCleanupReleasesOwnershipAndRethrows() throws Exception {
         GameTestInstance instance = instance();
         GameTestInstance sibling = instance();
         instance.start(null);
         sibling.start(null);
-        instance.scheduleDelayed(1, () -> { throw new LinkageError("fatal linkage"); });
+        instance.scheduleDelayed(1, () -> { throw new OutOfMemoryError("fatal"); });
         GameTestRunner runner = new GameTestRunner();
         assertTrue(runner.tryStart(GameTestRunner.Kind.BATCH, () -> {
             runner.addInstance(instance);
             runner.addInstance(sibling);
         }));
 
-        assertThrows(LinkageError.class, GameTestRunner::handleTickStart);
+        assertThrows(OutOfMemoryError.class, GameTestRunner::handleTickStart);
 
         assertEquals(2, cleanupRuns);
         assertEquals(GameTestStatus.ERROR, instance.getStatus());
@@ -43,9 +43,18 @@ public class GameTestInstanceFatalErrorTest {
 
     @Test
     public void assertionErrorRemainsAnOrdinaryTestFailure() throws Exception {
+        assertFailsOnlyItsTest(new AssertionError("ordinary assertion"));
+    }
+
+    @Test
+    public void linkageErrorRemainsAnOrdinaryTestFailure() throws Exception {
+        assertFailsOnlyItsTest(new NoSuchMethodError("built against another version"));
+    }
+
+    private static void assertFailsOnlyItsTest(Error error) throws Exception {
         GameTestInstance instance = instance();
         instance.start(null);
-        instance.scheduleDelayed(1, () -> { throw new AssertionError("ordinary assertion"); });
+        instance.scheduleDelayed(1, () -> { throw error; });
         GameTestRunner runner = new GameTestRunner();
         assertTrue(runner.tryStart(GameTestRunner.Kind.BATCH, () -> runner.addInstance(instance)));
 

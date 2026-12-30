@@ -34,12 +34,10 @@ public abstract class MixinMinecraftServer {
                 }
             }
         } catch (RuntimeException | Error crash) {
-            if (HorizonQAProperties.clientAutomationEnabled()) {
-                try {
-                    ReportedRun.crashed(crash);
-                } catch (RuntimeException | Error reportingError) {
-                    if (reportingError != crash) crash.addSuppressed(reportingError);
-                }
+            try {
+                ReportedRun.crashed(crash);
+            } catch (RuntimeException | Error reportingError) {
+                if (reportingError != crash) crash.addSuppressed(reportingError);
             }
             throw crash;
         }

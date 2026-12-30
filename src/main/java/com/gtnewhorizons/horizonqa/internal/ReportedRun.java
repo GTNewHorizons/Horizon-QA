@@ -151,10 +151,16 @@ public final class ReportedRun {
         return true;
     }
 
-    /** Records an integrated-server crash before its tick loop and lifecycle callbacks stop */
+    /**
+     * Records a server crash before its tick loop and lifecycle callbacks stop. A dedicated server still has to save
+     * its crash report, so it exits later
+     */
     public static void crashed(Throwable cause) {
         ReportedRun run = current();
-        if (run != null) run.stopAndFinish("Integrated server crashed before reported run completion", cause, true);
+        if (run != null) run.stopAndFinish(
+            "Server crashed before reported run completion",
+            cause,
+            HorizonQAProperties.clientAutomationEnabled());
     }
 
     /** Publishes a cancellation request from another thread without touching tests or report files */
@@ -403,6 +409,13 @@ public final class ReportedRun {
         } catch (Throwable ignored) {}
         try {
             invokeOwedAfterHooks();
+        } catch (Throwable ignored) {}
+        try {
+            if (abortIssue == null) {
+                abortIssue = executionAbortedIssue(message, cause);
+                issues.add(abortIssue);
+            }
+            finishAbort(false);
         } catch (Throwable ignored) {}
         try {
             HorizonQAMod.CHUNK_LOADER.releaseAll();

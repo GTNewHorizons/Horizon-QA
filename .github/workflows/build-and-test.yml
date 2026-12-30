@@ -88,6 +88,18 @@ jobs:
           test -f build/portable/chicken/verification.log
           test -f build/portable/server/verification.log
           test -f build/portable/client/verification.log
+      - name: Check that a server crash exits with 2
+        run: |
+          report="$PWD/build/portable/crash"
+          if ./gradlew -p build/unpacked/scripts/client-tests runServerTests --project-root "$PWD" \
+              --report-dir "$report" --server-task :examples:runServer --accept-eula \
+              --tests horizonqaexamples:ReportedRunLifecycleTests.crashServer \
+              --gradle-argument=--mcJvmArgs=-Dhorizonqaexamples.crashServer=true; then
+            exit 1
+          fi
+          # Without this line the process exited normally and a plain runServer build would pass
+          grep -q 'finished with non-zero exit value 2' "$report/launch.log"
+          grep -q 'Server crashed before reported run completion' "$report/horizonqa-result.json"
       - name: Leave a lab and open an ordinary world
         timeout-minutes: 8
         env:
