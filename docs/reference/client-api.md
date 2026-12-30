@@ -5,9 +5,11 @@ description: Look up scenario, live-target, window and low-level client contract
 
 # Client API
 
-Client types live in `com.gtnewhorizons.horizonqa.api.client`. Use the [client test guide](../guide/client-tests.md) for examples and its [direct Gradle command](../guide/client-tests.md#run-through-gradle) to run them. Javadoc contains every overload.
+Client types live in `com.gtnewhorizons.horizonqa.api.client`. Use the [client test guide](../guide/client-tests.md) for examples and [portable tools](../guide/client-tools.md) for launch and verification. Javadoc contains every overload.
 
 ## Sessions and target observations
+
+These sessions require automated client mode. For physical keyboard and mouse control, use the separate [manual laboratory API](../guide/client-tests.md#manual-laboratories).
 
 | Entry point | Contract |
 | --- | --- |
@@ -25,6 +27,8 @@ A `ClientTarget` resolver receives the window currently being observed and runs 
 
 | Scenario method | Contract |
 |---|---|
+| `sound(enabled)` | Override effective playback on the client thread, restore the run default at teardown, and leave saved volumes intact |
+| `mobs(enabled)` | Allow or block living mobs except template and helper spawns across scratch-world dimensions on the server thread, remove existing mobs when disabling, and disable again at teardown |
 | `useHeldItem()` | Use the equipped item through its configured world-input binding |
 | `awaitScreen(type)` | Wait until the active screen has the requested type |
 | `hover(target)` | Move to a live target and wait for its rendered hit test without pressing a button |
@@ -35,6 +39,7 @@ A `ClientTarget` resolver receives the window currently being observed and runs 
 | `capture(checkpoint)` | Wait for a rendered PNG checkpoint to be written |
 | `resizeWindow(width, height)` | Resize the existing OS window, await normal game resize handling and a rendered frame |
 | `client(label, action)`, `server(label, action)` | Run a custom action once on the indicated thread |
+| `waitTicks(n)` | Delay the next step by a positive number of integrated-server ticks. Accepts `step(label)` and rejects `withinTicks(n)` |
 | `awaitClient(label, assertion)`, `awaitServer(label, assertion)` | Retry assertions on the indicated thread |
 | `awaitServerAccelerated(label, multiplier, assertion)` | Retry server assertions while requesting accelerated full server ticks |
 | `async(label, action)`, `awaitAsync(label, assertion)` | Await custom asynchronous work once or retry completed assertion failures |
@@ -83,3 +88,51 @@ Use `ClientTest` for the session and `client.mainWindow()` for gestures. Return 
 `run(Consumer<ClientTest>)` queues work at client END and returns `CompletableFuture<Void>`. A semantic target repeatedly resolves its current rectangle and hit test. A point target tracks its current screen coordinate with the same rendered-frame and readiness rules. Neither form proves the GUI accepted the action. Assert resulting client and server state separately.
 
 Return asynchronous operations from the callback so that the scenario waits for them before the next step.
+
+## Dedicated server multiplayer
+
+Use `MultiplayerTest.scenario(helper)` to build one server-owned sequence. Select clients by launcher username or by position in `--players` (starting at zero). In this example the launcher supplies Alice and Bob, and the fixture has already placed them where they can see one another:
+
+```java
+helper.assumeTrue(MultiplayerTest.isEnabled(), "Requires a multiplayer run");
+MultiplayerScenario scenario = MultiplayerTest.scenario(helper);
+EntityPlayerMP alice = scenario.client("Alice");
+EntityPlayerMP bob = scenario.client("Bob");
+scenario.await(alice, SEES_PLAYER, "Bob")
+    .await(bob, SEES_PLAYER, "Alice")
+    .succeed();
+```
+
+Declare the action ID (for example, `SEES_PLAYER = "mymod:seesPlayer"`) in a class that both sides can load. Register its handler from the client proxy so the dedicated server never needs the GUI classes:
+
+```java
+MultiplayerClient.registerSync(SEES_PLAYER, (client, name) -> {
+    if (Minecraft.getMinecraft().theWorld.getPlayerEntityByName(name) == null)
+        throw new AssertionError("Waiting for " + name);
+});
+```
+
+Use `act(player, id)` for a click or other change that must happen once. Use `await(player, id)` for a check. Only an `AssertionError` is retried, with at most one attempt in flight. Both accept an optional string argument and use a 100-server-tick budget. To override one step, pass the argument and tick count, for example `await(alice, SEES_PLAYER, "Bob", 150)`. Use `register` instead of `registerSync` when client work returns a completion stage, such as a queued click or screenshot.
+
+Client actions preserve the same verdicts as server steps, including when a completion stage fails. A `GameTestAssumptionException` skips the case. A `GameTestInfrastructureException` reports its original `kind` and sets exit code 2 even for an optional case. Other exceptions fail the step immediately.
+
+Use `server(label, action)` for fixture setup and `awaitServer(label, assertion)` for checks on the server. Each scenario positions its own players. Register restoration of positions, rotations and inventory before changing them. The scenario registers cleanup for the participating clients.
+
+The server withdraws unread actions as soon as the sequence ends, including on timeout, before any asynchronous cleanup starts. A client that has already claimed an action closes its operation queue and waits for both the returned stage and session teardown before acknowledging cleanup. Return a stage that covers all of the work. An outstanding stage or missing acknowledgement after 200 server ticks aborts the run before the next case.
+
+For a failed or timed-out case, inspect JUnit output for each player's last screen, action, pending request and final capture path when a frame is available.
+
+Action IDs must be namespaced and arguments must be non-null. The builder checks these when you schedule the step.
+
+Use `async(label, action)` to start work once or `awaitAsync(label, assertion)` to retry an asynchronous assertion. Both callbacks start on the server thread. Return a stage covering all work in the step. Only one action may be pending per client. For example, to check both views in the same attempt, replace the two sequential waits above with:
+
+```java
+scenario.awaitAsync("players see each other", 150, session ->
+    session.action("Alice", SEES_PLAYER, "Bob")
+        .thenCombine(session.action("Bob", SEES_PLAYER, "Alice"), (first, second) -> null))
+    .succeed();
+```
+
+`awaitServer`, `async` and `awaitAsync` each allow 100 server ticks by default. Pass a positive tick count between the label and callback to override it for one step. The overall test deadline still applies. Keep retryable callbacks free of side effects, as an assertion failure repeats the entire attempt.
+
+In the examples mod, `MultiplayerChestTests` declares `DEPOSIT_APPLE` and schedules it on the writer. `MultiplayerChestActions` registers the handler that clicks the inventory slot on that client. [Run the chest example](../guide/client-tools.md#isolated-multiplayer-runs) to see the reader observe the change.

@@ -7,6 +7,8 @@ import java.util.Collections;
 import java.util.List;
 
 import com.github.bsideup.jabel.Desugar;
+import com.gtnewhorizons.horizonqa.api.FailureDiagnostic;
+import com.gtnewhorizons.horizonqa.api.GameTestAssertException;
 import com.gtnewhorizons.horizonqa.api.GameTestAssumptionException;
 import com.gtnewhorizons.horizonqa.api.GameTestInfrastructureException;
 import com.gtnewhorizons.horizonqa.api.event.TestEvent;
@@ -14,10 +16,11 @@ import com.gtnewhorizons.horizonqa.internal.GameTestDefinition;
 import com.gtnewhorizons.horizonqa.internal.GameTestInstance;
 import com.gtnewhorizons.horizonqa.internal.GameTestStatus;
 
+/** A reported test case. {@code diagnostic} is absent (null) unless its assertion supplied structured facts. */
 @Desugar
 public record CaseResult(String id, String classname, String name, Status status, boolean required, int tickCount,
     double timeSeconds, String failureMessage, String failureType, String failureTrace, List<String> outputLines,
-    String blockedByIssueId, CaseTiming timing, List<StepResult> steps) {
+    String blockedByIssueId, CaseTiming timing, List<StepResult> steps, FailureDiagnostic diagnostic) {
 
     private static final String PARAMETERS_PREFIX = "parameters=";
     public static final String CLEANUP_ERROR = "CLEANUP_ERROR";
@@ -30,6 +33,28 @@ public record CaseResult(String id, String classname, String name, Status status
         outputLines = immutableList(outputLines);
         steps = immutableList(steps);
         blockedByIssueId = blockedByIssueId == null ? "" : blockedByIssueId;
+    }
+
+    /** Creates a result without structured assertion facts. */
+    public CaseResult(String id, String classname, String name, Status status, boolean required, int tickCount,
+        double timeSeconds, String failureMessage, String failureType, String failureTrace, List<String> outputLines,
+        String blockedByIssueId, CaseTiming timing, List<StepResult> steps) {
+        this(
+            id,
+            classname,
+            name,
+            status,
+            required,
+            tickCount,
+            timeSeconds,
+            failureMessage,
+            failureType,
+            failureTrace,
+            outputLines,
+            blockedByIssueId,
+            timing,
+            steps,
+            null);
     }
 
     /** Creates a result without runtime measurements, for skipped or externally supplied cases */
@@ -105,7 +130,14 @@ public record CaseResult(String id, String classname, String name, Status status
             output,
             "",
             inst.timing(),
-            inst.stepResults());
+            inst.stepResults(),
+            diagnostic(inst.getStatus(), cause));
+    }
+
+    private static FailureDiagnostic diagnostic(GameTestStatus status, Throwable cause) {
+        // A whole-test timeout wraps the last assertion of a retrying step.
+        if (status == GameTestStatus.TIMED_OUT && cause != null) cause = cause.getCause();
+        return cause instanceof GameTestAssertException assertion ? assertion.diagnostic() : null;
     }
 
     public static CaseResult skippedByIssue(GameTestDefinition definition, String blockedByIssueId, String message) {

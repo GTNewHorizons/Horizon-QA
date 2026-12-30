@@ -37,6 +37,7 @@ Use `pos("label")` when a position must be stored or passed to another API. Use 
 | `afterTestAsync(int, Supplier<? extends CompletionStage<?>>)` | Register bounded asynchronous teardown before ordinary cleanup |
 | `hasFailed()` | Check on the server thread if execution or a previous cleanup has failed or timed out |
 | `getTestId()` | Obtain the selected test id including its parameter case suffix |
+| `artifact(String)` | Get the path for a [file the test keeps](../guide/writing-tests.md#keeping-files-from-a-test) |
 | `recordDiagnostic(String)` | Append a report line from the server test thread |
 
 For [client scenarios](../guide/client-tests.md), `ClientTest.scenario(helper)` creates the sequence and attaches one session. Register client-thread cleanup with `scenario.afterTest(c -> ...)`. Independent `helper.afterTestAsync(...)` callbacks can coexist with that session.
@@ -104,6 +105,8 @@ All coordinates in these methods are test-local.
 | Insert or inspect fluid | `insertFluid`, `assertFluidTank`, `assertFluidTankEmpty` |
 
 `countItems` and `assertInventoryCount` sum matching item, damage, and NBT across every slot while ignoring the template stack size. Exact counts may be zero. `setSlot` and `clearSlot` bypass normal sided insertion and extraction rules for fixture setup and mark the inventory dirty after mutation.
+
+On a mismatch, `assertInventoryCount` attaches a `FailureDiagnostic` to the `GameTestAssertException`. Pass the label directly to preserve it in [the JSON report](../guide/ci.md#exact-inventory-counts). The `TestPos` and coordinate overloads report the test-local position. A bounded sequence wait that times out exposes the last assertion's diagnostic. `GameTestAssertException.diagnostic()` and `CaseResult.diagnostic()` return `null` when the reported failure supplied no structured facts.
 
 When a test already has an `IInventory`, the corresponding low-level operations are `InventoryHelper.count`, `InventoryHelper.setSlot`, and `InventoryHelper.clearSlot`.
 

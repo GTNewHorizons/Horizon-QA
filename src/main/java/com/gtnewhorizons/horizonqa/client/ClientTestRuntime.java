@@ -14,7 +14,6 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.network.NetworkManager;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
-import net.minecraftforge.client.event.GuiScreenEvent;
 
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.lwjgl.opengl.Display;
@@ -22,7 +21,9 @@ import org.lwjgl.opengl.Display;
 import com.gtnewhorizons.horizonqa.HorizonQAMod;
 import com.gtnewhorizons.horizonqa.HorizonQAProperties;
 import com.gtnewhorizons.horizonqa.internal.FatalErrors;
+import com.gtnewhorizons.horizonqa.internal.MultiplayerFiles;
 import com.gtnewhorizons.horizonqa.internal.ReportedRun;
+import com.gtnewhorizons.horizonqa.internal.ScratchWorldMobs;
 import com.gtnewhorizons.horizonqa.report.IssueResult;
 import com.gtnewhorizons.horizonqa.report.RunReportWriter;
 import com.gtnewhorizons.horizonqa.report.RunResult;
@@ -37,7 +38,8 @@ import io.netty.channel.Channel;
 /** Bootstraps a unique scratch save and coordinates the two game threads without blocking either on test work */
 public final class ClientTestRuntime {
 
-    private static volatile boolean running = HorizonQAProperties.clientTestsEnabled();
+    private static volatile boolean running = HorizonQAProperties.clientTestsEnabled() || MultiplayerFiles.client();
+    private static volatile boolean soundEnabled = HorizonQAProperties.clientSoundEnabled();
     // Client-thread diagnostic state, released after client cleanup has drained
     private static NetworkManager startupConnection;
     private final Runnable startTests;
@@ -62,17 +64,42 @@ public final class ClientTestRuntime {
 
     public ClientTestRuntime(Runnable startTests) {
         this.startTests = startTests;
+        soundEnabled = HorizonQAProperties.clientSoundEnabled();
         running = true;
     }
 
-    /** Effective client audio level. The configured value remains available to options persistence */
+    /** Stops pause and focus overrides as soon as the lab leaves its scratch world. */
+    public static boolean isRunning() {
+        return running;
+    }
+
+    /** Effective automated-test or manual-lab audio level. Saving options retains the configured value. */
     public static float soundLevel(SoundCategory category, float configuredLevel) {
-        return running && !HorizonQAProperties.clientSoundEnabled() ? 0.0F : configuredLevel;
+        if (!running) return configuredLevel;
+        if (!HorizonQAProperties.manualSessionId()
+            .isEmpty()) {
+            return switch (category) {
+                case MUSIC, WEATHER, MOBS, ANIMALS -> 0.0F;
+                case MASTER, BLOCKS -> 0.5F;
+                default -> configuredLevel;
+            };
+        }
+        return soundEnabled ? configuredLevel : 0.0F;
+    }
+
+    /** Internal client-thread override. Saved volume settings remain unchanged */
+    public static void setSoundEnabled(boolean enabled) {
+        soundEnabled = enabled;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (!enabled) mc.getSoundHandler()
+            .stopSounds();
+        mc.getSoundHandler()
+            .setSoundLevel(SoundCategory.MASTER, mc.gameSettings.getSoundLevel(SoundCategory.MASTER));
     }
 
     /** Records the actual local connection returned by Minecraft's integrated-server bootstrap */
     public static void recordStartupConnection(NetworkManager connection) {
-        if (!HorizonQAProperties.clientTestsEnabled()) return;
+        if (!running) return;
         startupConnection = connection;
         Minecraft mc = Minecraft.getMinecraft();
         HorizonQAMod.LOG.info(
@@ -85,7 +112,7 @@ public final class ClientTestRuntime {
 
     /** Identifies the caller when a startup connection is left behind the main menu */
     public static void recordStartupScreenChange(GuiScreen requested) {
-        if (!HorizonQAProperties.clientTestsEnabled() || !(requested instanceof GuiMainMenu)) return;
+        if (!running || !(requested instanceof GuiMainMenu)) return;
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.theWorld == null && mc.getIntegratedServer() != null) {
             HorizonQAMod.LOG.warn(
@@ -124,16 +151,28 @@ public final class ClientTestRuntime {
     @SubscribeEvent
     public void clientTick(TickEvent.ClientTickEvent event) {
         if (event.phase == TickEvent.Phase.START) {
-            if (finished == null) LwjglInput.isolateInput();
+            if (finished == null && HorizonQAProperties.clientAutomationEnabled()) LwjglInput.isolateInput();
             ClientSession.tick(ClientTaskQueue.Phase.START);
             return;
         }
         if (started == 0) started = System.nanoTime();
         Minecraft mc = Minecraft.getMinecraft();
-        if (finished == null && stopRequest.isFile()) {
+        if (HorizonQAProperties.clientAutomationEnabled() && finished == null && stopRequest.isFile()) {
             failClient("CLIENT_DEADLINE", "External wall-clock deadline exceeded");
         }
         if (finished == null && ready && mc.theWorld == null) {
+            if (!HorizonQAProperties.manualSessionId()
+                .isEmpty()) {
+                running = false;
+                startupConnection = null;
+                mc.getSoundHandler()
+                    .setSoundLevel(SoundCategory.MASTER, mc.gameSettings.getSoundLevel(SoundCategory.MASTER));
+                FMLCommonHandler.instance()
+                    .bus()
+                    .unregister(this);
+                ScratchWorldMobs.INSTANCE.unregister();
+                return;
+            }
             failClient("CLIENT_WORLD_LOST", "Client world was unloaded before the test run completed");
         }
         if (finished != null) {
@@ -158,16 +197,11 @@ public final class ClientTestRuntime {
         ClientSession.tick(ClientTaskQueue.Phase.END);
     }
 
-    @SubscribeEvent
-    public void screenDrawFinished(GuiScreenEvent.DrawScreenEvent.Post event) {
-        ClientSession.screenDrawFinished(event.gui);
-    }
-
     /** Publish readiness only after the first world frame, so bootstrap does not consume test or cleanup budgets */
     @SubscribeEvent
     public void renderTick(TickEvent.RenderTickEvent event) {
         if (event.phase == TickEvent.Phase.START) {
-            LwjglInput.applyPointer();
+            if (HorizonQAProperties.clientAutomationEnabled()) LwjglInput.applyPointer();
             return;
         }
         if (ready || !launched) return;
@@ -176,10 +210,12 @@ public final class ClientTestRuntime {
     }
 
     private void launchScratchWorld(Minecraft mc) {
-        if (!HorizonQAProperties.isCi() || !HorizonQAProperties.autoRunTests()
+        boolean manual = !HorizonQAProperties.manualSessionId()
+            .isEmpty();
+        if (!manual && (!HorizonQAProperties.isCi() || !HorizonQAProperties.autoRunTests()
             || !HorizonQAProperties.stopServerAfterRun()
             || HorizonQAProperties.usesVoidWorld()
-            || HorizonQAProperties.turboMultiplier() != 1) {
+            || HorizonQAProperties.turboMultiplier() != 1)) {
             failStartup("Client tests require CI mode, world=normal, autoRun=true, stopServer=true and turbo=1");
             return;
         }
@@ -189,12 +225,15 @@ public final class ClientTestRuntime {
             failStartup("Scratch save unexpectedly exists: " + directory);
             return;
         }
-        originalGuiScale = mc.gameSettings.guiScale;
-        settingsChanged = true;
-        mc.gameSettings.guiScale = 1;
+        if (!manual) {
+            originalGuiScale = mc.gameSettings.guiScale;
+            settingsChanged = true;
+            mc.gameSettings.guiScale = 1;
+        }
         HorizonQAMod.LOG.info("CLIENT_TEST scratchWorld={}", directory.getAbsolutePath());
         WorldSettings settings = new WorldSettings(0L, WorldSettings.GameType.CREATIVE, false, false, WorldType.FLAT);
         settings.enableCommands();
+        ScratchWorldMobs.INSTANCE.register(directory);
         mc.launchIntegratedServer(save, save, settings);
     }
 
@@ -226,10 +265,11 @@ public final class ClientTestRuntime {
         if (!shutdown.isDone() && System.nanoTime() - shutdownStarted < TimeUnit.SECONDS.toNanos(5)) return;
         RunResult restored = restoreClient(
             finished,
-            this::finishSession,
+            () -> finishSession(shutdown),
             this::restoreProgressTitle,
-            LwjglInput::restoreInput,
+            () -> { if (HorizonQAProperties.clientAutomationEnabled()) LwjglInput.restoreInput(); },
             () -> mc.loadWorld(null),
+            ScratchWorldMobs.INSTANCE::unregister,
             () -> {
                 if (settingsChanged) {
                     mc.gameSettings.guiScale = originalGuiScale;
@@ -255,7 +295,7 @@ public final class ClientTestRuntime {
             .exitJava(finished.exitCode(), false);
     }
 
-    private void finishSession() {
+    static void finishSession(CompletableFuture<Void> shutdown) {
         if (!shutdown.isDone()) {
             String message = "Client teardown did not finish within the five-second shutdown budget";
             try {
@@ -270,6 +310,21 @@ public final class ClientTestRuntime {
 
     /** Attempts every shutdown action and carries restoration failures into the final process result. */
     static RunResult restoreClient(RunResult result, Runnable... actions) {
+        Throwable failure = shutdownFailures(actions);
+        return failure == null ? result
+            : result.withAdditionalIssue(
+                new IssueResult(
+                    "client:shutdown",
+                    "CLIENT_SHUTDOWN",
+                    "horizonqa.client",
+                    "shutdown",
+                    "Client shutdown failed: " + failure,
+                    "",
+                    true,
+                    ExceptionUtils.getStackTrace(failure)));
+    }
+
+    static Throwable shutdownFailures(Runnable... actions) {
         Throwable failure = null;
         for (Runnable action : actions) {
             try {
@@ -285,24 +340,20 @@ public final class ClientTestRuntime {
             }
         }
         FatalErrors.rethrow(failure);
-        return failure == null ? result
-            : result.withAdditionalIssue(
-                new IssueResult(
-                    "client:shutdown",
-                    "CLIENT_SHUTDOWN",
-                    "horizonqa.client",
-                    "shutdown",
-                    "Client shutdown failed: " + failure,
-                    "",
-                    true,
-                    ExceptionUtils.getStackTrace(failure)));
+        return failure;
     }
 
     @SubscribeEvent
     public synchronized void serverTick(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.END && ready && !startedTests && finished == null) {
             startedTests = true;
-            startTests.run();
+            try {
+                startTests.run();
+            } catch (RuntimeException | Error failure) {
+                if (HorizonQAProperties.manualSessionId()
+                    .isEmpty()) throw failure;
+                failClient("MANUAL_SETUP", ExceptionUtils.getStackTrace(failure));
+            }
         }
     }
 

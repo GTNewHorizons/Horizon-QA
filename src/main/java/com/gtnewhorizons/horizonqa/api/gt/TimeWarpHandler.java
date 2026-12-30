@@ -2,7 +2,9 @@ package com.gtnewhorizons.horizonqa.api.gt;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.function.Consumer;
 
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.WorldServer;
@@ -14,6 +16,7 @@ import com.gtnewhorizons.horizonqa.api.event.WarpStarted;
 import com.gtnewhorizons.horizonqa.api.gt.adapter.GTAdapter;
 import com.gtnewhorizons.horizonqa.internal.TestEventRecorder;
 
+import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 
 class TimeWarpHandler {
@@ -24,8 +27,13 @@ class TimeWarpHandler {
 
         WarpDiffer differ = null;
         if (recorder != null && adapter != null && watchedControllers != null && !watchedControllers.isEmpty()) {
-            differ = new WarpDiffer(world, recorder, adapter, watchedControllers);
-            differ.primeBeforeWarp();
+            if (watchedControllers.size() > 1) {
+                watchedControllers = new ArrayList<>(new LinkedHashSet<>(watchedControllers));
+            }
+            // Validate watched controllers at warp start even when recording is disabled.
+            WarpDiffer watches = new WarpDiffer(world, recorder, adapter);
+            watches.primeBeforeWarp(watchedControllers);
+            if (TestEventRecorder.isEnabled()) differ = watches;
         }
         if (recorder != null) {
             final int watched = watchedControllers == null ? 0 : watchedControllers.size();
@@ -37,22 +45,21 @@ class TimeWarpHandler {
                     watched));
         }
 
+        var beforeTick = recipeObserver(stopCondition, differ, false);
+        var afterTick = recipeObserver(stopCondition, differ, true);
         int simulated = 0;
-        String stopReason = "completed";
+        String stopReason = stopCondition == null ? "completed" : "timeout";
         for (int t = 0; t < maxTicks; t++) {
             if (recorder != null) recorder.clock()
                 .advance();
             if (dynamo != null) dynamo.tick();
-            tickGTRegion(world, minX, minY, minZ, maxX, maxY, maxZ);
+            tickGTRegion(world, minX, minY, minZ, maxX, maxY, maxZ, adapter, beforeTick, afterTick);
             simulated++;
             if (differ != null) differ.onTickEnd();
             if (stopCondition != null && stopCondition.shouldStop()) {
                 stopReason = "predicate";
                 break;
             }
-        }
-        if (simulated == maxTicks && stopCondition != null) {
-            stopReason = "timeout";
         }
         if (recorder != null) {
             final int s = simulated;
@@ -100,19 +107,35 @@ class TimeWarpHandler {
         return result;
     }
 
-    private static void tickGTRegion(WorldServer world, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+    private static Consumer<IMetaTileEntity> recipeObserver(StopCondition stopCondition, WarpDiffer differ,
+        boolean afterTick) {
+        if (stopCondition == null && differ == null) return null;
+        return controller -> {
+            if (stopCondition != null) stopCondition.observeController(controller, afterTick);
+            if (differ != null) differ.observeController(controller, afterTick);
+        };
+    }
+
+    private static void tickGTRegion(WorldServer world, int minX, int minY, int minZ, int maxX, int maxY, int maxZ,
+        GTAdapter adapter, Consumer<IMetaTileEntity> beforeTick, Consumer<IMetaTileEntity> afterTick) {
 
         List<TileEntity> gtTileEntities = collectGTTileEntities(world, minX, minY, minZ, maxX, maxY, maxZ);
 
         for (TileEntity te : gtTileEntities) {
             if (!te.isInvalid()) {
+                // Only the tile driving a recipe can account for a missing final tick of progress.
+                IGregTechTileEntity tile = (IGregTechTileEntity) te;
+                if (beforeTick != null) adapter.forEachRecipeController(tile, beforeTick);
                 te.updateEntity();
+                if (afterTick != null && !te.isInvalid()) adapter.forEachRecipeController(tile, afterTick);
             }
         }
     }
 
     @FunctionalInterface
     interface StopCondition {
+
+        default void observeController(IMetaTileEntity controller, boolean afterTick) {}
 
         boolean shouldStop();
     }

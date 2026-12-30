@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 
 import com.gtnewhorizons.horizonqa.HorizonQAProperties;
 import com.gtnewhorizons.horizonqa.client.ClientSession;
+import com.gtnewhorizons.horizonqa.client.ClientTestRuntime;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 
@@ -21,7 +22,7 @@ public abstract class MixinEntityRenderer {
         at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiScreen;drawScreen(IIF)V"))
     private void horizonqa$observeScreenDraw(GuiScreen screen, int x, int y, float ticks, Operation<Void> original) {
         original.call(screen, x, y, ticks);
-        if (HorizonQAProperties.clientTestsEnabled()) ClientSession.screenDrawn(screen);
+        if (HorizonQAProperties.clientAutomationEnabled()) ClientSession.screenDrawn(screen);
     }
 
     @WrapOperation(
@@ -31,6 +32,6 @@ public abstract class MixinEntityRenderer {
             target = "Lnet/minecraft/client/settings/GameSettings;pauseOnLostFocus:Z",
             opcode = Opcodes.GETFIELD))
     private boolean horizonqa$keepInactiveTestWindowRunning(GameSettings settings, Operation<Boolean> original) {
-        return original.call(settings) && !HorizonQAProperties.clientTestsEnabled();
+        return original.call(settings) && !ClientTestRuntime.isRunning();
     }
 }

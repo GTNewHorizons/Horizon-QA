@@ -190,7 +190,9 @@ public final class ReportedRun {
         mode = HorizonQAProperties.modeName();
         junitReportFile = HorizonQAProperties.junitReportFile();
         statusReportFile = HorizonQAProperties.statusReportFile();
-        exitWhenComplete = HorizonQAProperties.stopServerAfterRun() || HorizonQAProperties.hasModeError();
+        exitWhenComplete = HorizonQAProperties.stopServerAfterRun() || HorizonQAProperties.hasModeError()
+            || (HorizonQAProperties.clientTestsEnabled() && MinecraftServer.getServer()
+                .isDedicatedServer());
 
         List<IssueResult> pathIssues = ReportPathPreflight.check(junitReportFile, statusReportFile);
         if (!pathIssues.isEmpty()) {
@@ -211,12 +213,12 @@ public final class ReportedRun {
 
         // Batch setup runs in the first START phase, before the world tick. Instances created here receive their
         // first START callback in this phase; batches created from an END completion begin on the next START.
-        runner.scheduleOnFirstTick(() -> runBatchSafely(0));
+        runner.scheduleOnFirstTick(() -> runSafely(() -> runBatch(0)));
     }
 
-    private void runBatchSafely(int idx) {
+    private void runSafely(Runnable action) {
         try {
-            runBatch(idx);
+            action.run();
         } catch (RuntimeException e) {
             abortAndFinish("Reported run failed during batch execution", e, true);
         } catch (Error e) {
@@ -265,20 +267,54 @@ public final class ReportedRun {
             return;
         }
 
-        List<FixturePreparation.Result> prepared;
+        List<FixturePreparation.Plan> plans;
         try {
-            prepared = fixturePreparation.prepare(world, batch.tests);
+            plans = fixturePreparation.reserve(world, batch.tests);
         } catch (GameTestInfrastructureException e) {
-            IssueResult rootIssue = fixturePreparationIssue(batch.name, batch.tests.size(), e);
-            issues.add(rootIssue);
-            for (CaseResult skippedCase : skippedCasesForIssue(batch.tests, rootIssue, CaseResult.TEMPLATE_ERROR)) {
-                resultEntries.add(ResultEntry.result(skippedCase));
+            IssueResult issue = fixturePreparationIssue(batch.name, batch.tests.size(), e);
+            issues.add(issue);
+            for (CaseResult skipped : skippedCasesForIssue(batch.tests, issue, CaseResult.TEMPLATE_ERROR)) {
+                resultEntries.add(ResultEntry.result(skipped));
             }
             invokeOwedAfterHooks();
             runNextBatchOrFinish(idx);
             return;
         }
+        runCases(idx, world, plans, 0);
+    }
 
+    private void runCases(int idx, WorldServer world, List<FixturePreparation.Plan> plans, int index) {
+        boolean client = HorizonQAProperties.clientTestsEnabled() || MultiplayerFiles.server();
+        // Client teardown removes living mobs, so place the next fixture only afterwards
+        while (index < plans.size()) {
+            int next = client ? index + 1 : plans.size();
+            List<GameTestInstance> instances = prepare(world, plans.subList(index, next));
+            index = next;
+            if (instances.isEmpty()) continue;
+            runner.run(instances, () -> {
+                if (client && instances.get(0)
+                    .getCleanupFailureCause() != null) {
+                    abortAndFinish(
+                        "Client teardown failed",
+                        instances.get(0)
+                            .getCleanupFailureCause(),
+                        true);
+                    return;
+                }
+                runSafely(() -> runCases(idx, world, plans, next));
+            });
+            for (GameTestInstance instance : instances) {
+                resultEntries.add(ResultEntry.instance(instance));
+                instance.start(world);
+            }
+            return;
+        }
+        invokeOwedAfterHooks();
+        runNextBatchOrFinish(idx);
+    }
+
+    private List<GameTestInstance> prepare(WorldServer world, List<FixturePreparation.Plan> selected) {
+        List<FixturePreparation.Result> prepared = FixturePreparation.preparePlans(world, selected);
         List<GameTestInstance> batchInstances = new ArrayList<>(prepared.size());
         for (FixturePreparation.Result result : prepared) {
             if (!result.isReady()) {
@@ -297,45 +333,16 @@ public final class ReportedRun {
             batchInstances.add(inst);
         }
 
-        if (HorizonQAProperties.clientTestsEnabled()) {
-            runClientTest(batchInstances, 0, idx, world);
-            return;
-        }
-        runner.run(batchInstances, () -> {
-            invokeOwedAfterHooks();
-            runNextBatchOrFinish(idx);
-        });
-        for (GameTestInstance instance : batchInstances) {
-            resultEntries.add(ResultEntry.instance(instance));
-            instance.start(world);
-        }
+        return batchInstances;
     }
 
     private void runNextBatchOrFinish(int idx) {
         int next = idx + 1;
         if (next < batches.size()) {
-            runBatchSafely(next);
+            runSafely(() -> runBatch(next));
         } else {
             finish(true, exitWhenComplete);
         }
-    }
-
-    private void runClientTest(List<GameTestInstance> instances, int index, int batchIndex, WorldServer world) {
-        if (index == instances.size()) {
-            invokeOwedAfterHooks();
-            runNextBatchOrFinish(batchIndex);
-            return;
-        }
-        GameTestInstance instance = instances.get(index);
-        runner.run(Collections.singletonList(instance), () -> {
-            if (instance.getCleanupFailureCause() != null) {
-                abortAndFinish("Client teardown failed", instance.getCleanupFailureCause(), true);
-                return;
-            }
-            runClientTest(instances, index + 1, batchIndex, world);
-        });
-        resultEntries.add(ResultEntry.instance(instance));
-        instance.start(world);
     }
 
     private void abortAndFinish(String message, Throwable cause, boolean allowExit) {

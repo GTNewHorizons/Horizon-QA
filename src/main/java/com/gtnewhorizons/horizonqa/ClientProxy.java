@@ -1,8 +1,12 @@
 package com.gtnewhorizons.horizonqa;
 
+import net.minecraftforge.client.event.GuiScreenEvent;
 import net.minecraftforge.common.MinecraftForge;
 
+import com.gtnewhorizons.horizonqa.client.ClientSession;
+import com.gtnewhorizons.horizonqa.client.MultiplayerClientRuntime;
 import com.gtnewhorizons.horizonqa.internal.InteractiveTestSession;
+import com.gtnewhorizons.horizonqa.internal.MultiplayerFiles;
 import com.gtnewhorizons.horizonqa.visual.GameTestOverlayRenderer;
 import com.gtnewhorizons.horizonqa.visual.SelectionOutlineClientRenderer;
 import com.gtnewhorizons.horizonqa.visual.VisualManager;
@@ -13,6 +17,7 @@ import com.gtnewhorizons.horizonqa.visual.editor.WandFreecamController;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 
 public class ClientProxy extends CommonProxy {
 
@@ -21,13 +26,17 @@ public class ClientProxy extends CommonProxy {
     @Override
     public void init(FMLInitializationEvent event) {
         super.init(event);
-        if (HorizonQAProperties.clientTestsEnabled()) {
+        if (MultiplayerFiles.client()) {
+            FMLCommonHandler.instance()
+                .bus()
+                .register(new MultiplayerClientRuntime());
+        } else if (HorizonQAProperties.clientTestsEnabled()) {
             clientTests = new com.gtnewhorizons.horizonqa.client.ClientTestRuntime(() -> startTests(null));
             FMLCommonHandler.instance()
                 .bus()
                 .register(clientTests);
-            MinecraftForge.EVENT_BUS.register(clientTests);
         }
+        if (HorizonQAProperties.clientAutomationEnabled()) MinecraftForge.EVENT_BUS.register(this);
         if (!HorizonQAProperties.interactiveFeaturesEnabled()) return;
         WandLabelInput.registerKeyBinding();
         WandFreecamController.registerKeyBinding();
@@ -43,6 +52,11 @@ public class ClientProxy extends CommonProxy {
         MinecraftForge.EVENT_BUS.register(new WandHudOverlay());
         MinecraftForge.EVENT_BUS.register(new WandLabelRenderer());
         InteractiveTestSession.onClearAllCallback = VisualManager::clearAll;
+    }
+
+    @SubscribeEvent
+    public void screenDrawFinished(GuiScreenEvent.DrawScreenEvent.Post event) {
+        ClientSession.screenDrawFinished(event.gui);
     }
 
     @Override

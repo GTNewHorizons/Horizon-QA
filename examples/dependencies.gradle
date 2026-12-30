@@ -21,4 +21,5 @@ dependencies {
     reobfJarConfiguration("curse.maven:cofh-core-69162:2388750")
     runtimeOnlyNonPublishable("com.github.GTNewHorizons:AppleCore:3.3.10:dev")
     runtimeOnlyNonPublishable("com.github.GTNewHorizons:Hodgepodge:2.7.134:dev")
+    runtimeOnlyNonPublishable("com.github.GTNewHorizons:GTNHExtLib:1.0.6")
 }

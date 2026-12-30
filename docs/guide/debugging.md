@@ -25,7 +25,7 @@ For each failed `<testcase>`:
 [t=    0] [energy     ] EU supply job: 1920 EU/t × 1 A for 900t into TestPos{x=259, y=64, z=258}
 [t=    0] [lifecycle  ] Time-warp started (maxTicks=900, watching 1 controller(s))
 [t=  900] [lifecycle  ] Time-warp finished after 900 simulated tick(s) (timeout)
-[t=  900] [failure    ] Assertion failed: Machine never started processing within 900 ticks
+[t=  900] [failure    ] Assertion failed at TestPos{x=258, y=64, z=258}: Machine at TestPos{x=258, y=64, z=258} never started processing after 900 simulated ticks (maxTicks=900, started=false, last progress=unavailable). Check recipe inputs, energy supply and maintenance.
 ```
 
 Read it like a flight recorder: the fixture formed, an input was inserted, and virtual supply was scheduled, but no `RecipeStarted` event appeared during the watched warp. Check the complete recipe inputs, circuit, maintenance flags, and whether the supplied duration covers the attempted run. The full emitted catalog is in [Test event log](../reference/events.md).
@@ -37,7 +37,8 @@ Read it like a flight recorder: the fixture formed, an input was inserted, and v
 | What you see                                                        | Likely cause                                              | Next step                                                                  |
 |---------------------------------------------------------------------|-----------------------------------------------------------|-----------------------------------------------------------------------------|
 | `runRecipe` says the machine never started; no `RecipeStarted`     | Recipe did not become active: inputs, circuit, maintenance, or supply | Compare inserted resources with the recipe and verify maintenance plus supply duration |
-| `RecipeAborted` with a reason id                                    | GT rejected the running recipe                            | The reason is the raw `CheckRecipeResult` id (`item_output_full`, `power_overflow`, …) |
+| `runRecipe` says the machine is still active                         | The budget expired during processing                     | Compare the last progress with the duration and check for back-to-back recipes |
+| `RecipeAborted` with a reason                                       | The recipe stopped early                                 | Check the shutdown key (such as `power_loss`) or the fallback `CheckRecipeResult` ID |
 | `MachineExploded`                                                   | The watched controller tile disappeared                   | Inspect preceding events and the machine's real safety logic; the event cause is currently `UNKNOWN` |
 | `EUBufferOverflow`                                                  | A supply job pushed again after the buffer was already full | Reduce supply duration or rate if the extra pushes are not intentional     |
 | No `MachineFormed`; `StructureCheckRan` present                     | Template incomplete, altered, or rotation-sensitive       | Re-export the template; try `rotation = 0` to isolate                       |

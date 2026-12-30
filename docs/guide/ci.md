@@ -60,6 +60,16 @@ Modes are presets. Override specific behavior when the workflow needs it:
 
 ## Report files
 
+For isolated dedicated-server runs with automatic cleanup and retention, use the [portable test supervisor](client-tools.md#isolated-dedicated-server-runs):
+
+```sh
+./gradlew -p /path/to/unpacked/scripts/client-tests runServerTests \
+    --project-root "$PWD" --server-task :runServer \
+    --tests mymod:MachineTests --accept-eula
+```
+
+It uses the same storage policy as client tests, including `--keep-runtime-files`, `--retained-runs` and repository defaults. Ordinary direct `runServer` commands below retain their caller-managed working directory.
+
 By default reports are written in the server process working directory:
 
 ```text
@@ -104,7 +114,7 @@ Relative paths resolve from the Minecraft server process working directory, whic
 
 Required assertion failures and timeouts are emitted as `<failure>`. Infrastructure problems known before JUnit writing, such as cleanup, template, configuration, selection, and report-path failures, are emitted as `<error>`. Optional failures and intentional skips are emitted as `<skipped>` so JUnit publishers can show them without failing the suite aggregate. Intentional skips put their reason in the element's `message` attribute.
 
-Reports are attempted once in order: console, status JSON, then JUnit XML. A report-sink failure is added to the run result for later sinks and the process exit code, so JUnit describes any earlier reporting failure. If JUnit itself fails, no JUnit artifact can describe that failure.
+Horizon-QA writes the console and JUnit reports before publishing the final status JSON. If JUnit cannot be written, the JSON records the reporting error and exit code 2. If the final JSON cannot be written, HQA records that error in the surviving JUnit report and requests exit code 2.
 
 JUnit uses actual elapsed time rather than `ticks / 20`. Its suite time is measured independently and is not the sum of test durations. Unavailable measurements use `time="0.000"` with an explicit `wallTimeState=unavailable` marker. This placeholder does not mean an observed zero-duration test. Partial measurements retain their state in report metadata.
 
@@ -182,6 +192,82 @@ optional `parameters` for a parameterized case, optional `output` lines, optiona
 Per-test `timeSeconds` means simulated seconds (`ticks / 20`). Use `wallTimeSeconds` for occupied real time. The per-test `output` array contains the same parameter, warning, and ordered event
 lines used for JUnit `<system-out>`; the field is omitted when there is no output. Schema version `2` added the
 `skipped` count, the per-test `skipped` status, and `skipReason` / `skipType`.
+
+### Failure diagnostics
+
+Schema 5 reports may include `tests[].failure.diagnostic` alongside `message`, `type` and `stackTrace`. Check for the object before reading its `code`. Earlier schema 5 reports and failures without structured facts omit it. Successful cases have no `failure`. The diagnostic does not change the case status, JUnit outcome or exit code.
+
+Run `-Dhorizonqa.tests=horizonqaexamples:FailureDiagnosticTests` to check the captured facts and distinguish final-tick completion from power loss. The suite also produces the four intentional optional failures shown below. In a Gradle launch, pass each property through its own `--mcJvmArgs`.
+
+#### Exact inventory counts
+
+`ITEM_COUNT_MISMATCH` reports the numeric `expected` and `actual` totals across all slots, the item registry name in `item` when registered, and the item damage value in `metadata`. Matching includes NBT. The label overload preserves the supplied string in `target`.
+
+```json title="countByLabel"
+{
+  "code": "ITEM_COUNT_MISMATCH",
+  "position": { "x": 1, "y": 0, "z": 2 },
+  "target": "output_bus",
+  "item": "minecraft:iron_ingot",
+  "metadata": 0,
+  "expected": 4,
+  "actual": 0,
+  "stepIndex": 1,
+  "recentEvents": [
+    { "type": "StructurePlaced", "tick": 0 },
+    { "type": "TestStarted", "tick": 0 },
+    { "type": "SequenceStepStarted", "tick": 1 }
+  ]
+}
+```
+
+Coordinates and `TestPos` identify the inventory by `position` alone. This example and the two machine samples use `-Dhorizonqa.events=off`.
+
+```json title="countByPosition"
+{
+  "code": "ITEM_COUNT_MISMATCH",
+  "position": { "x": 1, "y": 0, "z": 2 },
+  "item": "minecraft:dye",
+  "metadata": 4,
+  "expected": 2,
+  "actual": 0
+}
+```
+
+#### Machine deadlines
+
+`elapsedTicks` counts simulated ticks spent in the helper call. These helper assertions produce `failed` cases. The separate test-wide deadline produces `timedOut`. When `runRecipe` observes no startup, there is no active recipe to measure.
+
+```json title="neverStarted"
+{
+  "code": "MACHINE_NEVER_STARTED",
+  "position": { "x": 1, "y": 0, "z": 0 },
+  "started": false,
+  "elapsedTicks": 10
+}
+```
+
+When `runRecipe` or `runUntilMachineIdle` reaches its deadline with the controller still active, `progressTicks` and `durationTicks` describe the current recipe. If a second recipe starts immediately, `runRecipe` keeps the original deadline and reports progress for that second recipe. A measured zero is preserved. Unknown observations are omitted.
+
+With a zero-tick budget, `runRecipe` reports the controller state observed on entry and sets `elapsedTicks` to `0`. Finishing on the last allowed tick succeeds. If the recipe aborts or the controller is lost or replaced, `runRecipe` reports the specific failure without a timeout diagnostic.
+
+```json title="stillRunning"
+{
+  "code": "MACHINE_STILL_RUNNING",
+  "position": { "x": 1, "y": 0, "z": 0 },
+  "started": true,
+  "elapsedTicks": 10,
+  "progressTicks": 9,
+  "durationTicks": 450
+}
+```
+
+#### Position, steps and recent events
+
+- `position` uses test-local coordinates after rotation for the inventory or controller.
+- When a sequence step causes the reported failure or timeout, `stepIndex` matches the one-based `index` in the same case's `steps` array. Use that entry for its label, phase, attempts and source. A retrying wait reports its last assertion. Cleanup diagnostics omit `stepIndex` even if an earlier step failed.
+- When a cleanup error takes precedence, only that error can supply the diagnostic. The original execution failure remains in `stackTrace`.
+- `recentEvents` contains up to **eight** recent events in emission order. The snapshot is taken when the assertion fails, even during cleanup. Each entry has the event record's simple name in `type` and its [logical tick](../reference/events.md#line-format-and-clock) in `tick`. The array is omitted when empty or recording is off. The full recorded trace remains in `output` and JUnit `<system-out>`.
 
 ## Wall-time measurement and progress
 
@@ -328,4 +414,4 @@ instructions above instead.
 
 ## Client automation
 
-Use the [client test guide](client-tests.md) to author real-client scenarios and run them through the existing Gradle task. Integrated clients use the same selectors, result protocol and required/optional failure policy described on this page.
+Use the [client test guide](client-tests.md) to author real-client scenarios and the [portable client tools](client-tools.md) to launch and verify them. Integrated clients use the same selectors, result protocol and required/optional failure policy described on this page.

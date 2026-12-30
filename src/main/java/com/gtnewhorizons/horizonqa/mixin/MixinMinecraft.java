@@ -21,6 +21,7 @@ import com.gtnewhorizons.horizonqa.client.ClientTaskQueue.Phase;
 import com.gtnewhorizons.horizonqa.client.ClientTestRuntime;
 import com.gtnewhorizons.horizonqa.client.LwjglInput;
 import com.gtnewhorizons.horizonqa.internal.FatalErrors;
+import com.gtnewhorizons.horizonqa.internal.MultiplayerFiles;
 import com.gtnewhorizons.horizonqa.internal.ReportedRun;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -43,7 +44,7 @@ public abstract class MixinMinecraft {
     @Inject(method = "displayGuiScreen", at = @At("HEAD"))
     private void horizonqa$prepareScreenChange(GuiScreen requested, CallbackInfo ci) {
         ClientTestRuntime.recordStartupScreenChange(requested);
-        if (!HorizonQAProperties.clientTestsEnabled() || !(requested instanceof GuiIngameMenu)) return;
+        if (!ClientTestRuntime.isRunning() || !(requested instanceof GuiIngameMenu)) return;
         Minecraft mc = Minecraft.getMinecraft();
         ClientSession.recordLifecycleDiagnostic(
             "pauseScreenRequested previous=" + (mc.currentScreen == null ? "<none>"
@@ -73,20 +74,20 @@ public abstract class MixinMinecraft {
             target = "Lnet/minecraft/client/Minecraft;currentScreen:Lnet/minecraft/client/gui/GuiScreen;",
             opcode = Opcodes.PUTFIELD))
     private void horizonqa$changeScreen(Minecraft mc, GuiScreen next, Operation<Void> original) {
-        if (HorizonQAProperties.clientTestsEnabled()) LwjglInput.screenChanging(next);
+        if (HorizonQAProperties.clientAutomationEnabled()) LwjglInput.screenChanging(next);
         original.call(mc, next);
     }
 
     @Inject(method = "setIngameFocus", at = @At("HEAD"), cancellable = true)
     private void horizonqa$leaveNativeCursorAlone(CallbackInfo ci) {
-        if (HorizonQAProperties.clientTestsEnabled()) ci.cancel();
+        if (HorizonQAProperties.clientAutomationEnabled()) ci.cancel();
     }
 
     @WrapOperation(
         method = "runGameLoop",
         at = @At(value = "FIELD", target = "Lnet/minecraft/client/Minecraft;isGamePaused:Z", opcode = Opcodes.PUTFIELD))
     private void horizonqa$keepClientAndServerTicking(Minecraft mc, boolean paused, Operation<Void> original) {
-        original.call(mc, paused && !HorizonQAProperties.clientTestsEnabled());
+        original.call(mc, paused && !ClientTestRuntime.isRunning());
     }
 
     @Inject(
@@ -98,7 +99,7 @@ public abstract class MixinMinecraft {
 
     @WrapMethod(method = "runGameLoop")
     private void horizonqa$gameLoop(Operation<Void> original) {
-        if (!HorizonQAProperties.clientTestsEnabled()) {
+        if (!HorizonQAProperties.clientAutomationEnabled()) {
             original.call();
             return;
         }
@@ -107,7 +108,7 @@ public abstract class MixinMinecraft {
             LwjglInput.withInputIsolation(original::call);
         } catch (RuntimeException | Error error) {
             horizonqa$rethrowFatal(error);
-            if (!ClientSession.failActive(error)) throw error;
+            if (MultiplayerFiles.client() || !ClientSession.failActive(error)) throw error;
             try {
                 Minecraft.getMinecraft()
                     .displayGuiScreen(null);
@@ -122,7 +123,7 @@ public abstract class MixinMinecraft {
     @Unique
     private static void horizonqa$rethrowFatal(Throwable error) {
         if (FatalErrors.isFatal(error)) {
-            if (HorizonQAProperties.clientTestsEnabled()) ReportedRun.clientCrashed(error);
+            if (ClientTestRuntime.isRunning()) ReportedRun.clientCrashed(error);
             throw (Error) error;
         }
     }

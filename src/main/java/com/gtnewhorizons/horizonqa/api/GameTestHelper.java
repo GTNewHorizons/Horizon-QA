@@ -1,9 +1,15 @@
 package com.gtnewhorizons.horizonqa.api;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletionStage;
 import java.util.function.BooleanSupplier;
@@ -28,8 +34,10 @@ import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.IFluidHandler;
 
+import com.gtnewhorizons.horizonqa.HorizonQAProperties;
 import com.gtnewhorizons.horizonqa.api.event.EventLog;
 import com.gtnewhorizons.horizonqa.api.gt.GTNHGameTestHelper;
+import com.gtnewhorizons.horizonqa.internal.FixtureEntities;
 import com.gtnewhorizons.horizonqa.internal.GameTestInstance;
 import com.gtnewhorizons.horizonqa.internal.GameTestSequence;
 import com.mojang.authlib.GameProfile;
@@ -54,6 +62,7 @@ public class GameTestHelper {
     private final int originX;
     private final int originY;
     private final int originZ;
+    private final Set<String> artifacts = new HashSet<>();
     private GTNHGameTestHelper gtnh;
 
     public GameTestHelper(GameTestInstance instance, WorldServer world, int originX, int originY, int originZ) {
@@ -203,6 +212,33 @@ public class GameTestHelper {
     /** Adds a diagnostic line to this test's report. Call only from the server test thread */
     public void recordDiagnostic(String message) {
         instance.addDiagnostic(message);
+    }
+
+    /**
+     * Returns where this test should write a file that must outlive the run, such as measurements or a data dump.
+     * The file belongs to this test and lies in {@code artifacts/<test id>/} next to the reports. Its path is added
+     * to the test's report. This method creates the directory but not the file.
+     *
+     * <p>
+     * Don't write such files by a relative path. They end up in the game directory, which the portable launcher
+     * removes after the run. Call only from the server test thread.
+     *
+     * @param name simple file name of letters, digits, dots, dashes and underscores, such as {@code "energy.csv"}
+     */
+    public File artifact(String name) {
+        if (name == null || !name.matches("[a-zA-Z0-9][a-zA-Z0-9._-]*")) {
+            throw new IllegalArgumentException("Artifact must be a simple file name: " + name);
+        }
+        File file = new File(HorizonQAProperties.artifactDirectory(getTestId()), name);
+        try {
+            Files.createDirectories(
+                file.getParentFile()
+                    .toPath());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot create the artifact directory for " + file, e);
+        }
+        if (artifacts.add(name)) recordDiagnostic("artifact=" + file);
+        return file;
     }
 
     /**
@@ -1139,7 +1175,7 @@ public class GameTestHelper {
     public <T extends Entity> T spawnEntity(T entity, double x, double y, double z) {
         entity.dimension = world.provider.dimensionId;
         entity.setPosition(originX + x, originY + y, originZ + z);
-        if (!world.spawnEntityInWorld(entity)) {
+        if (!FixtureEntities.spawn(world, entity)) {
             String entityType = entityTypeName(entity.getClass());
             throw new GameTestAssertException(
                 "World refused to spawn " + entityType + " at (" + x + "," + y + "," + z + ")",
@@ -1322,13 +1358,26 @@ public class GameTestHelper {
     /**
      * Assert that exactly {@code expectedCount} items matching {@code template} exist across the inventory at
      * test-local position. The template's stack size is ignored and {@code expectedCount} may be zero.
+     * A mismatch reports the item registry name, metadata, position and both counts.
      */
     public void assertInventoryCount(int x, int y, int z, ItemStack template, long expectedCount) {
+        assertInventoryCount(null, x, y, z, template, expectedCount);
+    }
+
+    private void assertInventoryCount(String label, int x, int y, int z, ItemStack template, long expectedCount) {
         if (expectedCount < 0) {
             throw new IllegalArgumentException("expectedCount must be >= 0, got " + expectedCount);
         }
         long actualCount = countItems(x, y, z, template);
         if (actualCount != expectedCount) {
+            String item = Item.itemRegistry.getNameForObject(template.getItem());
+            int metadata = template.getItemDamage();
+            FailureDiagnostic.ItemCountMismatch mismatch = new FailureDiagnostic.ItemCountMismatch(
+                label,
+                item,
+                metadata,
+                expectedCount,
+                actualCount);
             throw new GameTestAssertException(
                 "Inventory at (" + x
                     + ","
@@ -1340,8 +1389,11 @@ public class GameTestHelper {
                     + "x "
                     + template.getDisplayName()
                     + " but found "
-                    + actualCount,
-                absolute(x, y, z));
+                    + actualCount
+                    + (label == null ? "" : " at '" + label + "'")
+                    + (item == null ? "" : " (" + item + ", metadata=" + metadata + ")"),
+                absolute(x, y, z),
+                new FailureDiagnostic(TestPos.at(x, y, z), mismatch, getRecorder()));
         }
     }
 
@@ -1352,9 +1404,10 @@ public class GameTestHelper {
         assertInventoryCount(pos.x(), pos.y(), pos.z(), template, expectedCount);
     }
 
-    /** Assert an exact matching item count in the inventory at the named structure position. */
+    /** Assert an exact matching item count, preserving the label as the diagnostic target. */
     public void assertInventoryCount(String label, ItemStack template, long expectedCount) {
-        assertInventoryCount(pos(label), template, expectedCount);
+        TestPos pos = pos(label);
+        assertInventoryCount(label, pos.x(), pos.y(), pos.z(), template, expectedCount);
     }
 
     /**
