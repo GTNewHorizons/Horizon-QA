@@ -46,6 +46,9 @@ import gregtech.common.tileentities.machines.multi.turbines.MTELargeTurbineSteam
 @GameTestHolder(ExamplesMod.MODID)
 public class RunRecipeTests {
 
+    private static final String CONTROLLER = "controller";
+    private static final String AFTER_CONTROLLER = "after_controller";
+    private static final String PLANT = "plant";
     private static final int DURATION = 200;
 
     private RunRecipeTests() {}
@@ -112,7 +115,7 @@ public class RunRecipeTests {
     public static void duplicateWatchReportsEachFinishOnce(GameTestHelper helper) {
         Multiblock ebf = furnace(helper, 2, 500);
         int budget = ticksToCompletion(helper, ebf) + DURATION;
-        TestPos controller = helper.absolute("controller");
+        TestPos controller = helper.absolute(CONTROLLER);
         helper.gtnh()
             .fastForwardTicks(budget, Arrays.asList(controller, controller));
         assertWarp(helper, budget, "completed");
@@ -136,7 +139,7 @@ public class RunRecipeTests {
         helper.assertEquals(0, ebf.progress());
         FailureDiagnostic diagnostic = failure.diagnostic();
         if (diagnostic == null) throw failure;
-        helper.assertEquals(helper.pos("controller"), diagnostic.position());
+        helper.assertEquals(helper.pos(CONTROLLER), diagnostic.position());
         helper.assertEquals(new FailureDiagnostic.MachineTimeout(true, budget, 0, DURATION), diagnostic.details());
         helper.assertTrue(
             failure.getMessage()
@@ -172,10 +175,10 @@ public class RunRecipeTests {
     public static void reenableAfterLastTickPowerLoss(GameTestHelper helper) {
         Multiblock ebf = unpoweredOnLastTick(helper);
         var gtnh = helper.gtnh();
-        var tile = gtnh.gtTile(helper.pos("controller"));
-        var controller = gtnh.multiBlockController(helper.pos("controller"));
+        var tile = gtnh.gtTile(helper.pos(CONTROLLER));
+        var controller = gtnh.multiBlockController(helper.pos(CONTROLLER));
         controller.setPowerfailEventCreationStatus(false);
-        GameTestAssertException failure = runWithTrigger(helper, ebf, 1, helper.pos("after_controller"), () -> {
+        GameTestAssertException failure = runWithTrigger(helper, ebf, 1, helper.pos(AFTER_CONTROLLER), () -> {
             if (tile.wasShutdown()) {
                 helper.assertEquals(ShutDownReasonRegistry.POWER_LOSS, tile.getLastShutDownReason());
                 controller.enableWorking();
@@ -229,7 +232,7 @@ public class RunRecipeTests {
         helper.assertEquals(
             2L,
             gtnh.adapter()
-                .getRecipesDone(gtnh.multiBlockController(helper.pos("controller"))));
+                .getRecipesDone(gtnh.multiBlockController(helper.pos(CONTROLLER))));
         ebf.outputs()
             .assertContains(
                 ItemMatcher.of(Materials.Gold.getIngots(1))
@@ -250,7 +253,7 @@ public class RunRecipeTests {
     }
 
     private static void interruptBeforeCompletion(GameTestHelper helper, int duration, int progress, int completed) {
-        interruptBeforeCompletion(helper, duration, progress, completed, helper.pos("after_controller"), false);
+        interruptBeforeCompletion(helper, duration, progress, completed, helper.pos(AFTER_CONTROLLER), false);
     }
 
     private static void interruptBeforeCompletion(GameTestHelper helper, int duration, int progress, int completed,
@@ -262,8 +265,8 @@ public class RunRecipeTests {
                 .insert(Materials.Lead.getDust(1));
         }
         var gtnh = helper.gtnh();
-        var controller = gtnh.multiBlockController(helper.pos("controller"));
-        var tile = gtnh.gtTile(helper.pos("controller"));
+        var controller = gtnh.multiBlockController(helper.pos(CONTROLLER));
+        var tile = gtnh.gtTile(helper.pos(CONTROLLER));
         var gt = gtnh.adapter();
         controller.setPowerfailEventCreationStatus(false);
         boolean[] interrupted = { false };
@@ -316,7 +319,7 @@ public class RunRecipeTests {
 
     private static void assertPowerLoss(GameTestHelper helper, Multiblock ebf, int budget, int completed) {
         helper.gtnh()
-            .multiBlockController(helper.pos("controller"))
+            .multiBlockController(helper.pos(CONTROLLER))
             .setPowerfailEventCreationStatus(false);
         GameTestAssertException failure = helper
             .assertThrows(GameTestAssertException.class, () -> ebf.runRecipe(budget));
@@ -349,11 +352,7 @@ public class RunRecipeTests {
 
     @GameTest(template = "backfiller", batch = "run_recipe")
     public static void backfillerShutsDownAfterCompletingJob(GameTestHelper helper) {
-        IGregTechTileEntity tile = placeMachine(
-            helper,
-            "controller",
-            ItemList.ConcreteBackfiller1,
-            ForgeDirection.NORTH);
+        IGregTechTileEntity tile = placeMachine(helper, CONTROLLER, ItemList.ConcreteBackfiller1, ForgeDirection.NORTH);
         MTEConcreteBackfiller1 machine = (MTEConcreteBackfiller1) tile.getMetaTileEntity();
         machine.construct(new ItemStack(Blocks.stone), false);
         placeMachine(helper, "maintenance_hatch", ItemList.Hatch_Maintenance, ForgeDirection.NORTH);
@@ -367,7 +366,7 @@ public class RunRecipeTests {
         tile.setInventorySlotContents(1, GTModHandler.getIC2Item("miningPipe", 4));
 
         Multiblock backfiller = helper.gtnh()
-            .multiblock(helper.pos("controller"));
+            .multiblock(helper.pos(CONTROLLER));
         backfiller.assertFormed();
         backfiller.fixMaintenance();
         backfiller.energyHatch(0)
@@ -405,12 +404,12 @@ public class RunRecipeTests {
         target.runRecipe(linkedBudget(2));
         helper.assertFalse(target.isProcessing());
         helper.assertTrue(
-            gtnh.multiblock(helper.pos("plant"))
+            gtnh.multiblock(helper.pos(PLANT))
                 .isProcessing());
         helper.assertEquals(
             0L,
             gtnh.adapter()
-                .getRecipesDone(gtnh.multiBlockController(helper.pos("controller"))));
+                .getRecipesDone(gtnh.multiBlockController(helper.pos(CONTROLLER))));
         assertRecipeEvents(helper, 2, null);
         target.outputHatch(0)
             .assertContains(GTModHandler.getDistilledWater(1400));
@@ -420,8 +419,8 @@ public class RunRecipeTests {
     @GameTest(template = "linked_purification", batch = "linked_purification")
     public static void watchPlantAndUnitInRequestOrder(GameTestHelper helper) {
         Multiblock unit = linkedUnit(helper, ForgeDirection.NORTH, 2);
-        TestPos controller = helper.absolute("controller");
-        TestPos plant = helper.absolute("plant");
+        TestPos controller = helper.absolute(CONTROLLER);
+        TestPos plant = helper.absolute(PLANT);
         int budget = ticksToCompletion(helper, unit) + MTEPurificationPlant.CYCLE_TIME_TICKS;
         helper.gtnh()
             .fastForwardTicks(budget, Arrays.asList(controller, plant, controller));
@@ -495,7 +494,7 @@ public class RunRecipeTests {
         helper.assertFalse(target.isProcessing());
         target.outputHatch(0)
             .assertContains(GTModHandler.getDistilledWater(700L * cycles));
-        assertFinishOrder(helper, Collections.singletonList(helper.absolute("controller")), cycles);
+        assertFinishOrder(helper, Collections.singletonList(helper.absolute(CONTROLLER)), cycles);
         helper.succeed();
     }
 
@@ -505,13 +504,13 @@ public class RunRecipeTests {
 
     private static IGregTechTileEntity placePlant(GameTestHelper helper, ForgeDirection facing, int cycles,
         String prefix) {
-        var plantTile = placeMachine(helper, prefix + "plant", ItemList.Machine_Multi_PurificationPlant, facing);
+        var plantTile = placeMachine(helper, prefix + PLANT, ItemList.Machine_Multi_PurificationPlant, facing);
         var plant = (MTEPurificationPlant) plantTile.getMetaTileEntity();
         plant.construct(new ItemStack(Blocks.stone), false);
         placeMachine(helper, prefix + "maintenance_hatch", ItemList.Hatch_Maintenance, facing);
         placeMachine(helper, prefix + "energy_hatch", ItemList.Hatch_Energy_UV, facing);
         var plantMachine = helper.gtnh()
-            .multiblock(helper.pos(prefix + "plant"));
+            .multiblock(helper.pos(prefix + PLANT));
         plantMachine.assertFormed();
         plantMachine.fixMaintenance();
         plantMachine.energyHatch(0)
@@ -522,7 +521,7 @@ public class RunRecipeTests {
     private static void linkUnit(GameTestHelper helper, IGregTechTileEntity plantTile) {
         var plant = (MTEPurificationPlant) plantTile.getMetaTileEntity();
         var tile = helper.gtnh()
-            .gtTile(helper.pos("controller"));
+            .gtTile(helper.pos(CONTROLLER));
         var unit = (MTEPurificationUnitFlocculation) tile.getMetaTileEntity();
         var player = helper.spawnFakePlayer("HqaPlantLink");
         int slot = player.inventory.currentItem;
@@ -540,12 +539,12 @@ public class RunRecipeTests {
     private static Multiblock linkedUnit(GameTestHelper helper, ForgeDirection facing, int cycles) {
         var gtnh = helper.gtnh();
         var plantTile = placePlant(helper, facing, cycles, "");
-        var tile = placeMachine(helper, "controller", ItemList.Machine_Multi_PurificationUnitFlocculator, facing);
+        var tile = placeMachine(helper, CONTROLLER, ItemList.Machine_Multi_PurificationUnitFlocculator, facing);
         var unit = (MTEPurificationUnitFlocculation) tile.getMetaTileEntity();
         unit.construct(new ItemStack(Blocks.stone), false);
         placeMachine(helper, "input_hatch", ItemList.Hatch_Input_EV, facing);
         placeMachine(helper, "output_hatch", ItemList.Hatch_Output_EV, facing);
-        var target = gtnh.multiblock(helper.pos("controller"));
+        var target = gtnh.multiblock(helper.pos(CONTROLLER));
         target.assertFormed();
         target.fixMaintenance();
         linkUnit(helper, plantTile);
@@ -565,7 +564,7 @@ public class RunRecipeTests {
 
     @GameTest(template = "steam_turbine", batch = "run_recipe")
     public static void turbineReportsOneFinishWhenIdle(GameTestHelper helper) {
-        var tile = placeMachine(helper, "controller", ItemList.SteamTurbine, ForgeDirection.NORTH);
+        var tile = placeMachine(helper, CONTROLLER, ItemList.SteamTurbine, ForgeDirection.NORTH);
         MTELargeTurbineSteam turbine = (MTELargeTurbineSteam) tile.getMetaTileEntity();
         turbine.construct(new ItemStack(Blocks.stone), false);
         placeMachine(helper, "maintenance_hatch", ItemList.Hatch_Maintenance, ForgeDirection.WEST);
@@ -578,7 +577,7 @@ public class RunRecipeTests {
                 .getToolWithStats(IDMetaTool01.TURBINE_LARGE.ID, 1, Materials.Steel, Materials.Steel, null));
 
         var gtnh = helper.gtnh();
-        Multiblock machine = gtnh.multiblock(helper.pos("controller"));
+        Multiblock machine = gtnh.multiblock(helper.pos(CONTROLLER));
         machine.assertFormed();
         machine.fixMaintenance();
         machine.inputHatch(0)
@@ -595,7 +594,7 @@ public class RunRecipeTests {
 
     @GameTest(template = "steam_turbine", batch = "run_recipe")
     public static void warpLeavesSleepingMachinesAlone(GameTestHelper helper) {
-        var muffler = placeMachine(helper, "controller", ItemList.Hatch_Muffler_LV, ForgeDirection.UP);
+        var muffler = placeMachine(helper, CONTROLLER, ItemList.Hatch_Muffler_LV, ForgeDirection.UP);
         // GregTech takes a muffler hatch off the tick list after 100 ticks.
         helper.gtnh()
             .fastForwardTicks(250);
@@ -607,8 +606,8 @@ public class RunRecipeTests {
     @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void removeControllerDuringWarp(GameTestHelper helper) {
         Multiblock ebf = furnace(helper, 1, 300);
-        assertInterrupted(helper, ebf, () -> helper.destroyBlock("controller"), "lost its controller");
-        helper.assertBlockPresent(Blocks.air, "controller");
+        assertInterrupted(helper, ebf, () -> helper.destroyBlock(CONTROLLER), "lost its controller");
+        helper.assertBlockPresent(Blocks.air, CONTROLLER);
         helper.succeed();
     }
 
@@ -616,7 +615,7 @@ public class RunRecipeTests {
     public static void replaceControllerDuringWarp(GameTestHelper helper) {
         Multiblock ebf = furnace(helper, 1, 300);
         IGregTechTileEntity controller = helper.gtnh()
-            .gtTile(helper.pos("controller"));
+            .gtTile(helper.pos(CONTROLLER));
         short bus = (short) helper.gtnh()
             .gtTile(helper.pos("input_bus"))
             .getMetaTileID();
@@ -624,7 +623,7 @@ public class RunRecipeTests {
         helper.assertInstanceOf(
             MTEHatchInputBus.class,
             helper.gtnh()
-                .metaTileEntity(helper.pos("controller")));
+                .metaTileEntity(helper.pos(CONTROLLER)));
         helper.succeed();
     }
 
@@ -641,7 +640,7 @@ public class RunRecipeTests {
     private static void interruptSecondCycle(GameTestHelper helper, int progress, ShutDownReason reason) {
         Multiblock ebf = furnace(helper, 2, 500);
         var gtnh = helper.gtnh();
-        var controller = gtnh.multiBlockController(helper.pos("controller"));
+        var controller = gtnh.multiBlockController(helper.pos(CONTROLLER));
         controller.setPowerfailEventCreationStatus(false);
         GameTestAssertException failure = assertInterrupted(helper, ebf, () -> {
             if (gtnh.adapter()
@@ -676,7 +675,7 @@ public class RunRecipeTests {
             helper,
             ebf,
             300,
-            helper.pos("after_controller"),
+            helper.pos(AFTER_CONTROLLER),
             () -> { if (ebf.isProcessing()) interrupt.run(); });
         String message = failure.getMessage();
         helper.assertTrue(message.contains(reason) && message.contains("started=true"), message);
@@ -722,7 +721,7 @@ public class RunRecipeTests {
     private static int ticksToCompletion(GameTestHelper helper, Multiblock machine) {
         waitForStart(helper, machine);
         var gtnh = helper.gtnh();
-        var controller = gtnh.multiBlockController(helper.pos("controller"));
+        var controller = gtnh.multiBlockController(helper.pos(CONTROLLER));
         return gtnh.adapter()
             .getMaxProgressTime(controller) - machine.progress();
     }
@@ -738,7 +737,7 @@ public class RunRecipeTests {
 
     private static Multiblock formedFurnace(GameTestHelper helper) {
         Multiblock ebf = helper.gtnh()
-            .multiblock(helper.pos("controller"));
+            .multiblock(helper.pos(CONTROLLER));
         ebf.assertFormed();
         return ebf;
     }

@@ -38,9 +38,10 @@ public class InventoryHelperTest {
 
     @Test
     public void getSlotRejectsSlotOutsideInventory() {
+        SidedInventory inventory = new SidedInventory();
         IndexOutOfBoundsException exception = assertThrows(
             IndexOutOfBoundsException.class,
-            () -> InventoryHelper.getSlot(new SidedInventory(), 0));
+            () -> InventoryHelper.getSlot(inventory, 0));
         assertEquals("slot must be in range [0, 0), got 0", exception.getMessage());
     }
 

@@ -140,9 +140,7 @@ public class HelperApiTests {
                 nbt.setString("CustomName", "TestChest");
                 helper.setTile(0, 0, 0, nbt);
 
-                NBTTagCompound expected = new NBTTagCompound();
-                expected.setString("CustomName", "TestChest");
-                helper.assertTileNBT(0, 0, 0, expected);
+                helper.assertTileNBT(0, 0, 0, nbt);
                 helper.assertTileNBTPath(0, 0, 0, "CustomName", "\"TestChest\"");
             })
             .thenSucceed();
