@@ -40,6 +40,26 @@ Replace the selector with `horizonqaexamples:Holder.method`, including `[row]` f
 | [`MissingModGatedTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/MissingModGatedTests.java) | Skips when a dependency is absent, including an unresolved parameter family |
 | [`ReportedRunLifecycleTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/ReportedRunLifecycleTests.java) | Cleanup after a failed batch setup and a blocked test |
 
+## Generate and replay GregTech fixtures
+
+The [generation examples](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/StructureGenerationTests.java) use the [GT fixture builder](../guide/gtnh-api.md#generate-a-gt-fixture) in a disposable development world.
+
+```bash
+./gradlew :examples:runServer \
+  --mcJvmArgs=-Dhorizonqa.mode=ci \
+  --mcJvmArgs=-Dhorizonqa.tests=horizonqaexamples:StructureGenerationTests \
+  --mcJvmArgs="-Dhorizonqa.reportDir=$PWD/build/horizonqa/generate"
+```
+
+| Case | What it checks |
+|---|---|
+| `generateOilCracker` | Renames the side and middle input hatches to `feedstock` and `catalyst` and checks their positions before export. |
+| `crackHeavyFuel` | Loads the reviewed `generated/oil_cracker` fixture independently and produces at least 1,000 mB of lightly hydrocracked heavy fuel. |
+| `generateTower` | Builds a 12-block Distillation Tower and checks the output hatch on each layer above the base. |
+| `generateAssemblyLine` | Uses a larger cell and custom components. Checks the terminal output bus, 16 input buses, four fluid inputs and a data access hatch. |
+
+Look under `build/horizonqa/generate/artifacts/` for the generated JSON layouts and matching sidecars. To adopt a new export, review its labels, [replace the layout and sidecar together](../guide/structures.md#export-workflow), and rerun the recipe in a fresh launch.
+
 ## Run an example with a client
 
 These examples need a graphics context. Use the launch instructions for the indicated runtime.

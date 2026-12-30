@@ -13,6 +13,7 @@ A fixture is the world state a test starts from. Use Java setup for a few simple
 |---|---|
 | A few blocks the test creates and owns | Omit `template` and call `helper.setBlock` |
 | One labeled block with no stored state | A [minimal JSON fixture](../getting-started/first-test.md#1-create-a-one-block-fixture) |
+| A GT multiblock with survival construction | [Generate a candidate fixture](gtnh-api.md#generate-a-gt-fixture), then review and save both files |
 | Machines, covers, wiring, entities or inventory contents | Export from the target pack with the Horizon Wand |
 | A reusable layout that must work after rotation | Export once and vary `@GameTest(rotation = ...)` |
 

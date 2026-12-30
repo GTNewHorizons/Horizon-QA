@@ -31,6 +31,7 @@ Find the pinned HQA dependency, the module that launches Minecraft, the nearest 
 
 - State which production decision must remain real. Supply inputs, power or fixture state. Leave recipe matching, structure validation and output routing to the game.
 - Reuse an exported fixture when it fits. Check the actual names in `annotations.labels`. Use `helper.pos` for test-local positions and `helper.absolute` for a world API that requires them.
+- For a GT multiblock with survival construction, [generate a candidate fixture](gtnh-api.md#generate-a-gt-fixture) and check hatch roles against the controller. Save the reviewed files and replay them in an independent test.
 - For a new stateful fixture, [export it in the target pack](structures.md#export-workflow). Keep the JSON and its sidecar together. If an export is still needed, report the missing fixture, labels and required state. Do not invent tile data or mark the test verified.
 - Capture old values and register restoration before mutating global state. [Cells separate space](../concepts/fixtures-and-isolation.md#spatial-separation-and-global-state), but tests can share recipes, registries and world settings.
 
