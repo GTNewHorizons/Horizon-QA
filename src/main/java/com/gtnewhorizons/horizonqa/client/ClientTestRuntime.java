@@ -282,8 +282,7 @@ public final class ClientTestRuntime {
                     mc.gameSettings.guiScale = originalGuiScale;
                     mc.gameSettings.saveOptions();
                 }
-            },
-            mc::shutdown);
+            });
         startupConnection = null;
         if (restored != finished) {
             finished = restored;

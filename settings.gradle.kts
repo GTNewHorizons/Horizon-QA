@@ -17,7 +17,7 @@ pluginManagement {
 }
 
 plugins {
-    id("com.gtnewhorizons.gtnhsettingsconvention") version("2.0.27")
+    id("com.gtnewhorizons.gtnhsettingsconvention") version("2.0.38")
 }
 
 rootProject.name = "Horizon-QA"

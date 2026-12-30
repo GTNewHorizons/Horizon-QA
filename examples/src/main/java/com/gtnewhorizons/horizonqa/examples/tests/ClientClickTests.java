@@ -129,6 +129,7 @@ public final class ClientClickTests {
 
     private static void resizeDuringDrag(GameTestHelper helper, boolean onPress) {
         ClientTarget start = ClientTarget.point("above list", w -> new Point(w.screen().width / 2, 20), w -> true);
+        boolean[] heldAtEnd = new boolean[1];
         ClientTest.scenario(helper)
             .resizeWindow(800, 600)
             .client(
@@ -151,6 +152,12 @@ public final class ClientClickTests {
                         protected void mouseMovedOrUp(int x, int y, int button) {
                             if (button == 0) throw new AssertionError("Aborted drag sent mouse-up");
                         }
+
+                        @Override
+                        public void drawScreen(int x, int y, float partialTicks) {
+                            super.drawScreen(x, y, partialTicks);
+                            if (Mouse.isButtonDown(0) && Math.abs(y - height / 2) < 32) heldAtEnd[0] = true;
+                        }
                     }))
             .hover(SECOND_ROW)
             .async(
@@ -168,9 +175,8 @@ public final class ClientClickTests {
             })
             .client("check aborted drag", c -> {
                 assertReleased();
-                ListScreen screen = c.screen(ListScreen.class);
-                if (onPress && screen.selections != 0) throw new AssertionError("Aborted drag selected a row");
-                if (!onPress) screen.checkSelection(1);
+                if (heldAtEnd[0] == onPress)
+                    throw new AssertionError("Drag drew its endpoint with the button held: " + heldAtEnd[0]);
             })
             .succeed();
     }

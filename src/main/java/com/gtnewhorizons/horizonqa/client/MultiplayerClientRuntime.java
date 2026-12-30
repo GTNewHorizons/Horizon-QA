@@ -63,8 +63,7 @@ public final class MultiplayerClientRuntime {
             Throwable failure = ClientTestRuntime.shutdownFailures(
                 () -> ClientTestRuntime.finishSession(shutdown),
                 LwjglInput::restoreInput,
-                () -> mc.loadWorld(null),
-                mc::shutdown);
+                () -> mc.loadWorld(null));
             if (failure != null) HorizonQAMod.LOG.error("Multiplayer client shutdown failed", failure);
             FMLCommonHandler.instance()
                 .exitJava(failure == null ? 0 : 2, false);

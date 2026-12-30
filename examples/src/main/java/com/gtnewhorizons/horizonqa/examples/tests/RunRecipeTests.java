@@ -30,7 +30,7 @@ import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.TierEU;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
-import gregtech.api.metatileentity.BaseMetaTileEntity;
+import gregtech.api.metatileentity.BaseMetaPipeEntity;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
 import gregtech.api.recipe.metadata.PurificationPlantBaseChanceKey;
 import gregtech.api.util.GTModHandler;
@@ -39,9 +39,9 @@ import gregtech.api.util.shutdown.ShutDownReasonRegistry;
 import gregtech.common.items.IDMetaTool01;
 import gregtech.common.items.MetaGeneratedTool01;
 import gregtech.common.tileentities.machines.multi.MTEConcreteBackfiller1;
-import gregtech.common.tileentities.machines.multi.MTELargeTurbine;
 import gregtech.common.tileentities.machines.multi.purification.MTEPurificationPlant;
 import gregtech.common.tileentities.machines.multi.purification.MTEPurificationUnitFlocculation;
+import gregtech.common.tileentities.machines.multi.turbines.MTELargeTurbineSteam;
 
 @GameTestHolder(ExamplesMod.MODID)
 public class RunRecipeTests {
@@ -739,8 +739,8 @@ public class RunRecipeTests {
 
     @GameTest(template = "steam_turbine", batch = "run_recipe")
     public static void turbineReportsOneFinishWhenIdle(GameTestHelper helper) {
-        var tile = placeMachine(helper, "controller", ItemList.LargeSteamTurbine, ForgeDirection.NORTH);
-        MTELargeTurbine turbine = (MTELargeTurbine) tile.getMetaTileEntity();
+        var tile = placeMachine(helper, "controller", ItemList.SteamTurbine, ForgeDirection.NORTH);
+        MTELargeTurbineSteam turbine = (MTELargeTurbineSteam) tile.getMetaTileEntity();
         turbine.construct(new ItemStack(Blocks.stone), false);
         placeMachine(helper, "maintenance_hatch", ItemList.Hatch_Maintenance, ForgeDirection.WEST);
         placeMachine(helper, "steam_input", ItemList.Hatch_Input_EV, ForgeDirection.EAST);
@@ -765,6 +765,17 @@ public class RunRecipeTests {
                 .getRecipesDone(turbine) > 1,
             "Expected multiple one-tick cycles");
         assertFinishedDurations(helper, 1);
+        helper.succeed();
+    }
+
+    @GameTest(template = "steam_turbine", batch = "run_recipe")
+    public static void warpLeavesSleepingMachinesAlone(GameTestHelper helper) {
+        var muffler = placeMachine(helper, "controller", ItemList.Hatch_Muffler_LV, ForgeDirection.UP);
+        // GregTech takes a muffler hatch off the tick list after 100 ticks.
+        helper.gtnh()
+            .fastForwardTicks(250);
+        helper.assertTrue(muffler.isTickDisabled());
+        helper.assertEquals(100L, muffler.getTimer());
         helper.succeed();
     }
 
@@ -867,7 +878,7 @@ public class RunRecipeTests {
         try {
             helper.setBlock(trigger, GregTechAPI.sBlockMachines);
             helper.getWorld()
-                .setTileEntity(abs.x(), abs.y(), abs.z(), new BaseMetaTileEntity() {
+                .setTileEntity(abs.x(), abs.y(), abs.z(), new BaseMetaPipeEntity() {
 
                     @Override
                     public void updateEntityProfiled() {
