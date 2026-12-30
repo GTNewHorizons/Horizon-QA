@@ -460,7 +460,6 @@ public class RunRecipeTests {
         tile.setInventorySlotContents(1, GTModHandler.getIC2Item("miningPipe", 4));
 
         Multiblock backfiller = helper.gtnh()
-            .withWarpRange(7)
             .multiblock(helper.pos("controller"));
         backfiller.assertFormed();
         backfiller.fixMaintenance();
@@ -504,8 +503,7 @@ public class RunRecipeTests {
         placeMachine(helper, "energy_hatch", ItemList.Hatch_Energy_MV, ForgeDirection.NORTH);
 
         var gtnh = helper.gtnh();
-        Multiblock plant = gtnh.withWarpRange(7)
-            .multiblock(helper.pos("controller"));
+        Multiblock plant = gtnh.multiblock(helper.pos("controller"));
         plant.assertFormed();
         plant.fixMaintenance();
         int budget = ticksToCompletion(helper, plant);
@@ -608,8 +606,7 @@ public class RunRecipeTests {
     }
 
     private static void relinkUnit(GameTestHelper helper, RelinkTiming timing, int cycles, boolean directWatch) {
-        var gtnh = helper.gtnh()
-            .withWarpRange(17);
+        var gtnh = helper.gtnh();
         var otherTile = placePlant(helper, ForgeDirection.NORTH, cycles, "other_");
         var other = gtnh.multiblock(helper.pos("other_plant"));
         if (timing == RelinkTiming.ONE_TICK_AHEAD) waitForStart(helper, other);
@@ -711,8 +708,7 @@ public class RunRecipeTests {
     }
 
     private static Multiblock linkedUnit(GameTestHelper helper, ForgeDirection facing, int cycles) {
-        var gtnh = helper.gtnh()
-            .withWarpRange(17);
+        var gtnh = helper.gtnh();
         var plantTile = placePlant(helper, facing, cycles, "");
         var tile = placeMachine(helper, "controller", ItemList.Machine_Multi_PurificationUnitFlocculator, facing);
         var unit = (MTEPurificationUnitFlocculation) tile.getMetaTileEntity();
@@ -752,8 +748,7 @@ public class RunRecipeTests {
                 .getToolWithStats(IDMetaTool01.TURBINE_LARGE.ID, 1, Materials.Steel, Materials.Steel, null));
 
         var gtnh = helper.gtnh();
-        Multiblock machine = gtnh.withWarpRange(4)
-            .multiblock(helper.pos("controller"));
+        Multiblock machine = gtnh.multiblock(helper.pos("controller"));
         machine.assertFormed();
         machine.fixMaintenance();
         machine.inputHatch(0)
@@ -917,9 +912,7 @@ public class RunRecipeTests {
     }
 
     private static Multiblock formedFurnace(GameTestHelper helper) {
-        // Keep warps inside the fixture so other furnaces cannot start before their own tests.
         Multiblock ebf = helper.gtnh()
-            .withWarpRange(3)
             .multiblock(helper.pos("controller"));
         ebf.assertFormed();
         return ebf;

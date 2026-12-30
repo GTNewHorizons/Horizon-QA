@@ -33,7 +33,7 @@ Use `pos("label")` when a position must be stored or passed to another API. Use 
 | `TickCallbackHandle onEachTick(String, Runnable)` | Register a named, initially enabled invariant or observer |
 | `TickCallbackHandle onEachTickDisabled(String, Runnable)` | Register a named callback for a later sequence window |
 | `startSequence()` | Build one ordered sequence of START/END actions and waits |
-| `afterTest(Runnable)` | Register cleanup that runs on pass, skip, failure, timeout, or error |
+| `afterTest(Runnable)` | Register cleanup that runs on pass, skip, failure, timeout, or error, in reverse registration order |
 | `afterTestAsync(int, Supplier<? extends CompletionStage<?>>)` | Register bounded asynchronous teardown before ordinary cleanup |
 | `hasFailed()` | Check on the server thread if execution or a previous cleanup has failed or timed out |
 | `getTestId()` | Obtain the selected test id including its parameter case suffix |
@@ -122,15 +122,17 @@ When a test already has an `IInventory`, the corresponding low-level operations 
 | Inspect entity NBT | `getEntityNBT`, `assertEntityNBT`, `assertEntityNBTPath` |
 | Simulate player interaction | `spawnFakePlayer`, `simulateRightClick`, `simulateLeftClick` |
 
-Entity positions and bounding boxes are test-local. Spawned fake players should be treated as fixture state and kept within the test boundary.
+Entity positions and bounding boxes are test-local. Each `spawnFakePlayer` call returns a new player with an empty inventory. Keep it within the test boundary.
 
 ## Redstone and world controls
 
 - `setRedstoneInput`, `pulseRedstone`, and `assertRedstonePower`
-- `disableRandomTicks`
-- `fixWorldTime`
-- `setWeather`
+- `disableRandomTicks` stops crop growth, leaf decay and other random block ticks. Scheduled block updates still run
+- `fixWorldTime` sets the time and stops the daylight cycle
+- `setWeather` changes `World.isRaining()` and `World.isThundering()` immediately
 - `getWorld()` for an operation not covered by the helper
+
+These three controls affect every test running at the same time, so [give such tests their own batch](../concepts/fixtures-and-isolation.md#spatial-separation-and-global-state). Cleanup restores the original state.
 
 When using `getWorld()`, convert a local position exactly once with `helper.absolute(...)`.
 

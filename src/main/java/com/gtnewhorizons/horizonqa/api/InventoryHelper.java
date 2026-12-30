@@ -1,5 +1,8 @@
 package com.gtnewhorizons.horizonqa.api;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import net.minecraft.inventory.IInventory;
 import net.minecraft.inventory.ISidedInventory;
 import net.minecraft.item.ItemStack;
@@ -113,10 +116,21 @@ public final class InventoryHelper {
         return true;
     }
 
-    /** Get the {@link ItemStack} at a specific slot, or null. */
+    /** List occupied slots for a failure message, e.g. {@code [slot 0: 3x Iron Ingot]}. */
+    public static String describe(IInventory inventory) {
+        requireInventory(inventory);
+        List<String> slots = new ArrayList<>();
+        for (int i = 0; i < inventory.getSizeInventory(); i++) {
+            ItemStack stack = inventory.getStackInSlot(i);
+            if (stack != null) slots.add("slot " + i + ": " + stack.stackSize + "x " + stack.getDisplayName());
+        }
+        return slots.toString();
+    }
+
+    /** Get the {@link ItemStack} at a specific slot, or null when it is empty. */
     public static ItemStack getSlot(IInventory inventory, int slot) {
         requireInventory(inventory);
-        if (slot < 0 || slot >= inventory.getSizeInventory()) return null;
+        requireSlot(inventory, slot);
         return inventory.getStackInSlot(slot);
     }
 

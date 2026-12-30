@@ -1,5 +1,8 @@
 package com.gtnewhorizons.horizonqa.examples.tests;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 
@@ -39,19 +42,19 @@ public final class MultiplayerCleanupTests {
 
     private static MultiplayerScenario open(GameTestHelper helper) {
         helper.assumeTrue(MultiplayerTest.isEnabled(), "Requires the multiplayer launcher");
+        // Cleanup runs in reverse order, so checks registered before the scenario see the restored players
+        List<Runnable> restorationChecks = new ArrayList<>();
+        helper.afterTest(() -> restorationChecks.forEach(Runnable::run));
         MultiplayerScenario scenario = MultiplayerTest.scenario(helper);
         EntityPlayerMP writer = scenario.client(0);
         EntityPlayerMP reader = scenario.client(1);
         ItemStack original = ItemStack.copyItemStack(writer.inventory.getStackInSlot(0));
-        Runnable checkWriter = checkPose(writer);
-        Runnable checkReader = checkPose(reader);
+        restorationChecks
+            .add(() -> helper.assertTrue(ItemStack.areItemStacksEqual(original, writer.inventory.getStackInSlot(0))));
+        restorationChecks.add(checkPose(writer));
+        restorationChecks.add(checkPose(reader));
         MultiplayerChestTests.depositApple(helper, scenario);
-        return scenario.server("verify both players after restoration", () -> {
-            helper.afterTest(
-                () -> helper.assertTrue(ItemStack.areItemStacksEqual(original, writer.inventory.getStackInSlot(0))));
-            helper.afterTest(checkWriter);
-            helper.afterTest(checkReader);
-        });
+        return scenario;
     }
 
     private static Runnable checkPose(EntityPlayerMP player) {

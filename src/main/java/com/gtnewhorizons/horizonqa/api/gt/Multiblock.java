@@ -1,5 +1,7 @@
 package com.gtnewhorizons.horizonqa.api.gt;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 
 import net.minecraft.tileentity.TileEntity;
@@ -59,19 +61,14 @@ public final class Multiblock {
     public void assertFormed() {
         MTEMultiBlockBase multi = resolveController();
         boolean wasFormed = multi.mMachine;
-        boolean ranCheck = false;
-        if (!multi.mMachine) {
-            runStructureCheck(multi, true);
-            ranCheck = true;
-        }
+        if (!wasFormed) runStructureCheck(multi, true);
         if (!multi.mMachine) {
             throw error(
                 "Multiblock at " + absPos
                     + " is not formed (mMachine=false). Verify the template is placed correctly.");
         }
         multi.mStartUpCheck = -1;
-        FormedCause cause = ranCheck ? FormedCause.FORCED_BY_ASSERTION
-            : (wasFormed ? FormedCause.OBSERVED_ON_FIRST_POLL : FormedCause.FORMED_DURING_WARP);
+        FormedCause cause = wasFormed ? FormedCause.OBSERVED_ON_FIRST_POLL : FormedCause.FORCED_BY_ASSERTION;
         String mteClass = multi.getClass()
             .getSimpleName();
         TestEventRecorder rec = helper.recorder();
@@ -166,17 +163,13 @@ public final class Multiblock {
     /**
      * Input bus by index in {@link MTEMultiBlockBase#mInputBusses}.
      *
-     * @throws IndexOutOfBoundsException if {@code index} is not in range
-     * @throws GameTestAssertException   if the resolved hatch is an {@link MTEHatchCraftingInputME} (ME crafting
-     *                                   buffer); use {@link #inputs()} to iterate non-ME input buses instead
+     * @throws GameTestAssertException if {@code index} is not in range, or if the resolved hatch is an
+     *                                 {@link MTEHatchCraftingInputME} (ME crafting buffer); use {@link #inputs()} to
+     *                                 iterate non-ME input buses instead
      */
     public Bus inputBus(int index) {
         MTEMultiBlockBase multi = resolveController();
-        MTEHatchInputBus hatch = multi.mInputBusses.get(index);
-        if (hatch == null) {
-            throw error(
-                "inputBus[" + index + "] at " + absPos + " is null — hatch list may have been cleared by a re-form");
-        }
+        MTEHatchInputBus hatch = requireHatch(multi.mInputBusses, index, "inputBus");
         if (hatch instanceof MTEHatchCraftingInputME) {
             throw error(
                 "inputBus[" + index
@@ -190,15 +183,11 @@ public final class Multiblock {
     /**
      * Output bus by index in {@link MTEMultiBlockBase#mOutputBusses}.
      *
-     * @throws IndexOutOfBoundsException if {@code index} is not in range
+     * @throws GameTestAssertException if {@code index} is not in range
      */
     public Bus outputBus(int index) {
         MTEMultiBlockBase multi = resolveController();
-        MTEHatchOutputBus hatch = multi.mOutputBusses.get(index);
-        if (hatch == null) {
-            throw error(
-                "outputBus[" + index + "] at " + absPos + " is null — hatch list may have been cleared by a re-form");
-        }
+        MTEHatchOutputBus hatch = requireHatch(multi.mOutputBusses, index, "outputBus");
         return new Bus(hatch.getBaseMetaTileEntity(), "outputBus[" + index + "] at " + absPos, helper.recorder());
     }
 
@@ -232,15 +221,11 @@ public final class Multiblock {
      * Indexes only {@link MTEMultiBlockBase#mEnergyHatches}. For TecTech, GT++ or exotic hatches
      * kept in separate lists, use {@link GTNHGameTestHelper#supplyEU} at the hatch's test-local position.
      *
-     * @throws IndexOutOfBoundsException if {@code index} is not in range
+     * @throws GameTestAssertException if {@code index} is not in range
      */
     public Hatch energyHatch(int index) {
         MTEMultiBlockBase multi = resolveController();
-        MTEHatchEnergy hatch = multi.mEnergyHatches.get(index);
-        if (hatch == null) {
-            throw error(
-                "energyHatch[" + index + "] at " + absPos + " is null — hatch list may have been cleared by a re-form");
-        }
+        MTEHatchEnergy hatch = requireHatch(multi.mEnergyHatches, index, "energyHatch");
         return new Hatch(hatch.getBaseMetaTileEntity(), "energyHatch[" + index + "] at " + absPos, helper);
     }
 
@@ -248,23 +233,16 @@ public final class Multiblock {
      * Fluid input hatch by index in {@link MTEMultiBlockBase#mInputHatches}. Supports
      * {@link gregtech.api.metatileentity.implementations.MTEHatchMultiInput} (multi-slot hatches).
      *
-     * @throws IndexOutOfBoundsException if {@code index} is not in range
-     * @throws GameTestAssertException   if the hatch is an {@link MTEHatchInputME} or {@link MTEHatchInputDebug},
-     *                                   which cannot be filled directly
+     * @throws GameTestAssertException if {@code index} is not in range, or if the hatch is an
+     *                                 {@link MTEHatchInputME} or {@link MTEHatchInputDebug}, which cannot be filled
+     *                                 directly
      */
     public Hatch inputHatch(int index) {
         MTEMultiBlockBase multi = resolveController();
-        MTEHatchInput hatch = multi.mInputHatches.get(index);
-        if (hatch == null) {
-            throw error(
-                "inputHatch[" + index + "] at " + absPos + " is null — hatch list may have been cleared by a re-form");
-        }
+        MTEHatchInput hatch = requireHatch(multi.mInputHatches, index, "inputHatch");
         if (hatch instanceof MTEHatchInputME) {
             throw error(
-                "inputHatch[" + index
-                    + "] at "
-                    + absPos
-                    + " is an ME fluid hatch — filling it is not supported in v0.1");
+                "inputHatch[" + index + "] at " + absPos + " is an ME fluid hatch — filling it is not supported");
         }
         if (hatch instanceof MTEHatchInputDebug) {
             throw error("inputHatch[" + index + "] at " + absPos + " is a debug hatch — it is not fillable");
@@ -325,20 +303,7 @@ public final class Multiblock {
         MTEMultiBlockBase multi = resolveController();
         multi.enableWorking();
         RecipeRun run = new RecipeRun(multi);
-        int simulated = TimeWarpHandler.fastForward(
-            world,
-            helper.originX(),
-            helper.originY(),
-            helper.originZ(),
-            helper.originX() + helper.warpRange(),
-            helper.originY() + helper.warpRange(),
-            helper.originZ() + helper.warpRange(),
-            maxTicks,
-            helper.dynamo(),
-            run,
-            helper.recorder(),
-            helper.adapter(),
-            java.util.Collections.singletonList(absPos));
+        int simulated = helper.warp(maxTicks, run, Collections.singletonList(absPos));
         run.assertFinished(simulated, maxTicks);
     }
 
@@ -475,7 +440,7 @@ public final class Multiblock {
         if (map == null) {
             throw new GameTestAssertException(
                 "Controller at " + absPos
-                    + " does not expose a RecipeMap; withTestRecipe is unsupported for this multi in v0.1",
+                    + " does not expose a RecipeMap; withTestRecipe is unsupported for this multi",
                 absPos);
         }
         return map;
@@ -487,6 +452,20 @@ public final class Multiblock {
 
     TestPos controllerAbsPos() {
         return absPos;
+    }
+
+    private <T> T requireHatch(List<T> hatches, int index, String role) {
+        T hatch = index >= 0 && index < hatches.size() ? hatches.get(index) : null;
+        if (hatch != null) return hatch;
+        throw error(
+            "No " + role
+                + "["
+                + index
+                + "] at "
+                + absPos
+                + "; the controller lists "
+                + hatches.size()
+                + ". Check that the structure is formed");
     }
 
     private MTEMultiBlockBase resolveController() {

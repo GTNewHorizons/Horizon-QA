@@ -52,7 +52,7 @@ Time-warp force-ticks GregTech tile entities without waiting at 20 TPS.
 | API | Behavior |
 |---|---|
 | `ebf.runRecipe(maxTicks)` | Wait for processing to start and return to idle within one tick budget |
-| `gtnh.runUntilMachineIdle(controller, maxTicks)` | Stop as soon as the controller is idle, even if no recipe ever started |
+| `gtnh.runUntilMachineIdle(controller, maxTicks)` | Stop as soon as the controller is idle, even if no recipe ever started. Fails if the machine is missing |
 | `gtnh.fastForwardTicks(n)` | Simulate exactly `n` ticks without controller recipe diffs |
 | `gtnh.fastForwardTicks(n, watchedAbsolutePositions)` | Simulate `n` ticks and watch each distinct world-absolute controller position once |
 
@@ -81,15 +81,11 @@ Failure messages include the GregTech shutdown key when available and flag criti
 **Assert the expected output separately** after `runRecipe` returns. Two cases deserve particular care.
 
 - A Concrete Backfiller can shut down with `NONE` when it finishes its last cycle. The helper accepts this when GregTech counts the completion in the same update. A driller running out of pipes or energy, or an Advanced Assembly Line losing power, can give the same signals.
-- For a linked purification unit, include the unit and each plant in the warp range. The helper follows the unit if it switches plants and waits for the unit to become idle. If another tile stops and re-enables a plant, its unit can restart without reporting a shutdown. A later cycle can finish even though the interrupted cycle produced nothing.
+- For a linked purification unit, include the unit and each plant in the same template. The helper follows the unit if it switches plants and waits for the unit to become idle. If another tile stops and re-enables a plant, its unit can restart without reporting a shutdown. A later cycle can finish even though the interrupted cycle produced nothing.
 
 Try `horizonqaexamples:RunRecipeTests.completesOnLastTick`, `RunRecipeTests.failsOnLastTickPowerLoss` and `RunRecipeTests.backfillerShutsDownAfterCompletingJob`. The [event reference](../reference/events.md#differ-behavior) explains how the helper detects cycle boundaries and interruptions.
 
-The default warp region extends 32 blocks in each positive axis from the test origin. Increase it for large structures.
-
-```java
-GTNHGameTestHelper gtnh = helper.gtnh().withWarpRange(96);
-```
+The warp region is the test's own cell: the whole placed template, and at least 5 blocks on each axis from the origin. Tests in a batch run side by side, so `withWarpRange(blocks)` with a larger region also advances the machines of neighboring tests.
 
 Only `IGregTechTileEntity` instances in that region are force-ticked. Global server time, normal entities, vanilla tile entities, and the outer `GameTestSequence` scheduler do not advance.
 
@@ -101,7 +97,7 @@ gtnh.fastForwardTicks(
     Collections.singletonList(helper.absolute("controller")));
 ```
 
-A watched GregTech meta tile must be a multiblock controller. Passing a hatch throws `IllegalArgumentException` before the warp starts, even with event recording disabled. See `RunRecipeTests.rejectsWatchedHatch`.
+Every watched position must hold a multiblock controller. Passing an empty position, a test-local coordinate or a hatch throws `IllegalArgumentException` before the warp starts, even with event recording disabled. See `RunRecipeTests.rejectsWatchedHatch`.
 
 The event recorder clock advances inside the warp, so trace timestamps represent logical test time rather than wall-clock duration. See [Test event log](../reference/events.md).
 
@@ -174,6 +170,7 @@ The facade intentionally follows standard `MTEMultiBlockBase` lists. Use the imp
 - Steam multiblocks do not populate the standard input/output bus lists used by `inputBus`, `outputBus`, `inputs`, and `outputs`.
 - ME crafting input buses and ME fluid input hatches are skipped or rejected by normal insert/fill helpers.
 - `energyHatch(index)` covers standard `mEnergyHatches`, not TecTech, GT++, or exotic energy lists.
+- An index outside the controller's list fails the test and reports the list size.
 - Mod-specific controllers that store hatches outside standard lists may need labeled positions plus `supplyEU`, `fillHatch`, `gtTile`, or `metaTileEntity`.
 
 ## Structure checks

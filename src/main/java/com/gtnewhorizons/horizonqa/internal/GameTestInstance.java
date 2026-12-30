@@ -3,6 +3,7 @@ package com.gtnewhorizons.horizonqa.internal;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
@@ -36,6 +37,7 @@ import com.gtnewhorizons.horizonqa.api.event.TickCallbackStateChanged;
 import com.gtnewhorizons.horizonqa.report.CaseTiming;
 import com.gtnewhorizons.horizonqa.report.StepResult;
 import com.gtnewhorizons.horizonqa.structure.HybridStructureTemplate;
+import com.gtnewhorizons.horizonqa.structure.StructurePlacer;
 
 public class GameTestInstance {
 
@@ -50,6 +52,7 @@ public class GameTestInstance {
     private final int originY;
     private final int originZ;
     private final PlacedStructure structure;
+    private final TestCell cell;
 
     private GameTestStatus status = GameTestStatus.NOT_STARTED;
     private int tickCount = 0;
@@ -98,6 +101,17 @@ public class GameTestInstance {
             TestPos.at(originX, originY, originZ),
             template,
             definition == null ? 0 : definition.getRotation());
+        int rotation = definition == null ? 0 : definition.getRotation();
+        this.cell = TestCell.reserve(
+            definition == null ? "<unknown>" : definition.getTestId(),
+            TestPos.at(originX, originY, originZ),
+            template == null ? 0 : StructurePlacer.placedSizeX(template, rotation),
+            template == null ? 0 : template.getSizeY(),
+            template == null ? 0 : StructurePlacer.placedSizeZ(template, rotation));
+    }
+
+    public TestCell getCell() {
+        return cell;
     }
 
     public void start(WorldServer world) {
@@ -404,6 +418,8 @@ public class GameTestInstance {
     private void runSynchronousCleanup() {
         List<Runnable> callbacks = new ArrayList<>(cleanupCallbacks);
         cleanupCallbacks.clear();
+        // A later callback restores what an earlier one saved, so unwind in reverse
+        Collections.reverse(callbacks);
         // Clear the scratch save last, even if the case never opened a client session
         if (ScratchWorldMobs.INSTANCE.isRegistered()) callbacks.add(() -> ScratchWorldMobs.INSTANCE.setEnabled(false));
         for (Runnable cb : callbacks) {

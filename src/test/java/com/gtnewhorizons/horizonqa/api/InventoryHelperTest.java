@@ -46,6 +46,11 @@ public class InventoryHelperTest {
         assertIllegalArgument("inventory must not be null", () -> InventoryHelper.getSlot(null, 0));
     }
 
+    @Test(expected = IndexOutOfBoundsException.class)
+    public void getSlotRejectsSlotOutsideInventory() {
+        InventoryHelper.getSlot(EMPTY_INVENTORY, EMPTY_INVENTORY.getSizeInventory());
+    }
+
     @Test
     public void directSlotMutationRejectsNullArguments() {
         ItemStack stack = new ItemStack(new Item());

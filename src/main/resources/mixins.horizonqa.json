@@ -4,7 +4,7 @@
   "package": "com.gtnewhorizons.horizonqa.mixin",
   "refmap": "mixins.horizonqa.refmap.json",
   "compatibilityLevel": "JAVA_8",
-  "mixins": ["MixinFMLCommonHandler", "MixinItemStack", "MixinMinecraftServer"],
+  "mixins": ["MixinFMLCommonHandler", "MixinItemStack", "MixinMinecraftServer", "MixinWorldServer"],
   "server": ["MixinDedicatedServer", "NetworkSystemAccessor", "MixinNetHandlerPlayServer"],
   "client": ["MixinMinecraft", "MixinEntityRenderer", "MixinGameSettings", "GuiDisconnectedAccessor", "GuiScreenAccessor"]
 }

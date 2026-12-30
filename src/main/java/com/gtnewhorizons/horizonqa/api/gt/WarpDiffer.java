@@ -107,7 +107,9 @@ final class WarpDiffer {
     void primeBeforeWarp(List<TestPos> positions) {
         for (TestPos pos : positions) {
             IMetaTileEntity mte = mteAt(pos);
-            if (mte == null) continue;
+            if (mte == null) throw new IllegalArgumentException(
+                "No GregTech machine at watched position " + pos
+                    + ". Watched positions are world-absolute, use helper.absolute(...)");
             Observation snap = observe(mte, null, false);
             Watch watch = new Watch(pos, mte, adapter.snapshotMaintenance(mte));
             watched.add(watch);

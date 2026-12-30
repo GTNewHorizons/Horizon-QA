@@ -82,7 +82,7 @@ Named labels are safer than repeated raw coordinates. The exported template stor
 
 Cells isolate space, not global behavior. Tests still share:
 
-- world time and weather,
+- world time, weather and random block ticks,
 - gamerules,
 - registries and static caches,
 - recipe maps,

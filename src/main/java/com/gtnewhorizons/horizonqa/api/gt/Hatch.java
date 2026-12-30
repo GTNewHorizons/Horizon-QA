@@ -7,7 +7,6 @@ import net.minecraftforge.fluids.IFluidHandler;
 
 import com.gtnewhorizons.horizonqa.api.GameTestAssertException;
 import com.gtnewhorizons.horizonqa.api.TestPos;
-import com.gtnewhorizons.horizonqa.api.event.EUSupplyJobRegistered;
 import com.gtnewhorizons.horizonqa.api.event.HatchFilled;
 import com.gtnewhorizons.horizonqa.internal.TestEventRecorder;
 
@@ -48,17 +47,8 @@ public final class Hatch {
         if (helper == null) {
             throw new IllegalStateException(label + " was not configured for EU supply (not an energy hatch handle)");
         }
-        helper.supplyEUAbsolute(te.getXCoord(), te.getYCoord(), te.getZCoord(), voltage, amperage, durationTicks);
-        TestEventRecorder rec = helper.recorder();
         TestPos pos = new TestPos(te.getXCoord(), te.getYCoord(), te.getZCoord());
-        rec.record(
-            () -> new EUSupplyJobRegistered(
-                rec.clock()
-                    .tick(),
-                pos,
-                voltage,
-                amperage,
-                durationTicks));
+        helper.supplyEU(helper.absoluteToRelative(pos), voltage, amperage, durationTicks);
         return this;
     }
 

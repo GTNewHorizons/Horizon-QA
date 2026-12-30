@@ -1,9 +1,16 @@
 package com.gtnewhorizons.horizonqa.examples.tests;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+import com.gtnewhorizons.horizonqa.api.GameTestArguments;
+import com.gtnewhorizons.horizonqa.api.GameTestAssertException;
 import com.gtnewhorizons.horizonqa.api.GameTestHelper;
 import com.gtnewhorizons.horizonqa.api.TestPos;
 import com.gtnewhorizons.horizonqa.api.annotation.GameTest;
 import com.gtnewhorizons.horizonqa.api.annotation.GameTestHolder;
+import com.gtnewhorizons.horizonqa.api.annotation.MethodSource;
 import com.gtnewhorizons.horizonqa.api.gt.GTNHGameTestHelper;
 import com.gtnewhorizons.horizonqa.api.gt.MaintenanceType;
 import com.gtnewhorizons.horizonqa.api.gt.Multiblock;
@@ -12,6 +19,7 @@ import com.gtnewhorizons.horizonqa.examples.ExamplesMod;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.TierEU;
+import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.util.GTRecipeBuilder;
 
 /** The two {@code testTitaniumSmelting} IDs are historical. Both recipes produce nickel aluminide. */
@@ -105,6 +113,46 @@ public class GTNHExampleTests {
         gtnh.fastForwardTicks(100);
         gtnh.assertEUStored(energyHatch, 1);
 
+        helper.succeed();
+    }
+
+    /** Cases run side by side, at least two of them in the same grid row. Each may only see its own time-warp. */
+    @GameTest(template = "ebf", timeoutTicks = 40, batch = "warp_isolation")
+    @MethodSource("warpTicks")
+    public static void warpStaysInsideOwnCell(GameTestHelper helper, int warpTick) {
+        GTNHGameTestHelper gtnh = helper.gtnh();
+        IGregTechTileEntity tile = gtnh.gtTile(helper.pos("controller"));
+        long[] age = { tile.getTimer() };
+        helper.onEachTick("one machine tick per server tick", () -> {
+            long now = tile.getTimer();
+            if (now - age[0] > 1) helper.fail("Another test advanced this machine by " + (now - age[0]) + " ticks");
+            age[0] = now;
+        });
+        helper.startSequence()
+            .thenIdle(warpTick)
+            .thenExecute(() -> {
+                gtnh.fastForwardTicks(100);
+                age[0] = tile.getTimer();
+            });
+        helper.succeedAtTimeout();
+    }
+
+    public static List<GameTestArguments> warpTicks() {
+        return Arrays.asList(
+            GameTestArguments.named("first", 10),
+            GameTestArguments.named("second", 20),
+            GameTestArguments.named("third", 30));
+    }
+
+    @GameTest(timeoutTicks = 20, batch = "gtnh")
+    public static void missingMachineFailsInsteadOfPassing(GameTestHelper helper) {
+        GTNHGameTestHelper gtnh = helper.gtnh();
+        TestPos air = TestPos.at(0, 0, 0);
+        helper.assertThrows(GameTestAssertException.class, () -> gtnh.runUntilMachineIdle(air, 1));
+        helper.assertThrows(GameTestAssertException.class, () -> gtnh.supplyEU(air, TierEU.LV, 1, 1));
+        helper.assertThrows(
+            IllegalArgumentException.class,
+            () -> gtnh.fastForwardTicks(1, Collections.singletonList(helper.absolute(0, 0, 0))));
         helper.succeed();
     }
 

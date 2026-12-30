@@ -98,7 +98,7 @@ final class FixturePreparation {
     private static Plan planLoaded(GameTestDefinition definition, TestPos origin, HybridStructureTemplate template,
         int sizeX, int sizeZ) {
         int sizeY = template != null ? template.getSizeY() : 0;
-        TestCell cell = cell(definition, origin, sizeX, sizeY, sizeZ);
+        TestCell cell = TestCell.reserve(definition.getTestId(), origin, sizeX, sizeY, sizeZ);
         if (template != null) {
             try {
                 StructurePlacer.validateVerticalBounds(definition.getTemplateName(), origin.y(), sizeY);
@@ -110,24 +110,7 @@ final class FixturePreparation {
     }
 
     private static Plan failedPlan(GameTestDefinition definition, TestPos origin, Throwable error) {
-        return Plan.failed(definition, cell(definition, origin, 0, 0, 0), error);
-    }
-
-    private static TestCell cell(GameTestDefinition definition, TestPos origin, int sizeX, int sizeY, int sizeZ) {
-        int cellSizeX = Math.max(sizeX, GameTestGridLayout.DEFAULT_CELL_SIZE);
-        int cellSizeY = Math.max(sizeY, GameTestGridLayout.DEFAULT_CELL_SIZE);
-        int cellSizeZ = Math.max(sizeZ, GameTestGridLayout.DEFAULT_CELL_SIZE);
-        return new TestCell(
-            definition.getTestId(),
-            origin.x(),
-            origin.y(),
-            origin.z(),
-            origin.x(),
-            origin.y(),
-            origin.z(),
-            origin.x() + cellSizeX - 1,
-            origin.y() + cellSizeY - 1,
-            origin.z() + cellSizeZ - 1);
+        return Plan.failed(definition, TestCell.reserve(definition.getTestId(), origin, 0, 0, 0), error);
     }
 
     private static int placedSizeX(GameTestDefinition definition, HybridStructureTemplate template) {

@@ -166,7 +166,6 @@ public class FailureDiagnosticTests {
 
     private static Multiblock prepareFurnace(GameTestHelper helper) {
         Multiblock furnace = helper.gtnh()
-            .withWarpRange(3)
             .multiblock(helper.pos("controller"));
         furnace.assertFormed();
         furnace.fixMaintenance();
