@@ -252,13 +252,12 @@ public class HelperApiTests {
 
     @GameTest(timeoutTicks = 20)
     public static void fakePlayerRightClick(GameTestHelper helper) {
-        helper.setBlock(0, 0, 0, Blocks.lever);
+        helper.setBlock(0, 0, 0, Blocks.stone);
+        helper.setBlock(0, 1, 0, Blocks.lever, 5);
         FakePlayer player = helper.spawnFakePlayer("ClickBot");
-        helper.startSequence()
-            .thenIdle(1)
-            .thenExecute(() -> helper.simulateRightClick(0, 0, 0, player, null))
-            .thenIdle(1)
-            .thenSucceed();
+        helper.assertTrue(helper.simulateRightClick(0, 1, 0, player, null));
+        helper.assertBlockPresent(Blocks.lever, 13, 0, 1, 0);
+        helper.succeed();
     }
 
     @GameTest(timeoutTicks = 60)

@@ -120,6 +120,8 @@ public class GTNHExampleTests {
             MaintenanceType.SOLDERING_TOOL,
             MaintenanceType.CROWBAR);
 
+        gtnh.fastForwardTicks(20);
+        helper.assertFalse(ebf.isProcessing(), "Maintenance issues should prevent the recipe from starting");
         helper.succeed();
     }
 

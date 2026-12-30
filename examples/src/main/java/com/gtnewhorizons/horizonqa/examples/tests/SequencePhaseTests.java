@@ -62,7 +62,7 @@ public class SequencePhaseTests {
             .thenSucceed();
     }
 
-    @GameTest(timeoutTicks = 20, required = false)
+    @GameTest(timeoutTicks = 20)
     public static void invalidOrderingThrows(GameTestHelper helper) {
         try {
             helper.startSequence()
