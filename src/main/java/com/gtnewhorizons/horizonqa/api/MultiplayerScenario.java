@@ -2,23 +2,24 @@ package com.gtnewhorizons.horizonqa.api;
 
 import java.util.Objects;
 import java.util.concurrent.CompletionStage;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 
-import com.gtnewhorizons.horizonqa.internal.GameTestSequence;
-import com.gtnewhorizons.horizonqa.internal.GameTestSequence.StepOperation;
 import com.gtnewhorizons.horizonqa.internal.MultiplayerFiles;
+import com.gtnewhorizons.horizonqa.internal.SequenceRunner;
+import com.gtnewhorizons.horizonqa.internal.SequenceRunner.StepOperation;
 
 /** Builds deferred server and client steps for one dedicated-server test. */
 public final class MultiplayerScenario {
 
     private static final int DEFAULT_TIMEOUT_TICKS = 100;
     private final MultiplayerTest session;
-    private final GameTestSequence sequence;
+    private final SequenceRunner sequence;
     private boolean finished;
 
-    MultiplayerScenario(MultiplayerTest session, GameTestSequence sequence) {
+    MultiplayerScenario(MultiplayerTest session, SequenceRunner sequence) {
         this.session = session;
         this.sequence = sequence;
     }
@@ -108,6 +109,16 @@ public final class MultiplayerScenario {
         return this;
     }
 
+    /** Waits up to 100 server ticks until the condition returns true. */
+    public MultiplayerScenario awaitServer(String label, BooleanSupplier condition) {
+        return awaitServer(label, DEFAULT_TIMEOUT_TICKS, condition);
+    }
+
+    /** Waits until the condition returns true, within the given tick budget. */
+    public MultiplayerScenario awaitServer(String label, int ticks, BooleanSupplier condition) {
+        return awaitServer(label, ticks, SequenceRunner.asAssertion(condition));
+    }
+
     /** Starts custom work on the server thread once and waits up to 100 server ticks for its stage. */
     public MultiplayerScenario async(String label, Function<MultiplayerTest, ? extends CompletionStage<?>> action) {
         return async(label, DEFAULT_TIMEOUT_TICKS, action);
@@ -135,7 +146,7 @@ public final class MultiplayerScenario {
         return this;
     }
 
-    private GameTestSequence steps() {
+    private SequenceRunner steps() {
         if (finished) throw new IllegalStateException("Scenario is already complete");
         return sequence;
     }

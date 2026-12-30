@@ -51,6 +51,13 @@ public class GameTestHelperItemAssertionTest {
         assertTrue(message.contains("actual"));
     }
 
+    @Test
+    public void nanIsNeverWithinTolerance() {
+        assertThrows(GameTestAssertException.class, () -> helper.assertEquals(1.0, Double.NaN, 0.5));
+        helper.assertNotEquals(1.0, Double.NaN, 0.5);
+        helper.assertEquals(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, 0.5);
+    }
+
     private void assertMismatch(ItemStack expected, ItemStack actual) {
         assertThrows(GameTestAssertException.class, () -> helper.assertItemEqual(expected, actual));
     }

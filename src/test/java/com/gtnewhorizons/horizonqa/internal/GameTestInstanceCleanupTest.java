@@ -100,6 +100,15 @@ public class GameTestInstanceCleanupTest {
                 .contains("cleanup broke during abort"));
     }
 
+    @Test
+    public void nestedOverridesRestoreTheOriginalValue() throws Exception {
+        TestDefinitions.setting = "original";
+
+        instance("mod:CleanupTests.overridesTwice", "overridesTwice").start(null);
+
+        assertEquals("original", TestDefinitions.setting);
+    }
+
     private static GameTestInstance instance(String id, String methodName) throws Exception {
         Method method = TestDefinitions.class.getMethod(methodName, GameTestHelper.class);
         GameTestDefinition definition = new GameTestDefinition(id, method, "", 100, "", true, 0);
@@ -116,6 +125,20 @@ public class GameTestInstanceCleanupTest {
     }
 
     public static final class TestDefinitions {
+
+        static String setting;
+
+        public static void overridesTwice(GameTestHelper helper) {
+            override(helper, "first");
+            override(helper, "second");
+            helper.succeed();
+        }
+
+        private static void override(GameTestHelper helper, String value) {
+            String previous = setting;
+            setting = value;
+            helper.afterTest(() -> setting = previous);
+        }
 
         public static void cleanupFails(GameTestHelper helper) {
             helper.afterTest(() -> { throw new AssertionError("cleanup broke"); });

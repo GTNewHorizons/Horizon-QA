@@ -66,10 +66,6 @@ class VirtualEUDynamo {
         }
     }
 
-    boolean hasActiveJobs() {
-        return !jobs.isEmpty();
-    }
-
     private static final class EUSupplyJob {
 
         final WorldServer world;

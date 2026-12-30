@@ -8,20 +8,18 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import com.gtnewhorizons.horizonqa.HorizonQAProperties;
+import com.gtnewhorizons.horizonqa.api.GameTestSequence;
 import com.gtnewhorizons.horizonqa.api.MultiplayerScenario;
 import com.gtnewhorizons.horizonqa.api.event.SequenceStepFinished;
 import com.gtnewhorizons.horizonqa.api.event.SequenceStepStarted;
 import com.gtnewhorizons.horizonqa.report.StepResult;
 
-/**
- * Waits retry failed assertions, so keep mutations in separate action steps.
- * Steps default to END, after the world tick. Use {@link #thenIdle(int) thenIdle(1)}
- * before switching from END to START so the next action runs on the following tick.
- */
-public class GameTestSequence {
+/** Schedules and runs the steps of a {@link GameTestSequence}, and reports their progress. */
+public final class SequenceRunner implements GameTestSequence {
 
     private final GameTestInstance instance;
     private final Deque<SequenceStep> pendingSteps = new ArrayDeque<>();
@@ -32,19 +30,12 @@ public class GameTestSequence {
     private TestPhase lastPhase = null;
     private boolean hasEvents = false;
 
-    public GameTestSequence(GameTestInstance instance) {
+    public SequenceRunner(GameTestInstance instance) {
         this.instance = instance;
     }
 
-    public GameTestSequence thenIdle(int ticks) {
-        return thenIdle(null, ticks);
-    }
-
-    /**
-     * Advances the schedule by a nonnegative tick count. A positive interval appears in reports under the supplied
-     * label.
-     */
-    public GameTestSequence thenIdle(String label, int ticks) {
+    @Override
+    public SequenceRunner thenIdle(String label, int ticks) {
         if (ticks < 0) throw new IllegalArgumentException("ticks must not be negative");
         currentScheduledTick += ticks;
         if (ticks > 0) {
@@ -66,43 +57,28 @@ public class GameTestSequence {
         return this;
     }
 
-    public GameTestSequence thenExecute(Runnable action) {
-        return thenExecuteAtEnd(action);
-    }
-
-    public GameTestSequence thenExecute(String label, Runnable action) {
-        return thenExecuteAtEnd(label, action);
-    }
-
-    /**
-     * Starts one asynchronous operation at END and consumes its result on the test thread.
-     * The next step waits for completion. The supplier is called exactly once
-     */
-    public GameTestSequence thenExecuteAsync(String label, int maxTicks,
-        Supplier<? extends CompletionStage<?>> action) {
+    @Override
+    public SequenceRunner thenExecuteAsync(String label, int maxTicks, Supplier<? extends CompletionStage<?>> action) {
         return thenExecuteAsync(StepOperation.ASYNC_ACTION, label, maxTicks, action);
     }
 
-    /**
-     * Retries completed assertion failures at END, with at most one operation in flight.
-     * Other exceptions fail immediately with their original cause. The budget includes time in flight
-     */
-    public GameTestSequence thenWaitUntilAsync(String label, int maxTicks,
+    @Override
+    public SequenceRunner thenWaitUntilAsync(String label, int maxTicks,
         Supplier<? extends CompletionStage<?>> assertion) {
         return thenWaitUntilAsync(StepOperation.ASYNC_WAIT, label, maxTicks, assertion);
     }
 
-    public GameTestSequence thenExecuteAsync(StepOperation operation, String label, int maxTicks,
+    public SequenceRunner thenExecuteAsync(StepOperation operation, String label, int maxTicks,
         Supplier<? extends CompletionStage<?>> action) {
         return addAsyncStep(operation, label, maxTicks, action, StepKind.EXECUTE);
     }
 
-    public GameTestSequence thenWaitUntilAsync(StepOperation operation, String label, int maxTicks,
+    public SequenceRunner thenWaitUntilAsync(StepOperation operation, String label, int maxTicks,
         Supplier<? extends CompletionStage<?>> assertion) {
         return addAsyncStep(operation, label, maxTicks, assertion, StepKind.WAIT_UNTIL);
     }
 
-    private GameTestSequence addAsyncStep(StepOperation operation, String label, int maxTicks,
+    private SequenceRunner addAsyncStep(StepOperation operation, String label, int maxTicks,
         Supplier<? extends CompletionStage<?>> action, StepKind kind) {
         validateMaxTicks(maxTicks);
         if (action == null) throw new IllegalArgumentException("sequence action must not be null");
@@ -110,13 +86,23 @@ public class GameTestSequence {
         return this;
     }
 
-    public GameTestSequence thenServerAction(String label, Runnable action) {
+    public SequenceRunner thenServerAction(String label, Runnable action) {
         register(TestPhase.END, StepKind.EXECUTE, label, action, -1, false, StepOperation.SERVER_ACTION);
         return this;
     }
 
-    public GameTestSequence thenServerWait(String label, int maxTicks, Runnable condition) {
+    public SequenceRunner thenServerWait(String label, int maxTicks, Runnable condition) {
         return thenWaitUntilAccelerated(label, maxTicks, 1, condition);
+    }
+
+    /** Turns a true/false condition into an assertion that a wait can retry. */
+    public static Runnable asAssertion(BooleanSupplier condition) {
+        if (condition == null) throw new IllegalArgumentException("sequence condition must not be null");
+        return () -> { if (!condition.getAsBoolean()) throw stillFalse(); };
+    }
+
+    private static AssertionError stillFalse() {
+        return new AssertionError("Condition is still false");
     }
 
     private enum ExecutionSide {
@@ -153,27 +139,19 @@ public class GameTestSequence {
         }
     }
 
-    public GameTestSequence thenExecuteAtStart(Runnable action) {
-        return thenExecuteAtStart(null, action);
-    }
-
-    public GameTestSequence thenExecuteAtStart(String label, Runnable action) {
+    @Override
+    public SequenceRunner thenExecuteAtStart(String label, Runnable action) {
         return addStep(TestPhase.START, StepKind.EXECUTE, label, action, -1);
     }
 
-    public GameTestSequence thenExecuteAtEnd(Runnable action) {
-        return thenExecuteAtEnd(null, action);
-    }
-
-    public GameTestSequence thenExecuteAtEnd(String label, Runnable action) {
+    @Override
+    public SequenceRunner thenExecuteAtEnd(String label, Runnable action) {
         return addStep(TestPhase.END, StepKind.EXECUTE, label, action, -1);
     }
 
-    public GameTestSequence thenExecuteFor(int ticks, Runnable action) {
-        return thenExecuteForAtEnd(ticks, action);
-    }
-
-    public GameTestSequence thenExecuteForAtStart(int ticks, Runnable action) {
+    @Override
+    public SequenceRunner thenExecuteForAtStart(int ticks, Runnable action) {
+        if (ticks < 0) throw new IllegalArgumentException("ticks must not be negative");
         for (int i = 0; i < ticks; i++) {
             addStep(TestPhase.START, StepKind.EXECUTE, null, action, -1);
             if (i + 1 < ticks) thenIdle(1);
@@ -181,7 +159,9 @@ public class GameTestSequence {
         return this;
     }
 
-    public GameTestSequence thenExecuteForAtEnd(int ticks, Runnable action) {
+    @Override
+    public SequenceRunner thenExecuteForAtEnd(int ticks, Runnable action) {
+        if (ticks < 0) throw new IllegalArgumentException("ticks must not be negative");
         for (int i = 0; i < ticks; i++) {
             addStep(TestPhase.END, StepKind.EXECUTE, null, action, -1);
             if (i + 1 < ticks) thenIdle(1);
@@ -189,28 +169,8 @@ public class GameTestSequence {
         return this;
     }
 
-    public GameTestSequence thenWaitUntil(Runnable condition) {
-        return thenWaitUntilAtEnd(condition);
-    }
-
-    public GameTestSequence thenWaitUntil(String label, Runnable condition) {
-        return thenWaitUntilAtEnd(label, condition);
-    }
-
-    public GameTestSequence thenWaitUntil(int maxTicks, Runnable condition) {
-        return thenWaitUntilAtEnd(maxTicks, condition);
-    }
-
-    public GameTestSequence thenWaitUntil(String label, int maxTicks, Runnable condition) {
-        return thenWaitUntilAtEnd(label, maxTicks, condition);
-    }
-
-    /**
-     * Waits on server assertions at END while requesting full server ticks at the given rate.
-     * The budget counts simulated server ticks. Only this running step requests acceleration.
-     * Callbacks must observe server state without submitting client work
-     */
-    public GameTestSequence thenWaitUntilAccelerated(String label, int maxTicks, int multiplier, Runnable condition) {
+    @Override
+    public SequenceRunner thenWaitUntilAccelerated(String label, int maxTicks, int multiplier, Runnable condition) {
         if (multiplier < 1 || multiplier > HorizonQAProperties.MAX_TURBO_MULTIPLIER) {
             throw new IllegalArgumentException("Tick multiplier must be between 1 and 100");
         }
@@ -231,44 +191,34 @@ public class GameTestSequence {
         return step != null && step.state == StepState.RUNNING ? step.tickMultiplier : 1;
     }
 
-    public GameTestSequence thenWaitUntilAtStart(Runnable condition) {
-        return thenWaitUntilAtStart(null, condition);
-    }
-
-    public GameTestSequence thenWaitUntilAtStart(String label, Runnable condition) {
+    @Override
+    public SequenceRunner thenWaitUntilAtStart(String label, Runnable condition) {
         return addStep(TestPhase.START, StepKind.WAIT_UNTIL, label, condition, -1);
     }
 
-    public GameTestSequence thenWaitUntilAtEnd(Runnable condition) {
-        return thenWaitUntilAtEnd(null, condition);
-    }
-
-    public GameTestSequence thenWaitUntilAtEnd(String label, Runnable condition) {
+    @Override
+    public SequenceRunner thenWaitUntilAtEnd(String label, Runnable condition) {
         return addStep(TestPhase.END, StepKind.WAIT_UNTIL, label, condition, -1);
     }
 
-    public GameTestSequence thenWaitUntilAtStart(int maxTicks, Runnable condition) {
-        return thenWaitUntilAtStart(null, maxTicks, condition);
-    }
-
-    public GameTestSequence thenWaitUntilAtStart(String label, int maxTicks, Runnable condition) {
+    @Override
+    public SequenceRunner thenWaitUntilAtStart(String label, int maxTicks, Runnable condition) {
         validateMaxTicks(maxTicks);
         return addStep(TestPhase.START, StepKind.WAIT_UNTIL, label, condition, maxTicks);
     }
 
-    public GameTestSequence thenWaitUntilAtEnd(int maxTicks, Runnable condition) {
-        return thenWaitUntilAtEnd(null, maxTicks, condition);
-    }
-
-    public GameTestSequence thenWaitUntilAtEnd(String label, int maxTicks, Runnable condition) {
+    @Override
+    public SequenceRunner thenWaitUntilAtEnd(String label, int maxTicks, Runnable condition) {
         validateMaxTicks(maxTicks);
         return addStep(TestPhase.END, StepKind.WAIT_UNTIL, label, condition, maxTicks);
     }
 
+    @Override
     public void thenSucceed() {
         addStep(TestPhase.END, StepKind.EXECUTE, "succeed test", instance::succeed, -1, true);
     }
 
+    @Override
     public void thenFail(String message) {
         addStep(TestPhase.END, StepKind.EXECUTE, "fail test", () -> instance.fail(message), -1, true);
     }
@@ -309,11 +259,11 @@ public class GameTestSequence {
         return message.toString();
     }
 
-    private GameTestSequence addStep(TestPhase phase, StepKind kind, String label, Runnable action, int maxTicks) {
+    private SequenceRunner addStep(TestPhase phase, StepKind kind, String label, Runnable action, int maxTicks) {
         return addStep(phase, kind, label, action, maxTicks, false);
     }
 
-    private GameTestSequence addStep(TestPhase phase, StepKind kind, String label, Runnable action, int maxTicks,
+    private SequenceRunner addStep(TestPhase phase, StepKind kind, String label, Runnable action, int maxTicks,
         boolean endsTest) {
         register(phase, kind, label, action, maxTicks, endsTest, StepOperation.GENERAL);
         return this;
@@ -438,9 +388,10 @@ public class GameTestSequence {
             }
             if (step.inFlight.isDone()) {
                 try {
-                    step.inFlight.join();
+                    Object result = step.inFlight.join();
+                    if (step.kind == StepKind.WAIT_UNTIL && Boolean.FALSE.equals(result)) throw stillFalse();
                 } catch (CompletionException e) {
-                    GameTestSequence.<RuntimeException>rethrow(unwrapCompletion(e));
+                    SequenceRunner.<RuntimeException>rethrow(unwrapCompletion(e));
                 }
                 long delay = currentTick - step.scheduledTick;
                 step.complete(currentTick);
@@ -458,7 +409,7 @@ public class GameTestSequence {
             step.inFlight = null;
         } catch (Throwable e) {
             failAsync(step, currentTick);
-            GameTestSequence.<RuntimeException>rethrow(e);
+            SequenceRunner.<RuntimeException>rethrow(e);
         }
         if (currentTick >= step.deadlineTick) {
             failAsync(step, currentTick);
@@ -622,11 +573,11 @@ public class GameTestSequence {
 
     private static SourceLocation captureSource() {
         StackTraceElement[] trace = new Throwable().getStackTrace();
-        String sequenceClass = GameTestSequence.class.getName();
         String clientScenarioClass = "com.gtnewhorizons.horizonqa.api.client.ClientScenario";
         for (StackTraceElement frame : trace) {
             String owner = frame.getClassName();
-            if (!owner.equals(sequenceClass) && !owner.equals(clientScenarioClass)
+            if (!owner.equals(SequenceRunner.class.getName()) && !owner.equals(GameTestSequence.class.getName())
+                && !owner.equals(clientScenarioClass)
                 && !owner.startsWith(clientScenarioClass + "$")
                 && !owner.equals(MultiplayerScenario.class.getName())) {
                 return new SourceLocation(owner, frame.getFileName(), frame.getLineNumber());

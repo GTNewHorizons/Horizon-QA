@@ -65,7 +65,7 @@ Asynchronous teardown runs before ordinary `helper.afterTest(...)` callbacks. Th
 - timeout,
 - in-test infrastructure error.
 
-Framework features use the same mechanism for owned resources such as temporary recipe removal. Cleanup callbacks continue running even if one callback fails, so later resources still get a chance to release.
+Framework features use the same mechanism for owned resources such as temporary recipe removal. Cleanup callbacks run in reverse registration order and continue even if one callback fails, so later resources still get a chance to release.
 
 A cleanup failure changes the final test status to an infrastructure error. The built-in isolation scan also runs as cleanup. Its exact spatial checks and its limits are covered in [Fixtures, coordinates, and isolation](fixtures-and-isolation.md#the-built-in-isolation-scan).
 
@@ -108,5 +108,5 @@ See [Test event log](../reference/events.md) for emitted records and [Debugging 
 | Author API | `@GameTest`, `GameTestHelper`, sequences, assertions, and GTNH helpers |
 | Discovery (`GameTestRegistry`) | Reads Forge metadata, loads holders, validates signatures, and rejects duplicate IDs |
 | Structures (`HybridStructureLoader`) | Loads classpath templates, rotates fixtures, restores data, and resolves labels |
-| Execution (`GameTestInstance`, `GameTestSequence`) | Drives a case through ticks, completion and cleanup |
+| Execution (`GameTestInstance`, `SequenceRunner`) | Drives a case through ticks, completion and cleanup |
 | Reported execution (`ReportedRun`, `RunReportWriter`) | Coordinates batches and publishes `RunResult` to the console, JUnit and JSON |

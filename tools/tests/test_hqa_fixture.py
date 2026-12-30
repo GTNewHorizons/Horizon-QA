@@ -484,6 +484,16 @@ class FixtureTests(unittest.TestCase):
                 self.assertEqual(str(text), error["file"])
                 self.assertEqual(location, error["location"])
 
+    def test_shared_fixtures_match_the_game_loader(self):
+        """HybridStructureLoaderTest loads the same files, so the loader and this tool cannot drift."""
+        for expected in ("valid", "invalid"):
+            files = sorted((RESOURCES / "shared" / expected).glob("*.json"))
+            self.assertTrue(files)
+            for path in files:
+                with self.subTest(expected=expected, name=path.stem):
+                    report = inspect_fixture(path)
+                    self.assertEqual(expected == "valid", report["valid"], report["errors"])
+
     def test_existing_loader_cases(self):
         for name in (
             "bad_label_bounds", "bad_label_coords", "bad_label_name", "malformed", "bad_snbt",

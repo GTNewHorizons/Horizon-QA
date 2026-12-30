@@ -6,6 +6,7 @@ import errno
 import json
 import os
 import re
+import unicodedata
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -40,7 +41,7 @@ def _palette(entries, error):
     palette = {}
     for key, entry in entries.items():
         location = f"$.palette[{key!r}]"
-        if len(key) != 1 or not key.isprintable() or ord(key) > 0xFFFF:
+        if len(key) != 1 or ord(key) > 0xFFFF or unicodedata.category(key) in ("Cc", "Cs"):
             error(location, "expected a single printable Java character")
         elif key == ".":
             error(location, "'.' is reserved for air")

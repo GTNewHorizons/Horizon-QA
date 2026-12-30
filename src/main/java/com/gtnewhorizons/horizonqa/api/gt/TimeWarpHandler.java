@@ -122,9 +122,10 @@ class TimeWarpHandler {
         List<TileEntity> gtTileEntities = collectGTTileEntities(world, minX, minY, minZ, maxX, maxY, maxZ);
 
         for (TileEntity te : gtTileEntities) {
-            if (!te.isInvalid()) {
+            IGregTechTileEntity tile = (IGregTechTileEntity) te;
+            // GT takes idle tiles off the world's tick list, so the server would not update them either.
+            if (!te.isInvalid() && te.canUpdate() && !tile.isTickDisabled()) {
                 // Only the tile driving a recipe can account for a missing final tick of progress.
-                IGregTechTileEntity tile = (IGregTechTileEntity) te;
                 if (beforeTick != null) adapter.forEachRecipeController(tile, beforeTick);
                 te.updateEntity();
                 if (afterTick != null && !te.isInvalid()) adapter.forEachRecipeController(tile, afterTick);

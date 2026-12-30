@@ -167,18 +167,39 @@ public class HelperApiTests {
             .thenSucceed();
     }
 
-    @GameTest(timeoutTicks = 20)
+    /** World controls affect every test running at the same time, so they get their own batch. */
+    @GameTest(timeoutTicks = 20, batch = "world_controls")
     public static void fixWorldTimeAndWeather(GameTestHelper helper) {
-        helper.disableRandomTicks();
         helper.fixWorldTime(6000L);
-        helper.setWeather(Weather.CLEAR);
+        helper.assertEquals(
+            6000L,
+            helper.getWorld()
+                .getWorldTime());
 
-        long time = helper.getWorld()
-            .getWorldTime();
-        if (time != 6000L) {
-            helper.fail("World time was not set to 6000");
-        }
+        helper.setWeather(Weather.THUNDER);
+        helper.assertTrue(
+            helper.getWorld()
+                .isThundering());
+        helper.setWeather(Weather.CLEAR);
+        helper.assertFalse(
+            helper.getWorld()
+                .isRaining());
         helper.succeed();
+    }
+
+    /** Random ticks turn dry farmland to dirt. Without the control about 13 of these blocks would turn. */
+    @GameTest(timeoutTicks = 260, batch = "world_controls")
+    public static void farmlandSurvivesWithoutRandomTicks(GameTestHelper helper) {
+        helper.disableRandomTicks();
+        for (int i = 0; i < 75; i++) helper.setBlock(i % 5, i / 25 * 2, i / 5 % 5, Blocks.farmland);
+        helper.startSequence()
+            .thenIdle(240)
+            .thenExecute(
+                () -> {
+                    for (int i = 0; i < 75; i++)
+                        helper.assertBlockPresent(Blocks.farmland, i % 5, i / 25 * 2, i / 5 % 5);
+                })
+            .thenSucceed();
     }
 
     @GameTest(timeoutTicks = 20)
@@ -223,11 +244,9 @@ public class HelperApiTests {
     }
 
     @GameTest(timeoutTicks = 20)
-    public static void fakePlayerSpawn(GameTestHelper helper) {
-        FakePlayer player = helper.spawnFakePlayer("GameTestBot");
-        if (player == null) {
-            helper.fail("spawnFakePlayer returned null");
-        }
+    public static void fakePlayersDoNotShareInventory(GameTestHelper helper) {
+        helper.spawnFakePlayer("GameTestBot").inventory.setInventorySlotContents(0, new ItemStack(Items.diamond));
+        helper.assertNull(helper.spawnFakePlayer("GameTestBot").inventory.getStackInSlot(0));
         helper.succeed();
     }
 

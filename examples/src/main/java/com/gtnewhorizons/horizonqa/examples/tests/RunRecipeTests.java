@@ -30,7 +30,7 @@ import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.TierEU;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
-import gregtech.api.metatileentity.BaseMetaTileEntity;
+import gregtech.api.metatileentity.BaseMetaPipeEntity;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
 import gregtech.api.recipe.metadata.PurificationPlantBaseChanceKey;
 import gregtech.api.util.GTModHandler;
@@ -39,9 +39,9 @@ import gregtech.api.util.shutdown.ShutDownReasonRegistry;
 import gregtech.common.items.IDMetaTool01;
 import gregtech.common.items.MetaGeneratedTool01;
 import gregtech.common.tileentities.machines.multi.MTEConcreteBackfiller1;
-import gregtech.common.tileentities.machines.multi.MTELargeTurbine;
 import gregtech.common.tileentities.machines.multi.purification.MTEPurificationPlant;
 import gregtech.common.tileentities.machines.multi.purification.MTEPurificationUnitFlocculation;
+import gregtech.common.tileentities.machines.multi.turbines.MTELargeTurbineSteam;
 
 @GameTestHolder(ExamplesMod.MODID)
 public class RunRecipeTests {
@@ -460,7 +460,6 @@ public class RunRecipeTests {
         tile.setInventorySlotContents(1, GTModHandler.getIC2Item("miningPipe", 4));
 
         Multiblock backfiller = helper.gtnh()
-            .withWarpRange(7)
             .multiblock(helper.pos("controller"));
         backfiller.assertFormed();
         backfiller.fixMaintenance();
@@ -504,8 +503,7 @@ public class RunRecipeTests {
         placeMachine(helper, "energy_hatch", ItemList.Hatch_Energy_MV, ForgeDirection.NORTH);
 
         var gtnh = helper.gtnh();
-        Multiblock plant = gtnh.withWarpRange(7)
-            .multiblock(helper.pos("controller"));
+        Multiblock plant = gtnh.multiblock(helper.pos("controller"));
         plant.assertFormed();
         plant.fixMaintenance();
         int budget = ticksToCompletion(helper, plant);
@@ -608,8 +606,7 @@ public class RunRecipeTests {
     }
 
     private static void relinkUnit(GameTestHelper helper, RelinkTiming timing, int cycles, boolean directWatch) {
-        var gtnh = helper.gtnh()
-            .withWarpRange(17);
+        var gtnh = helper.gtnh();
         var otherTile = placePlant(helper, ForgeDirection.NORTH, cycles, "other_");
         var other = gtnh.multiblock(helper.pos("other_plant"));
         if (timing == RelinkTiming.ONE_TICK_AHEAD) waitForStart(helper, other);
@@ -711,8 +708,7 @@ public class RunRecipeTests {
     }
 
     private static Multiblock linkedUnit(GameTestHelper helper, ForgeDirection facing, int cycles) {
-        var gtnh = helper.gtnh()
-            .withWarpRange(17);
+        var gtnh = helper.gtnh();
         var plantTile = placePlant(helper, facing, cycles, "");
         var tile = placeMachine(helper, "controller", ItemList.Machine_Multi_PurificationUnitFlocculator, facing);
         var unit = (MTEPurificationUnitFlocculation) tile.getMetaTileEntity();
@@ -739,8 +735,8 @@ public class RunRecipeTests {
 
     @GameTest(template = "steam_turbine", batch = "run_recipe")
     public static void turbineReportsOneFinishWhenIdle(GameTestHelper helper) {
-        var tile = placeMachine(helper, "controller", ItemList.LargeSteamTurbine, ForgeDirection.NORTH);
-        MTELargeTurbine turbine = (MTELargeTurbine) tile.getMetaTileEntity();
+        var tile = placeMachine(helper, "controller", ItemList.SteamTurbine, ForgeDirection.NORTH);
+        MTELargeTurbineSteam turbine = (MTELargeTurbineSteam) tile.getMetaTileEntity();
         turbine.construct(new ItemStack(Blocks.stone), false);
         placeMachine(helper, "maintenance_hatch", ItemList.Hatch_Maintenance, ForgeDirection.WEST);
         placeMachine(helper, "steam_input", ItemList.Hatch_Input_EV, ForgeDirection.EAST);
@@ -752,8 +748,7 @@ public class RunRecipeTests {
                 .getToolWithStats(IDMetaTool01.TURBINE_LARGE.ID, 1, Materials.Steel, Materials.Steel, null));
 
         var gtnh = helper.gtnh();
-        Multiblock machine = gtnh.withWarpRange(4)
-            .multiblock(helper.pos("controller"));
+        Multiblock machine = gtnh.multiblock(helper.pos("controller"));
         machine.assertFormed();
         machine.fixMaintenance();
         machine.inputHatch(0)
@@ -765,6 +760,17 @@ public class RunRecipeTests {
                 .getRecipesDone(turbine) > 1,
             "Expected multiple one-tick cycles");
         assertFinishedDurations(helper, 1);
+        helper.succeed();
+    }
+
+    @GameTest(template = "steam_turbine", batch = "run_recipe")
+    public static void warpLeavesSleepingMachinesAlone(GameTestHelper helper) {
+        var muffler = placeMachine(helper, "controller", ItemList.Hatch_Muffler_LV, ForgeDirection.UP);
+        // GregTech takes a muffler hatch off the tick list after 100 ticks.
+        helper.gtnh()
+            .fastForwardTicks(250);
+        helper.assertTrue(muffler.isTickDisabled());
+        helper.assertEquals(100L, muffler.getTimer());
         helper.succeed();
     }
 
@@ -867,7 +873,7 @@ public class RunRecipeTests {
         try {
             helper.setBlock(trigger, GregTechAPI.sBlockMachines);
             helper.getWorld()
-                .setTileEntity(abs.x(), abs.y(), abs.z(), new BaseMetaTileEntity() {
+                .setTileEntity(abs.x(), abs.y(), abs.z(), new BaseMetaPipeEntity() {
 
                     @Override
                     public void updateEntityProfiled() {
@@ -906,9 +912,7 @@ public class RunRecipeTests {
     }
 
     private static Multiblock formedFurnace(GameTestHelper helper) {
-        // Keep warps inside the fixture so other furnaces cannot start before their own tests.
         Multiblock ebf = helper.gtnh()
-            .withWarpRange(3)
             .multiblock(helper.pos("controller"));
         ebf.assertFormed();
         return ebf;

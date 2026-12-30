@@ -5,17 +5,17 @@ import java.util.concurrent.CompletionStage;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 
-import com.gtnewhorizons.horizonqa.internal.GameTestSequence;
 import com.gtnewhorizons.horizonqa.internal.MultiplayerFiles;
 import com.gtnewhorizons.horizonqa.internal.MultiplayerRun;
+import com.gtnewhorizons.horizonqa.internal.SequenceRunner;
 
 /** Controls the real players and separately launched clients of a supervised multiplayer test. */
 public final class MultiplayerTest {
 
     private final MultiplayerRun run;
-    private final GameTestSequence sequence;
+    private final SequenceRunner sequence;
 
-    private MultiplayerTest(MultiplayerRun run, GameTestSequence sequence) {
+    private MultiplayerTest(MultiplayerRun run, SequenceRunner sequence) {
         this.sequence = sequence;
         this.run = run;
     }
@@ -28,7 +28,7 @@ public final class MultiplayerTest {
     /** Starts the test's only sequence and registers client cleanup on the dedicated server. */
     public static MultiplayerScenario scenario(GameTestHelper helper) {
         MultiplayerRun run = MultiplayerRun.current();
-        var sequence = helper.startSequence();
+        var sequence = (SequenceRunner) helper.startSequence();
         helper.afterTestAsync(200, () -> run.finishCase(helper));
         return new MultiplayerScenario(new MultiplayerTest(run, sequence), sequence);
     }

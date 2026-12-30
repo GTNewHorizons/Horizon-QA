@@ -72,7 +72,7 @@ public static void forms(GameTestHelper helper) {
 
 ## Inspect and validate offline
 
-From the Horizon-QA repository root, pass the path to a saved JSON layout. Python 3.10 or newer is the only dependency. Both commands read the layout and its neighboring data files without modifying them or starting Minecraft.
+Pass the path to a saved JSON layout. Run the command from the Horizon-QA repository root, or from the directory where you unpacked the [tools ZIP](client-tools.md). Python 3.10 or newer is the only dependency. Both commands read the layout and its neighboring data files without modifying them or starting Minecraft.
 
 ```bash
 fixtures=examples/src/main/resources/assets/horizonqaexamples/horizonqastructures
@@ -102,7 +102,7 @@ A passing layout can still describe a broken machine. For example, `ebf_no_coils
 
 `size` is `[width, height, depth]` in X, Y, Z order. In `layers[y][z]`, each character is a block along X. The symbol `.` denotes air. Palette entries identify blocks by registry name and metadata. A palette entry’s display `label` is separate from the position names in `annotations.labels`.
 
-New exports use `format_version: 2`, a palette keyed by single-character symbols, and a `layers` array in Y-major order. Versions other than 1 and 2 are rejected; a missing version is treated as version 1 for backward compatibility. The loader throws `IOException` with explicit messages for missing layers and unknown palette keys; on a load failure the server log identifies the file and the offending key.
+New exports use `format_version: 2`, a palette keyed by single-character symbols, and a `layers` array in Y-major order. Versions other than 1 and 2 are rejected; a missing version is treated as version 1 for backward compatibility. The loader throws `IOException` with explicit messages for missing layers, unknown palette keys and values of the wrong type or size; on a load failure the server log identifies the file and the offending key.
 
 The optional structure data file uses `tiles` as a list of tile entity compounds and `entities` as a list of non-player entity compounds; both are merged at placement time. New exports prefer text `<path>.snbt`, but only write it after parsing the generated text back and confirming the NBT tree is unchanged. If that round-trip is not lossless, the exporter writes combined binary `<path>.nbt`. The loader order remains `<path>.snbt`, then combined `<path>.nbt`, then the legacy `<path>_tiles.nbt` and `<path>_entities.nbt` sidecars.
 

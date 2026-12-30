@@ -46,6 +46,8 @@ jobs:
           ./gradlew :hqaTools :examples:classes
           unzip -q build/libs/*-tools.zip -d build/unpacked
           HQA_VERIFIER="$PWD/build/unpacked/tools/verify-client-reports.py" python3 -B tools/test_verify_client_reports.py
+          fixture="$PWD/examples/src/main/resources/assets/horizonqaexamples/horizonqastructures/ebf.json"
+          (cd build/unpacked && python3 -B -m tools.hqa_fixture validate "$fixture")
       - name: Run both launchers in parallel and check retention
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
@@ -54,25 +56,27 @@ jobs:
             ./gradlew -p build/unpacked/scripts/client-tests "$1" --project-root "$PWD" \
               --report-dir "$PWD/build/portable/$2" --tests "$3" "${@:4}"
           }
-          launch runServerTests server horizonqaexamples:BasicTests.simpleFail,horizonqaexamples:ParameterizedTests --accept-eula &
+          launch runServerTests server horizonqaexamples:BasicTests.simpleFail,horizonqaexamples:ParameterizedTests \
+            --server-task :examples:runServer --accept-eula &
           server=$!
           status=0
           xvfb-run -a -s "-screen 0 1280x1024x24" ./gradlew -p build/unpacked/scripts/client-tests runClientTests \
-            --project-root "$PWD" --report-dir "$PWD/build/portable/client" \
+            --project-root "$PWD" --client-task :examples:runClient --report-dir "$PWD/build/portable/client" \
             --tests horizonqaexamples:ClientMobTests,horizonqaexamples:HelperApiTests.testChicken,horizonqaexamples:HelperApiTests.rejectManualSessionOutsideLab || status=$?
           wait "$server" || status=$?
           if (( status )); then exit "$status"; fi
           xvfb-run -a -s "-screen 0 1280x1024x24" ./gradlew -p build/unpacked/scripts/client-tests runClientTests \
-            --project-root "$PWD" --report-dir "$PWD/build/portable/chicken" \
+            --project-root "$PWD" --client-task :examples:runClient --report-dir "$PWD/build/portable/chicken" \
             --tests horizonqaexamples:HelperApiTests.testChicken
-          if launch runServerTests negative/missing horizonqaexamples:Missing.case --accept-eula; then
+          if launch runServerTests negative/missing horizonqaexamples:Missing.case \
+              --server-task :examples:runServer --accept-eula; then
             exit 1
           fi
           python3 -c 'import json; assert json.load(open("build/portable/negative/missing/launch-result.json"))["exitCode"] == 2'
           grep -q '^Horizon-QA error exit=2 ' build/portable/negative/missing/verification.log
           required="$PWD/build/portable/negative/required"
           if xvfb-run -a -s "-screen 0 1280x1024x24" ./gradlew -p build/unpacked/scripts/client-tests runClientTests \
-              --project-root "$PWD" --report-dir "$required" --retained-runs 1 --tests horizonqaexamples:ClientMobTests \
+              --project-root "$PWD" --client-task :examples:runClient --report-dir "$required" --retained-runs 1 --tests horizonqaexamples:ClientMobTests \
               --gradle-argument=--mcJvmArgs=-Dhorizonqaexamples.failFixture=true; then
             exit 1
           fi
@@ -88,6 +92,18 @@ jobs:
           test -f build/portable/chicken/verification.log
           test -f build/portable/server/verification.log
           test -f build/portable/client/verification.log
+      - name: Check that a server crash exits with 2
+        run: |
+          report="$PWD/build/portable/crash"
+          if ./gradlew -p build/unpacked/scripts/client-tests runServerTests --project-root "$PWD" \
+              --report-dir "$report" --server-task :examples:runServer --accept-eula \
+              --tests horizonqaexamples:ReportedRunLifecycleTests.crashServer \
+              --gradle-argument=--mcJvmArgs=-Dhorizonqaexamples.crashServer=true; then
+            exit 1
+          fi
+          # Without this line the process exited normally and a plain runServer build would pass
+          grep -q 'finished with non-zero exit value 2' "$report/launch.log"
+          grep -q 'Server crashed before reported run completion' "$report/horizonqa-result.json"
       - name: Leave a lab and open an ordinary world
         timeout-minutes: 8
         env:
@@ -111,16 +127,16 @@ jobs:
           run_chest() {
             local dir="$PWD/build/portable/multiplayer/$1"
             xvfb-run -a -s "-screen 0 1280x1024x24" ./gradlew -p build/unpacked/scripts/client-tests runMultiplayerTests \
-              --project-root "$PWD" --accept-eula --report-dir "$dir" --players Alice,Bob \
+              --project-root "$PWD" --accept-eula --report-dir "$dir" --players Alice,Bob --server-task "$2" \
               --tests horizonqaexamples:MultiplayerChestTests.chestUpdateReachesSecondClient \
-              --shutdown-seconds 45 --timeout-seconds 420 "${@:2}"
+              --shutdown-seconds 45 --timeout-seconds 420 "${@:3}"
             python3 -B tools/check_multiplayer_probe.py "$dir" "$1"
           }
-          run_chest direct
+          run_chest direct :examples:runServer --client-task :examples:runClient
           # Prepare the desktop entry directory before both Java 17 clients start lwjgl3ify
           export XDG_DATA_HOME="$RUNNER_TEMP/xdg-data"
           mkdir -p "$XDG_DATA_HOME/applications"
-          run_chest shared --server-task :examples:runServer17 --prepare-client-task :examples:runClient17 \
+          run_chest shared :examples:runServer17 --prepare-client-task :examples:runClient17 \
             --gradle-argument=--init-script=tools/multiplayer-probe.init.gradle \
             --gradle-argument=-PhqaProbe=shared --gradle-argument=--no-configuration-cache
       - name: Check multiplayer failure evidence, client exits and startup disconnects
@@ -130,7 +146,7 @@ jobs:
           probe() {
             local dir="$PWD/build/portable/failures/$1"
             if xvfb-run -a -s "-screen 0 1280x1024x24" ./gradlew -p build/unpacked/scripts/client-tests runMultiplayerTests \
-                --project-root "$PWD" --accept-eula --report-dir "$dir" --players "$2" \
+                --project-root "$PWD" --accept-eula --report-dir "$dir" --players "$2" --server-task :examples:runServer \
                 --tests horizonqaexamples:MultiplayerCleanupTests --shutdown-seconds 45 --timeout-seconds 420 \
                 --gradle-argument=--init-script=tools/multiplayer-probe.init.gradle \
                 --gradle-argument=-PhqaProbe="$1" --gradle-argument=--no-configuration-cache "${@:3}"; then
@@ -138,10 +154,10 @@ jobs:
             fi
             python3 -B tools/check_multiplayer_probe.py "$dir" "$1"
           }
-          probe exit Alice,Bob
-          probe disconnect Alice,Bob,Carol
+          probe exit Alice,Bob --client-task :examples:runClient
+          probe disconnect Alice,Bob,Carol --client-task :examples:runClient
           probe prepared Alice,Bob --prepare-client-task :examples:runClient
-          probe stalled Alice,Bob --gradle-argument=--mcJvmArgs=-Dhorizonqaexamples.stallAction=true
+          probe stalled Alice,Bob --client-task :examples:runClient --gradle-argument=--mcJvmArgs=-Dhorizonqaexamples.stallAction=true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

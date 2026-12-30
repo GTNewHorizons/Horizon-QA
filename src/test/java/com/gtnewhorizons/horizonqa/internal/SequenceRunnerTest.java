@@ -9,6 +9,7 @@ import static org.junit.Assert.assertTrue;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.Test;
@@ -20,16 +21,16 @@ import com.gtnewhorizons.horizonqa.api.TestPos;
 import com.gtnewhorizons.horizonqa.api.event.SequenceStepFinished;
 import com.gtnewhorizons.horizonqa.api.event.SequenceStepStarted;
 import com.gtnewhorizons.horizonqa.api.event.TestFinished;
-import com.gtnewhorizons.horizonqa.internal.GameTestSequence.SequenceStepSnapshot;
-import com.gtnewhorizons.horizonqa.internal.GameTestSequence.StepKind;
-import com.gtnewhorizons.horizonqa.internal.GameTestSequence.StepState;
+import com.gtnewhorizons.horizonqa.internal.SequenceRunner.SequenceStepSnapshot;
+import com.gtnewhorizons.horizonqa.internal.SequenceRunner.StepKind;
+import com.gtnewhorizons.horizonqa.internal.SequenceRunner.StepState;
 import com.gtnewhorizons.horizonqa.report.CaseResult;
 
-public class GameTestSequenceTest {
+public class SequenceRunnerTest {
 
     @Test
     public void asynchronousWaitRetriesOnlyCompletedAssertionsAndPreservesUnexpectedCause() {
-        GameTestSequence sequence = new GameTestSequence(new GameTestInstance(null, 0, 0, 0));
+        SequenceRunner sequence = new SequenceRunner(new GameTestInstance(null, 0, 0, 0));
         CompletableFuture<Void> first = new CompletableFuture<>();
         CompletableFuture<Void> second = new CompletableFuture<>();
         AtomicInteger submissions = new AtomicInteger();
@@ -67,9 +68,50 @@ public class GameTestSequenceTest {
     }
 
     @Test
+    public void booleanConditionIsAwaitedInsteadOfIgnored() {
+        AtomicInteger polls = new AtomicInteger();
+        AtomicInteger finished = new AtomicInteger();
+        SequenceRunner sequence = new SequenceRunner(new GameTestInstance(null, 0, 0, 0));
+        sequence.thenWaitUntil(() -> polls.incrementAndGet() == 3)
+            .thenExecute(finished::incrementAndGet);
+        sequence.tick(1, TestPhase.END);
+        sequence.tick(2, TestPhase.END);
+        assertEquals(0, finished.get());
+        sequence.tick(3, TestPhase.END);
+        assertEquals(1, finished.get());
+
+        AtomicBoolean ready = new AtomicBoolean();
+        AtomicInteger passed = new AtomicInteger();
+        SequenceRunner references = new SequenceRunner(new GameTestInstance(null, 0, 0, 0));
+        references.thenWaitUntil(ready::get)
+            .thenWaitUntilAsync(
+                "async ready",
+                20,
+                () -> CompletableFuture.completedFuture(passed.incrementAndGet() > 1))
+            .thenExecute(passed::incrementAndGet);
+        references.tick(1, TestPhase.END);
+        assertEquals(0, passed.get());
+        ready.set(true);
+        references.tick(2, TestPhase.END);
+        assertEquals(1, passed.get());
+        references.tick(3, TestPhase.END);
+        references.tick(4, TestPhase.END);
+        assertEquals(3, passed.get());
+
+        SequenceRunner never = new SequenceRunner(new GameTestInstance(null, 0, 0, 0));
+        never.thenWaitUntilAtStart("machine starts", 2, () -> false);
+        never.tick(1, TestPhase.START);
+        String message = assertThrows(SequenceStepTimeoutException.class, () -> never.tick(2, TestPhase.START))
+            .getMessage();
+        assertTrue(message, message.contains("machine starts"));
+        assertTrue(message, message.contains("SequenceRunnerTest.java:"));
+        assertTrue(message, message.contains("Condition is still false"));
+    }
+
+    @Test
     public void boundedWaitFailsOnItsFinalAllowedTickAndRetainsAssertion() {
         GameTestInstance instance = new GameTestInstance(null, 0, 0, 0);
-        GameTestSequence sequence = new GameTestSequence(instance);
+        SequenceRunner sequence = new SequenceRunner(instance);
         AtomicInteger attempts = new AtomicInteger();
         GameTestAssertException lastAssertion = new GameTestAssertException(
             "network is inactive",
@@ -132,7 +174,7 @@ public class GameTestSequenceTest {
     @Test
     public void successfulBoundedWaitContinuesImmediately() {
         GameTestInstance instance = new GameTestInstance(null, 0, 0, 0);
-        GameTestSequence sequence = new GameTestSequence(instance);
+        SequenceRunner sequence = new SequenceRunner(instance);
         AtomicInteger attempts = new AtomicInteger();
         AtomicInteger executions = new AtomicInteger();
 
@@ -181,7 +223,7 @@ public class GameTestSequenceTest {
 
     @Test
     public void successfulStartPhaseBoundedWaitContinuesAtEndOfSameTick() {
-        GameTestSequence sequence = new GameTestSequence(new GameTestInstance(null, 0, 0, 0));
+        SequenceRunner sequence = new SequenceRunner(new GameTestInstance(null, 0, 0, 0));
         AtomicInteger attempts = new AtomicInteger();
         AtomicInteger executions = new AtomicInteger();
 
@@ -208,7 +250,7 @@ public class GameTestSequenceTest {
 
     @Test
     public void idleAfterBoundedWaitStartsWhenTheWaitCompletes() {
-        GameTestSequence sequence = new GameTestSequence(new GameTestInstance(null, 0, 0, 0));
+        SequenceRunner sequence = new SequenceRunner(new GameTestInstance(null, 0, 0, 0));
         AtomicInteger attempts = new AtomicInteger();
         AtomicInteger executions = new AtomicInteger();
 
@@ -235,7 +277,7 @@ public class GameTestSequenceTest {
 
     @Test
     public void boundedWaitBudgetStartsWhenTheStepBecomesActive() {
-        GameTestSequence sequence = new GameTestSequence(new GameTestInstance(null, 0, 0, 0));
+        SequenceRunner sequence = new SequenceRunner(new GameTestInstance(null, 0, 0, 0));
         AtomicInteger firstAttempts = new AtomicInteger();
         AtomicInteger boundedAttempts = new AtomicInteger();
 
@@ -267,7 +309,7 @@ public class GameTestSequenceTest {
 
     @Test
     public void unboundedWaitExposesItsLatestFailureAndSource() {
-        GameTestSequence sequence = new GameTestSequence(new GameTestInstance(null, 0, 0, 0));
+        SequenceRunner sequence = new SequenceRunner(new GameTestInstance(null, 0, 0, 0));
         AtomicInteger attempts = new AtomicInteger();
 
         sequence.thenWaitUntil(
@@ -287,7 +329,7 @@ public class GameTestSequenceTest {
                 .getMessage());
         assertEquals("advertise pattern", active.label());
         assertEquals(
-            "GameTestSequenceTest.java",
+            "SequenceRunnerTest.java",
             active.source()
                 .fileName());
         assertTrue(
@@ -297,7 +339,7 @@ public class GameTestSequenceTest {
 
     @Test
     public void unexpectedWaitFailureMarksTheStepFailed() {
-        GameTestSequence sequence = new GameTestSequence(new GameTestInstance(null, 0, 0, 0));
+        SequenceRunner sequence = new SequenceRunner(new GameTestInstance(null, 0, 0, 0));
         IllegalStateException failure = new IllegalStateException("unexpected callback failure");
 
         sequence.thenWaitUntil(() -> { throw failure; });
@@ -430,7 +472,7 @@ public class GameTestSequenceTest {
 
     @Test
     public void boundedWaitRequiresAPositiveDeadline() {
-        GameTestSequence sequence = new GameTestSequence(new GameTestInstance(null, 0, 0, 0));
+        SequenceRunner sequence = new SequenceRunner(new GameTestInstance(null, 0, 0, 0));
 
         IllegalArgumentException failure = assertThrows(
             IllegalArgumentException.class,

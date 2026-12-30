@@ -703,7 +703,7 @@ abstract class RunMultiplayerTests extends RunTests {
     abstract Property<String> getPlayerNames()
 
     @Override
-    protected String participantTask() { playerTask.getOrElse(':examples:runClient') }
+    protected String participantTask() { playerTask.getOrElse(':runClient') }
 
     @Override
     protected String participantPreparationTask() {
@@ -749,18 +749,18 @@ tasks.withType(RunTests).configureEach {
 
 tasks.register('runClientTests', RunClientTests) {
     client.set(true)
-    runtimeTask.convention(providers.gradleProperty('horizonQaClientTask').orElse(':examples:runClient'))
+    runtimeTask.convention(providers.gradleProperty('horizonQaClientTask').orElse(':runClient'))
     reportDir.convention(providers.gradleProperty('horizonQaClientReportDir'))
 }
 
 tasks.register('runServerTests', RunServerTests) {
     client.set(false)
-    runtimeTask.convention(providers.gradleProperty('horizonQaServerTask').orElse(':examples:runServer'))
+    runtimeTask.convention(providers.gradleProperty('horizonQaServerTask').orElse(':runServer'))
     reportDir.convention(providers.gradleProperty('horizonQaServerReportDir'))
 }
 
 tasks.register('runMultiplayerTests', RunMultiplayerTests) {
     client.set(false)
-    runtimeTask.convention(':examples:runServer')
+    runtimeTask.convention(':runServer')
     playerNames.convention('Alice,Bob')
 }

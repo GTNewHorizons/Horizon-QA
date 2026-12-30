@@ -107,7 +107,7 @@ Run the following command from the consumer root only if you accept the [Minecra
 
 In the isolated game directory, the launcher writes `eula.txt` and sets `online-mode=false` and `white-list=false` in `server.properties`. This avoids RFG's interactive setup prompts and lets test players join even when the pack enables a whitelist. Other server properties are preserved. `runServerTests` skips network binding. `runMultiplayerTests` binds only to loopback. Multiplayer servers respect `allow-nether` so players in other dimensions can tick. Ordinary headless server tests keep Nether ticking disabled.
 
-Server launches use `horizonqa.client=false`, CI mode, a void world, automatic execution and shutdown. Their default target is `:examples:runServer`, configurable with `--server-task` or `horizonQaServerTask`. `horizonQaServerReportDir` configures their report directory. They share selectors, deadlines, process ownership, verification, storage options and retention with `runClientTests`. Window arguments and audio options apply only to clients. A server that exceeds its external deadline is terminated after the shutdown grace period, without the client's orderly-cancellation marker.
+Server launches use `horizonqa.client=false`, CI mode, a void world, automatic execution and shutdown. Their default target is `:runServer`, configurable with `--server-task` or `horizonQaServerTask`. `horizonQaServerReportDir` configures their report directory. They share selectors, deadlines, process ownership, verification, storage options and retention with `runClientTests`. Window arguments and audio options apply only to clients. A server that exceeds its external deadline is terminated after the shutdown grace period, without the client's orderly-cancellation marker.
 
 Supervised tasks default to fresh directories under the consumer's `build/horizonqa/`. Direct RFG `runClient` and `runServer` tasks do not opt into this storage policy. Their existing working directories and worlds remain under the caller's control.
 
@@ -129,11 +129,12 @@ See the [chest walkthrough](multiplayer.md) for a step-by-step explanation. Run 
 ```sh
 ./gradlew -p scripts/client-tests runMultiplayerTests \
     --project-root "$PWD" --accept-eula --players Alice,Bob \
+    --server-task :examples:runServer --client-task :examples:runClient \
     --selection-mode exact \
     --tests horizonqaexamples:MultiplayerChestTests.chestUpdateReachesSecondClient
 ```
 
-The default development tasks are `:examples:runServer` and `:examples:runClient`. Use `--server-task` and `--client-task` to choose the consumer's RFG tasks. Use `--report-dir` to choose the parent of the server report and the per-player directories. The multiplayer task does not read `horizonQaClientTask`, `horizonQaServerTask`, `horizonQaClientReportDir` or `horizonQaServerReportDir`. The normal EULA, preparation deadline, runtime retention and graphics requirements apply. Specify a comma-separated list of unique Minecraft usernames with `--players`. Client actions are dispatched through the private run directory and the game itself uses its real network connection.
+The default development tasks are `:runServer` and `:runClient`. Use `--server-task` and `--client-task` to choose the consumer's RFG tasks. Use `--report-dir` to choose the parent of the server report and the per-player directories. The multiplayer task does not read `horizonQaClientTask`, `horizonQaServerTask`, `horizonQaClientReportDir` or `horizonQaServerReportDir`. The normal EULA, preparation deadline, runtime retention and graphics requirements apply. Specify a comma-separated list of unique Minecraft usernames with `--players`. Client actions are dispatched through the private run directory and the game itself uses its real network connection.
 
 ### Prepare a shared client launch
 

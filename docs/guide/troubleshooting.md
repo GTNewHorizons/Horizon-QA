@@ -13,6 +13,7 @@ Find the earliest step that failed. For an assertion failure after startup, use 
 | The server ignores a property | [Which JVM received it](#the-property-appears-to-be-ignored) |
 | Preview omits the test | [Discovery](#no-tests-are-discovered) and [selector syntax](#a-selector-matches-no-tests) |
 | `TEMPLATE_ERROR` or `LABEL_ERROR` | [Packaged files](#a-template-cannot-be-loaded) and [labels](#a-label-is-missing) |
+| `NoSuchMethodError` or `NoClassDefFoundError` in a test | [Versions of the mod and HQA](#a-test-fails-with-a-missing-method-or-class) |
 | No fresh result files | [Run mode, preview and report paths](#reports-are-missing) |
 | Client window opens but a step stalls | [Rendering and input readiness](client-input.md#targets-that-follow-the-live-gui) |
 
@@ -82,6 +83,14 @@ The property trusts the current numeric mapping only for interactive `/horizonqa
 `helper.pos("controller")` requires an `annotations.labels.controller` entry in the loaded template.
 
 Reload the fixture with `/horizonqa load`, restore or rename the label with the Horizon Wand, export again, and move the updated JSON and any sidecar back into the mod resources together. A missing label is an infrastructure error because the Java test and fixture disagree.
+
+## A test fails with a missing method or class
+
+A `NoSuchMethodError` or `NoClassDefFoundError` means that the test was compiled against another version of a mod or of HQA. Only that test fails. The rest of the run continues.
+
+1. Read the missing name in the failure. A name under `com.gtnewhorizons.horizonqa` points to HQA, which [can change its API between 0.x minor versions](../reference/versioning.md#the-0x-line).
+2. For a test in your mod, rebuild against the version on the runtime classpath.
+3. For a test bundled in a dependency, update that dependency to a build made for your HQA version. To leave its tests out of your run, [select your own namespace](ci.md#selectors).
 
 ## Reports are missing
 

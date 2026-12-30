@@ -28,7 +28,7 @@ Before contributing code, read the [nine design principles](principles.md) and [
 | Java code and build configuration | `./gradlew build` |
 | Runtime behavior, mixins, fixtures or GregTech | Run a [focused example](examples-mod.md) in the appropriate runtime and check both reports |
 | Public Java API | `./gradlew javadoc`, the matching reference page and a runnable example |
-| Offline fixture checker | `python3 -m unittest tools.tests.test_hqa_fixture` with Python 3.10+ |
+| Structure loader or offline fixture checker | `./gradlew test` and `python3 -m unittest tools.tests.test_hqa_fixture` with Python 3.10+. Both read the [shared fixtures](https://github.com/GTNewHorizons/Horizon-QA/tree/master/src/test/resources/assets/horizonqatest/horizonqastructures/shared), so add a valid or invalid case there when the accepted format changes |
 | Report verifier | `python3 -B tools/test_verify_client_reports.py` |
 | Selection preview | With a configured, stopped examples server, `python3 examples/src/test/python/check_selection_preview.py` compares preview and execution through repeated server launches |
 | Documentation | [Install the pinned dependencies](documentation.md#build-and-review) and run `mkdocs build --strict` |

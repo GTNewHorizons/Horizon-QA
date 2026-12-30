@@ -10,6 +10,7 @@ import net.minecraft.client.gui.GuiScreen;
 import com.gtnewhorizons.horizonqa.api.GameTestHelper;
 import com.gtnewhorizons.horizonqa.client.ClientSession;
 import com.gtnewhorizons.horizonqa.client.ClientTaskQueue.Phase;
+import com.gtnewhorizons.horizonqa.internal.SequenceRunner;
 
 /** The client operations available inside a scenario callback */
 public final class ClientTest {
@@ -38,7 +39,7 @@ public final class ClientTest {
 
     /** Starts fluent authoring on this test's existing sequence and attaches its sole client session */
     public static ClientScenario scenario(GameTestHelper helper) {
-        var sequence = helper.startSequence();
+        var sequence = (SequenceRunner) helper.startSequence();
         ClientTest client = new ClientTest(helper);
         ClientSession.attach(helper, client.session);
         sequence.onExecutionEnd(client.session.operations()::close);

@@ -21,6 +21,8 @@ Read the most severe applicable outcome. An infrastructure problem takes precede
 
 These codes belong to HQA. A Gradle task can return a generic failure for both `1` and `2`. A manual reported run records the verdict even when the server stays open. Missing, stale or inconsistent reports cannot establish success.
 
+A dedicated server that crashes during an automatic run writes both reports and exits with `2`. If it crashes before discovery, it exits with `2` and writes neither. Read the Minecraft crash report instead.
+
 ## Case outcomes
 
 | `tests[].status` | JUnit child | Effect on the run |

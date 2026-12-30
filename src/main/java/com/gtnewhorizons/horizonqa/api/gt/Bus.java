@@ -115,9 +115,22 @@ public final class Bus {
         return this;
     }
 
-    /** Passes when at least one slot contains {@code stack} (item, damage, and NBT match; stack size ignored). */
+    /**
+     * Passes when all slots together hold at least {@code stack.stackSize} items matching item, damage, and NBT. Use
+     * {@link ItemMatcher#count} to require the amount in one slot.
+     *
+     * @throws IllegalArgumentException if the stack size is not positive
+     */
     public void assertContains(ItemStack stack) {
-        assertContains(ItemMatcher.of(stack));
+        requireAmount(stack);
+        long found = count(stack);
+        if (found < stack.stackSize) {
+            throw new GameTestAssertException(
+                label + " holds " + found + " of the expected " + stack + "; contains " + describe(),
+                te.getXCoord(),
+                te.getYCoord(),
+                te.getZCoord());
+        }
     }
 
     /** Passes when at least one slot matches {@code matcher}. */
@@ -128,7 +141,7 @@ public final class Bus {
             if (slot != null && matcher.matches(slot)) return;
         }
         throw new GameTestAssertException(
-            label + " does not contain " + matcher,
+            label + " does not contain " + matcher + "; contains " + InventoryHelper.describe(inv),
             te.getXCoord(),
             te.getYCoord(),
             te.getZCoord());
@@ -157,7 +170,11 @@ public final class Bus {
     public void assertEmpty() {
         IInventory inv = inventory();
         if (!InventoryHelper.isEmpty(inv)) {
-            throw new GameTestAssertException(label + " is not empty", te.getXCoord(), te.getYCoord(), te.getZCoord());
+            throw new GameTestAssertException(
+                label + " is not empty; contains " + InventoryHelper.describe(inv),
+                te.getXCoord(),
+                te.getYCoord(),
+                te.getZCoord());
         }
     }
 
@@ -207,6 +224,20 @@ public final class Bus {
             InventoryHelper.clearSlot(inv, i);
         }
         return this;
+    }
+
+    static void requireAmount(ItemStack stack) {
+        if (stack == null || stack.stackSize <= 0) {
+            throw new IllegalArgumentException("Expected a stack of at least one item, got " + stack);
+        }
+    }
+
+    long count(ItemStack stack) {
+        return InventoryHelper.count(inventory(), stack);
+    }
+
+    String describe() {
+        return InventoryHelper.describe(inventory());
     }
 
     int size() {

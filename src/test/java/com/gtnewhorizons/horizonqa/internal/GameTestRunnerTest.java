@@ -66,8 +66,8 @@ public class GameTestRunnerTest {
         GameTestRunner.shutdown();
         assertFalse(GameTestRunner.isManualActive());
 
-        assertTrue(runner.tryStartManual(() -> {}, () -> { throw new LinkageError("fatal"); }));
-        assertThrows(LinkageError.class, GameTestRunner::shutdown);
+        assertTrue(runner.tryStartManual(() -> {}, () -> { throw new OutOfMemoryError("fatal"); }));
+        assertThrows(OutOfMemoryError.class, GameTestRunner::shutdown);
         assertFalse(GameTestRunner.isManualActive());
     }
 
@@ -292,7 +292,7 @@ public class GameTestRunnerTest {
         instance.addCleanup(() -> events.add("server cleanup"));
         instance.start(null);
         CompletableFuture<Void> operation = new CompletableFuture<>();
-        GameTestSequence sequence = new GameTestSequence(instance);
+        SequenceRunner sequence = new SequenceRunner(instance);
         sequence.thenExecuteAsync("pending client action", 10, () -> operation);
         instance.setSequence(sequence);
         GameTestRunner runner = new GameTestRunner();

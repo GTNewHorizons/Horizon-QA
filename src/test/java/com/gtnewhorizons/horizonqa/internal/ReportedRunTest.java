@@ -190,6 +190,26 @@ public class ReportedRunTest {
     }
 
     @Test
+    public void fatalErrorStillWritesBothReports() throws Exception {
+        List<GameTestDefinition> tests = Collections.singletonList(definition("mod:Suite.pending", true));
+        Method fatal = FatalHooks.class.getMethod("outOfMemory");
+        ReportedRun run = new ReportedRun(
+            catalog(tests, Collections.singletonMap("", Collections.singletonList(fatal)), Collections.emptyMap()),
+            tests,
+            Collections.emptyList());
+        assertEquals(ReportedRun.StartStatus.STARTED, run.start());
+
+        assertThrows(OutOfMemoryError.class, GameTestRunner::handleTickStart);
+
+        RunResult result = ReportedRun.lastResult();
+        assertEquals(2, result.exitCode());
+        assertEquals(1, result.incomplete());
+        assertTrue(new File(temporaryFolder.getRoot(), "TEST-horizonqa.xml").isFile());
+        assertTrue(new File(temporaryFolder.getRoot(), "horizonqa-result.json").isFile());
+        assertFalse(GameTestRunner.isBatchActive());
+    }
+
+    @Test
     public void shutdownPublishesAbortedAndUnstartedCasesExactlyOnce() throws Exception {
         List<GameTestDefinition> tests = Collections.singletonList(definition("mod:Suite.pending", true));
         ReportedRun run = new ReportedRun(
@@ -255,11 +275,11 @@ public class ReportedRunTest {
     }
 
     @Test
-    public void linkageErrorFromHookIsRethrown() throws Exception {
-        Method fatal = FatalHooks.class.getMethod("linkage");
+    public void fatalErrorFromHookIsRethrown() throws Exception {
+        Method fatal = FatalHooks.class.getMethod("outOfMemory");
 
         assertThrows(
-            LinkageError.class,
+            OutOfMemoryError.class,
             () -> ReportedRun.invokeHooks(Collections.singletonList(fatal), HookPhase.BEFORE, "fatal", true, 1));
     }
 
@@ -516,8 +536,8 @@ public class ReportedRunTest {
 
     public static final class FatalHooks {
 
-        public static void linkage() {
-            throw new LinkageError("fatal linkage");
+        public static void outOfMemory() {
+            throw new OutOfMemoryError("fatal");
         }
     }
 

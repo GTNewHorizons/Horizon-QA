@@ -14,12 +14,15 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.gtnewhorizons.horizonqa.HorizonQAMod;
 import com.gtnewhorizons.horizonqa.HorizonQAProperties;
 import com.gtnewhorizons.horizonqa.internal.MultiplayerFiles;
 import com.gtnewhorizons.horizonqa.world.GameTestWorldType;
+
+import cpw.mods.fml.common.FMLCommonHandler;
 
 @Mixin(DedicatedServer.class)
 public abstract class MixinDedicatedServer {
@@ -75,6 +78,15 @@ public abstract class MixinDedicatedServer {
         self.setCanSpawnAnimals(false);
         self.setCanSpawnNPCs(false);
         this.canSpawnStructures = false;
+    }
+
+    /** A completed run exits with its own code first. Vanilla exits with 0 even after a mod loading or tick crash. */
+    @Inject(method = "systemExitNow", at = @At("HEAD"))
+    private void gametest$failIncompleteRun(CallbackInfo ci) {
+        if (HorizonQAProperties.autoRunTests() && HorizonQAProperties.stopServerAfterRun()) {
+            FMLCommonHandler.instance()
+                .exitJava(2, false);
+        }
     }
 
     @Inject(method = "allowSpawnMonsters", at = @At("HEAD"), cancellable = true)
