@@ -207,7 +207,9 @@ A click waits for the screen to draw at the target before pressing so the GUI ca
 
 Some widgets impose a time limit on taps. For example, ModularUI2 can receive both the press and release but skip `onMouseTapped` if a slow frame stretches the hold beyond 200 ms. Each `click` waits for its own draws, so two consecutive calls can fall outside a widget's double-click interval. Assert the resulting GUI or server state after the click.
 
-Display updates that skip GUI rendering do not advance a gesture. Once Horizon sees the current screen draw through Minecraft's normal `drawScreen` call, it waits for that call to finish again. Cancelling a draw in Forge's `DrawScreenEvent.Pre` then leaves the click pending. Some GUI libraries, including ModularUI2, render entirely in `Pre` and cancel the normal call. For these screens Horizon uses `DrawScreenEvent.Post` as the frame boundary. Forge cannot tell whether a custom renderer drew anything, so use a live readiness predicate to check the target.
+Display updates that skip GUI rendering do not advance a gesture. Once Horizon sees the current screen draw through Minecraft's normal `drawScreen` call, it waits for that call to finish again. Cancelling a draw in Forge's `DrawScreenEvent.Pre` then leaves the click pending.
+
+Some GUI libraries, including ModularUI2, render entirely in `Pre` and cancel the normal call. For these screens Horizon uses `DrawScreenEvent.Post` as the frame boundary. Forge also fires `Post` when a listener cancels `Pre` without drawing. A target can pass its readiness check before the press and still miss the held button. Check the target with a live readiness predicate, then assert the selected row or resulting inventory state after the click.
 
 If the screen closes or changes after a press, Horizon ends the gesture. It sends no pending mouse or key events to the replacement or to the original screen if it reopens. This also applies if Shift alone opens another screen before mouse-down. A cancelled `GuiOpenEvent` leaves the gesture on the original screen.
 

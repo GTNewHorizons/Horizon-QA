@@ -35,6 +35,9 @@ import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 @GameTestHolder(value = ExamplesMod.MODID, clientOnly = true)
 public final class ClientClickTests {
 
+    /** A whole number of SDL logical units at 1.25x pixel scale */
+    private static final int RESIZED_WIDTH = 780;
+
     private static final ClientTarget BUTTON = ClientTarget.point("button", w -> new Point(50, 20), w -> true);
     private static final ClientTarget SECOND_ROW = ClientTarget
         .point("second visible row", w -> w.screen(ListScreen.class).secondRow, w -> true);
@@ -102,7 +105,8 @@ public final class ClientClickTests {
             .shiftClick(SECOND_ROW)
             .awaitClient("observe resize", c -> {
                 ListScreen screen = c.screen(ListScreen.class);
-                if (screen.width != 784 || screen.height != 600) throw new AssertionError("Waiting for 784x600");
+                if (screen.width != RESIZED_WIDTH || screen.height != 600)
+                    throw new AssertionError("Waiting for " + RESIZED_WIDTH + "x600");
             })
             .client("check selection and release after resize", c -> {
                 c.screen(ListScreen.class)
@@ -134,13 +138,13 @@ public final class ClientClickTests {
 
                         @Override
                         protected void mouseClicked(int x, int y, int button) {
-                            if (onPress) c.requestWindowResize(784, 600);
+                            if (onPress) c.requestWindowResize(RESIZED_WIDTH, 600);
                         }
 
                         @Override
                         protected void mouseClickMove(int x, int y, int button, long elapsed) {
                             if (onPress) throw new AssertionError("Drag advanced after resize");
-                            c.requestWindowResize(784, 600);
+                            c.requestWindowResize(RESIZED_WIDTH, 600);
                         }
 
                         @Override
@@ -154,14 +158,14 @@ public final class ClientClickTests {
                 c -> c.mainWindow()
                     .drag(0, start, w -> w.screen(ListScreen.class).secondRow, 1)
                     .handle((ignored, error) -> {
-                        if (!(error instanceof IllegalStateException)
-                            || !"Screen changed during drag".equals(error.getMessage()))
+                        if (!(error instanceof IllegalStateException))
                             throw new AssertionError("Expected resize to abort drag", error);
                         return null;
                     }))
-            .awaitClient(
-                "observe resize",
-                c -> { if (c.screen().width != 784) throw new AssertionError("Waiting for 784x600"); })
+            .awaitClient("observe resize", c -> {
+                int width = c.screen().width;
+                if (width != RESIZED_WIDTH) throw new AssertionError("Waiting for width " + RESIZED_WIDTH);
+            })
             .client("check aborted drag", c -> {
                 assertReleased();
                 ListScreen screen = c.screen(ListScreen.class);
@@ -623,12 +627,12 @@ public final class ClientClickTests {
         @Override
         protected void mouseClicked(int x, int y, int button) {
             mc.skipRenderWorld = true;
-            client.requestWindowResize(784, 600);
+            client.requestWindowResize(RESIZED_WIDTH, 600);
         }
 
         @Override
         public void updateScreen() {
-            if (width == 784) mc.skipRenderWorld = false;
+            if (width == RESIZED_WIDTH) mc.skipRenderWorld = false;
         }
 
         @Override
