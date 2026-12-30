@@ -21,6 +21,7 @@ import com.gtnewhorizons.horizonqa.client.ClientTaskQueue.Phase;
 import com.gtnewhorizons.horizonqa.client.ClientTestRuntime;
 import com.gtnewhorizons.horizonqa.client.LwjglInput;
 import com.gtnewhorizons.horizonqa.internal.FatalErrors;
+import com.gtnewhorizons.horizonqa.internal.MultiplayerFiles;
 import com.gtnewhorizons.horizonqa.internal.ReportedRun;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -96,7 +97,7 @@ public abstract class MixinMinecraft {
             LwjglInput.withInputIsolation(original::call);
         } catch (RuntimeException | Error error) {
             horizonqa$rethrowFatal(error);
-            if (!ClientSession.failActive(error)) throw error;
+            if (MultiplayerFiles.client() || !ClientSession.failActive(error)) throw error;
             try {
                 Minecraft.getMinecraft()
                     .displayGuiScreen(null);

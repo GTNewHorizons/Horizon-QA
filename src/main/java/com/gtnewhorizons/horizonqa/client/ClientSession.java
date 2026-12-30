@@ -50,11 +50,19 @@ public final class ClientSession {
     private Throwable cleanupError;
     private Error fatalCleanupError;
 
-    public ClientSession(GameTestHelper helper, Consumer<List<String>> windowDiagnostics) {
+    public ClientSession(File artifacts, Consumer<List<String>> windowDiagnostics) {
         this.windowDiagnostics = windowDiagnostics;
-        frames = new FrameCapture(
-            HorizonQAProperties.artifactDirectory(helper.getTestId()),
-            file -> diagnostics.add("artifact=" + file.getAbsolutePath()));
+        frames = new FrameCapture(artifacts, file -> diagnostics.add("artifact=" + file.getAbsolutePath()));
+    }
+
+    public static File artifacts(GameTestHelper helper) {
+        return HorizonQAProperties.artifactDirectory(helper.getTestId());
+    }
+
+    public static synchronized void activate(ClientSession session) {
+        if (active != null) throw new IllegalStateException("Another client test still owns the screen");
+        session.clientThread = Thread.currentThread();
+        active = session;
     }
 
     /**
@@ -97,6 +105,13 @@ public final class ClientSession {
     public static CompletableFuture<Void> closeActive() {
         ClientSession session = active;
         return session == null ? CompletableFuture.completedFuture(null) : session.close(false);
+    }
+
+    static CompletableFuture<Void> closeParticipant(boolean failed, List<String> diagnostics) {
+        ClientSession session = active;
+        if (session == null) return CompletableFuture.completedFuture(null);
+        return session.close(failed)
+            .whenComplete((unused, failure) -> diagnostics.addAll(session.diagnostics));
     }
 
     /** Internal shutdown entry, ending teardown on the client thread without awaiting frames or capture completion */
