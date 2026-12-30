@@ -28,7 +28,7 @@ public final class ItemMatcher {
             stack -> stack != null && stack.getItem() == template.getItem()
                 && stack.getItemDamage() == template.getItemDamage()
                 && nbtMatches(template, stack),
-            template.getDisplayName() + " x" + template.stackSize);
+            template.getDisplayName());
     }
 
     public static ItemMatcher predicate(Predicate<ItemStack> test) {

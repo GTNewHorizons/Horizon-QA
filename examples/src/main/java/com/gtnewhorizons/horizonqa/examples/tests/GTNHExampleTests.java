@@ -4,6 +4,9 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
+import net.minecraft.init.Items;
+import net.minecraft.item.ItemStack;
+
 import com.gtnewhorizons.horizonqa.api.GameTestArguments;
 import com.gtnewhorizons.horizonqa.api.GameTestAssertException;
 import com.gtnewhorizons.horizonqa.api.GameTestHelper;
@@ -42,6 +45,33 @@ public class GTNHExampleTests {
         ebf.runRecipe();
         ebf.outputs()
             .assertContains(Materials.NickelAluminide.getIngots(4));
+        helper.succeed();
+    }
+
+    @GameTest(template = "ebf", batch = "gtnh")
+    public static void busContentsAreSummedMinimums(GameTestHelper helper) {
+        Multiblock ebf = helper.gtnh()
+            .multiblock(helper.pos("controller"));
+        ebf.assertFormed();
+        ebf.outputBus(0)
+            .setSlot(0, Materials.Gold.getIngots(1))
+            .setSlot(1, Materials.Gold.getIngots(2));
+        ebf.outputBus(0)
+            .assertContains(Materials.Gold.getIngots(3));
+        ebf.outputs()
+            .assertContains(Materials.Gold.getIngots(3));
+        helper.assertThrows(
+            GameTestAssertException.class,
+            () -> ebf.outputBus(0)
+                .assertContains(Materials.Gold.getIngots(4)));
+        helper.assertThrows(
+            GameTestAssertException.class,
+            () -> ebf.outputs()
+                .assertContains(Materials.Gold.getIngots(4)));
+        helper.assertThrows(
+            IllegalArgumentException.class,
+            () -> ebf.outputs()
+                .assertContains(new ItemStack(Items.apple, 0)));
         helper.succeed();
     }
 

@@ -2,6 +2,7 @@ package com.gtnewhorizons.horizonqa.api.gt;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import net.minecraft.item.ItemStack;
 
@@ -26,9 +27,20 @@ public final class BusGroup {
         buses.add(bus);
     }
 
-    /** Passes when some slot in some bus contains {@code stack} (item, damage, and NBT match; stack size ignored). */
+    /**
+     * Passes when all buses together hold at least {@code stack.stackSize} items matching item, damage, and NBT. Use
+     * {@link ItemMatcher#count} to require the amount in one slot.
+     *
+     * @throws IllegalArgumentException if the stack size is not positive
+     */
     public void assertContains(ItemStack stack) {
-        assertContains(ItemMatcher.of(stack));
+        Bus.requireAmount(stack);
+        long found = buses.stream()
+            .mapToLong(bus -> bus.count(stack))
+            .sum();
+        if (found < stack.stackSize) {
+            throw failure("found " + found + " of the expected " + stack);
+        }
     }
 
     /** Passes when some slot in some bus matches {@code matcher}. */
@@ -39,8 +51,17 @@ public final class BusGroup {
                 if (slot != null && matcher.matches(slot)) return;
             }
         }
-        throw new GameTestAssertException(
-            label + " does not contain " + matcher + " in any bus",
+        throw failure("no slot matches " + matcher);
+    }
+
+    private GameTestAssertException failure(String problem) {
+        return new GameTestAssertException(
+            label + ": "
+                + problem
+                + "; contents by bus: "
+                + buses.stream()
+                    .map(Bus::describe)
+                    .collect(Collectors.toList()),
             controllerPos.x(),
             controllerPos.y(),
             controllerPos.z());

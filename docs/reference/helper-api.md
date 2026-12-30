@@ -110,7 +110,7 @@ On a mismatch, `assertInventoryCount` attaches a `FailureDiagnostic` to the `Gam
 
 When a test already has an `IInventory`, the corresponding low-level operations are `InventoryHelper.count`, `InventoryHelper.setSlot`, and `InventoryHelper.clearSlot`.
 
-`assertInventoryContains` honors the expected `ItemStack` size as a minimum. The fluent GregTech `Bus.assertContains(ItemStack)` API matches item, damage and NBT while ignoring the template size. Use `ItemMatcher.of(stack).count(n)` for a minimum in one matching slot or `assertInventoryCount` for an exact inventory total.
+`assertInventoryContains` honors the expected `ItemStack` size as a minimum. The fluent GregTech `Bus.assertContains(ItemStack)` and `BusGroup.assertContains(ItemStack)` match item, damage and NBT and treat the size as a minimum over all their slots. `Bus.assertNotContains(ItemStack)` ignores the size, so any amount fails. Use `ItemMatcher.of(stack).count(n)` for a minimum in one matching slot or `assertInventoryCount` for an exact inventory total.
 
 ## Entities and players
 

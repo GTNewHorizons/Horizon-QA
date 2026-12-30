@@ -41,7 +41,7 @@ public static void smeltsNickelAluminide(GameTestHelper helper) {
 2. Repair maintenance for this positive test. Check that the expected ingots are absent before inserting ingredients.
 3. Schedule virtual power for up to 900 simulated ticks. The job starts supplying EU during the warp.
 4. `runRecipe()` enables the controller and waits for processing to start and return to idle. The default 1,500-tick warp budget is independent of `@GameTest.timeoutTicks`.
-5. Check the exact inventory total. A fluent `assertContains(stack)` ignores stack size. `ItemMatcher.of(stack).count(4)` requires at least four in one matching slot.
+5. Check the exact inventory total. A fluent `assertContains(stack)` accepts any total of at least the stack size. `ItemMatcher.of(stack).count(4)` requires at least four in one matching slot.
 
 Hatch and bus indices are positions in GregTech's live typed lists, such as `mInputBusses` and `mEnergyHatches`. They are not template labels. Use labels to find important world positions, and use the facade when the controller's standard lists describe the machine correctly.
 
@@ -149,7 +149,8 @@ ebf.outputBus(0).fillAllSlots(stack);
 For item assertions:
 
 ```java
-ebf.outputBus(0).assertContains(ItemMatcher.of(stack).count(4));
+ebf.outputs().assertContains(Materials.Gold.getIngots(4));               // at least 4, over all buses and slots
+ebf.outputBus(0).assertContains(ItemMatcher.of(stack).count(4));         // at least 4 in one slot
 ebf.outputs().assertNotContains(unexpectedStack);
 ```
 
