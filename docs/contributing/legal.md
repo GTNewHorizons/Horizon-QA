@@ -1,32 +1,20 @@
 ---
 title: Clean-room policy
-description: Legal constraints on contributions to Horizon-QA. No Mojang decompiled source, ever.
+description: Source restrictions for the independent Horizon-QA implementation and its contributors.
 ---
 
 # Clean-room policy
 
-## Disclaimer
-
-**Horizon-QA** is an independent, clean-room implementation of a testing framework for Minecraft 1.7.10. API structure, class names, and annotations are inspired by modern Minecraft's GameTest framework for developer familiarity, but the implementation itself is original.
-
-## What that means
-
-- **No proprietary code.** The framework is developed from public documentation, talks, videos, and observed behavior, never from decompiled Mojang sources.
-- **Transformative work.** Concepts are adapted to the 1.7.10 architecture with GTNH-specific extensions (EU supply, maintenance, time-warp, typed event log).
-- **License.** MIT. See the repository `LICENSE` file.
-
-## Notice to contributors
+Horizon-QA is an independent implementation for Minecraft 1.7.10, Forge and GT New Horizons. Its API names and annotations draw on public descriptions of modern GameTest so that familiar concepts are easy to recognize.
 
 !!! danger "No decompiled modern Minecraft code"
 
-    Do not reference, decompile, or copy source code from modern Minecraft versions into pull requests. PRs that include proprietary Mojang code will be **rejected** regardless of how minor the contribution looks.
+    Do not consult, decompile or copy modern Minecraft source when working on HQA. Contributions containing proprietary Mojang code will be rejected.
 
-When implementing new API surface:
+## What contributors can use
 
-- Match the **behavioral** ergonomics of modern GameTest where helpful to authors.
-- Write **new** 1.7.10 / Forge / GTNH-specific code paths from scratch.
-- Document author-facing APIs on this site and in the Javadoc.
+- Use public documentation, talks, videos and observations of behavior to understand a feature.
+- Write the implementation independently for the 1.7.10, Forge and GTNH environment.
+- Explain the observable behavior in [the documentation](documentation.md), Javadoc and focused examples.
 
-## Questions
-
-If you are unsure whether a contribution is safe under this policy, open an issue **before** writing a large patch. Wasted clean-room rewrites are expensive; a five-minute conversation up front is not.
+If you are unsure whether a source is appropriate, [open an issue](https://github.com/GTNewHorizons/Horizon-QA/issues) before using it. HQA is distributed under the [MIT license](https://github.com/GTNewHorizons/Horizon-QA/blob/master/LICENSE).

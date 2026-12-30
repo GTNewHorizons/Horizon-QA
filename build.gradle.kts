@@ -57,23 +57,24 @@ sonar {
     }
 }
 
-// Configure Javadoc task to prevent GitHub Actions from failing
+allprojects {
+    tasks.withType<Javadoc>().configureEach {
+        // Validate existing comments without requiring one for every public test or parameter.
+        (options as StandardJavadocDocletOptions).addBooleanOption("Xdoclint:all,-missing", true)
+    }
+}
+
 tasks.withType<Javadoc>().configureEach {
     val javadocOptions = options as StandardJavadocDocletOptions
     // Resolve dependencies from bytecode even when their API JARs also contain Java sources
     javadocOptions.addStringOption("sourcepath", sourceSets.main.get().allJava.srcDirs.joinToString(File.pathSeparator) { it.absolutePath })
 
-    // Prevent the build from failing due to missing/incomplete Javadocs
-    javadocOptions.addStringOption("Xdoclint:none", "-quiet")
-
-    // Ensure special characters display correctly in MkDocs
     javadocOptions.encoding = "UTF-8"
     javadocOptions.charSet = "UTF-8"
 
     javadocOptions.windowTitle = "Horizon-QA v${project.version} API Documentation"
     javadocOptions.docTitle = "<h1>Horizon-QA Testing Framework - v${project.version}</h1>"
 
-    // Clean up CI logs
     javadocOptions.quiet()
 }
 

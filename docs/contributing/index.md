@@ -1,52 +1,42 @@
 ---
 title: Contributing
-description: Setup, review expectations, and the bar for changes to Horizon-QA itself.
+description: Set up a Horizon-QA checkout, verify framework changes and update the public documentation.
 ---
 
 # Contributing
 
-This section is for **framework contributors** and reviewers. Mod authors adopting the framework should start at [Getting started](../getting-started/index.md).
-
-## Before you open a PR
-
-1. Read [Design principles](principles.md). If a change conflicts with one of them, cite the principle number in the PR description and explain why.
-2. Read the [Clean-room policy](legal.md): **no modern Minecraft decompiled source** under any circumstances.
-3. Run the relevant tests via `examples`.
-4. Update the documentation if you change author-facing behavior (annotations, commands, events, JVM flags).
+This page covers work on HQA itself. To add tests to another mod, start with [Getting started](../getting-started/index.md).
 
 ## Development setup
+
+Use Git, the checked-in Gradle wrapper and the JDK specified by [`.java-version`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/.java-version). Gradle also needs access to the project’s Java toolchains and mod repositories. Minecraft 1.7.10 targets Java 8 bytecode. Jabel permits newer syntax while JDK API calls must remain compatible with Java 8.
 
 ```bash
 git clone https://github.com/GTNewHorizons/Horizon-QA.git
 cd Horizon-QA
-./gradlew :examples:runServer
+./gradlew build
 ```
 
-The [offline structure checker](../guide/structures.md#inspect-and-validate-offline) has a separate test suite. Run `python3 -m unittest tools.tests.test_hqa_fixture` from the repository root with Python 3.10 or newer. The suite shares fixtures with the Java loader tests and runs independently of Gradle.
+The build compiles the framework and examples and runs unit tests and style checks. To verify the game runtime, [run a bundled test](../getting-started/index.md#try-it-in-the-horizon-qa-repository). The first launch may need interactive setup. Use disposable worlds because test placement clears part of the world.
 
-Documentation preview:
+Before contributing code, read the [nine design principles](principles.md) and [clean-room policy](legal.md). See the [package map](../reference/package-layout.md#framework-internals-contributors) for implementation entry points.
 
-```bash
-pip install -r requirements.txt
-mkdocs serve
-```
+## Verify the change
 
-The site is served at `http://127.0.0.1:8000` with live reload.
+| Changed area | Check from the repository root |
+|---|---|
+| Java code and build configuration | `./gradlew build` |
+| Runtime behavior, mixins, fixtures or GregTech | Run a [focused example](examples-mod.md) in the appropriate runtime and check both reports |
+| Public Java API | `./gradlew javadoc`, the matching reference page and a runnable example |
+| Offline fixture checker | `python3 -m unittest tools.tests.test_hqa_fixture` with Python 3.10+ |
+| Report verifier | `python3 -B tools/test_verify_client_reports.py` |
+| Selection preview | With a configured, stopped examples server, `python3 examples/src/test/python/check_selection_preview.py` compares preview and execution through repeated server launches |
+| Documentation | [Install the pinned dependencies](documentation.md#build-and-review) and run `mkdocs build --strict` |
 
-## Pull request checklist
+## Before opening a pull request
 
-- [ ] Behavior matches an existing design principle or extends one deliberately
-- [ ] Failure output remains actionable (event log + JUnit XML)
-- [ ] Public API changes follow the versioning policy and are documented
-- [ ] Examples mod updated if the feature is user-visible
-- [ ] MkDocs pages updated for author-facing changes
-
-## Edit documentation
-
-Documentation articles have an **Edit this page** action (Material `content.action.edit`) pointing at `docs/` on GitHub. The homepage intentionally omits it. Use the action on the page you are changing; the PR diff is the review surface.
-
-## Related links
-
-- [Examples mod](examples-mod.md)
-- [Repository](https://github.com/GTNewHorizons/Horizon-QA)
-- [Published docs](https://www.gtnewhorizons.com/Horizon-QA/)
+- Describe the behavior, the selected case IDs and the observed results. Distinguish deliberate optional failures from new regressions.
+- Confirm that every change to shared state has cleanup, including failed setup and skipped cases.
+- Check that a failure explains the input, expected and actual state, and relevant events in JUnit XML.
+- For an author-facing change, update [the relevant documentation](documentation.md) and [examples](examples-mod.md#add-an-example). Follow the [compatibility policy](../reference/versioning.md).
+- For a result change, verify console, XML and JSON together, including required failures, optional failures, skips and infrastructure errors. Bump the schema version for a breaking change to JSON shape or meaning.

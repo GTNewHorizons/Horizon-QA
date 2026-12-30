@@ -1,47 +1,47 @@
-# Horizon QA
+# Horizon-QA
 
-Horizon QA is an end-to-end testing framework for GTNH. It implements the modern Minecraft GameTest API on 1.7.10, providing a specialized environment to validate multiblocks, machine logic, and logistics.
+Horizon-QA (HQA) runs Java integration tests for GT New Horizons on Minecraft Forge 1.7.10. A test can place a multiblock, supply power and inputs, and check what GregTech actually produced. You can inspect a failed build in the world or collect JUnit XML and JSON in CI.
 
-**📖 Documentation: <https://www.gtnewhorizons.com/Horizon-QA/>** with getting started, guides, the full command/property reference, and [Javadoc](https://www.gtnewhorizons.com/Horizon-QA/javadoc/index.html). This README is a summary; the website is the canonical documentation.
+[Documentation](https://www.gtnewhorizons.com/Horizon-QA/) · [First test](docs/getting-started/first-test.md) · [Examples](docs/contributing/examples-mod.md) · [Javadoc](https://www.gtnewhorizons.com/Horizon-QA/javadoc/) · [AI assistant guide](docs/guide/ai-assistants.md)
 
-## Quick Example: Testing Negative Cases
+## Try a test in this repository
 
-A key strength of Horizon QA is verifying that machines *don't* behave incorrectly. The snippet below checks that an Electric Blast Furnace fails to form when its coils are missing, exactly the kind of regression a unit test can't catch:
+Use the repository's [development setup](docs/contributing/index.md) and a disposable server world. Complete the Minecraft server setup on first launch. From the repository root, run one bundled test.
+
+```sh
+./gradlew :examples:runServer \
+  --mcJvmArgs=-Dhorizonqa.mode=ci \
+  --mcJvmArgs=-Dhorizonqa.selectionMode=exact \
+  --mcJvmArgs=-Dhorizonqa.tests=horizonqaexamples:StructureTests.singleStonePresent \
+  --mcJvmArgs="-Dhorizonqa.reportDir=$PWD/build/horizonqa/first-run"
+```
+
+[StructureTests](examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/StructureTests.java) checks the block at a named position in [single_stone.json](examples/src/main/resources/assets/horizonqaexamples/horizonqastructures/single_stone.json). Expect one passed case in `build/horizonqa/first-run/horizonqa-result.json` and a matching test in `TEST-horizonqa.xml`. A Gradle build alone never runs this scenario.
+
+## What can a test check?
+
+A furnace with missing coils must stay unformed, even for one tick. This method comes from [GTNHExampleTests](examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/GTNHExampleTests.java).
 
 ```java
 @GameTest(template = "ebf_no_coils", timeoutTicks = 60)
 public static void doesNotFormWithoutCoils(GameTestHelper helper) {
-    Multiblock ebf = helper.gtnh().multiblock(helper.pos("controller"));
-    helper.onEachTick("EBF remains unformed", () ->
-        helper.assertFalse(ebf.isFormed(), "EBF formed without coils"));
-    helper.succeedAtTimeout();
+    Multiblock ebf = helper.gtnh()
+        .multiblock(helper.pos("controller"));
+    ebf.assertNeverForms("EBF formed without coils");
 }
 ```
 
-`onEachTick` re-runs the named assertion every tick for the full 60-tick window, so any transient formation is caught immediately and reports identify the failing invariant. `succeedAtTimeout` marks the test passed only if it reaches the end without triggering the assertion.
+`assertNeverForms` forces an initial structure check and checks the controller again at the end of each of the 60 ticks. To run it, change the ID above to `horizonqaexamples:GTNHExampleTests.doesNotFormWithoutCoils` and choose a fresh report directory.
 
-## Features
-* **Java API**: Define tests using standard `@GameTest` annotations and the GameTestHelper class for assertions.
-* **GTNH Integration**: Built-in support for handling EU, maintenance states, and time-warping for machine processing.
-* **Structure Support**: Tools to export, place, and verify multiblock structures via JSON or NBT.
-* **Visual Feedback**: In-game overlays, beacons, and ghost blocks to identify test failures visually.
-* **CI/CD Integration**: Generates JUnit-compatible XML reports for automated build pipelines.
-* **Horizon Wand**: An in-game editor with a free-camera viewport, cursor-aligned move and resize gizmos, and visual label creation, renaming, movement, and inspection for authoring test structures.
+## Use HQA in a mod
 
-## Usage
+- [Add the development dependency](docs/getting-started/mod-setup.md) and [write a test with a labeled fixture](docs/getting-started/first-test.md).
+- [Export a machine with the Horizon Wand](docs/guide/structures.md) or [test a GregTech recipe](docs/guide/gtnh-api.md).
+- [Drive a real client](docs/guide/client-tests.md) or [check synchronization between players](docs/guide/multiplayer.md).
+- [Run in CI](docs/guide/ci.md) and [diagnose a failure](docs/guide/debugging.md).
 
-1. Build your test structure in-game ([guide](https://www.gtnewhorizons.com/Horizon-QA/guide/structures/)).
-2. Select the area with the **Horizon Wand**, press **L** to label important coordinates, and use `/qa export <name>` to create a template.
-3. Write a Java test class using `@GameTest` to define the logic and assertions ([first test](https://www.gtnewhorizons.com/Horizon-QA/getting-started/first-test/)).
-4. Run tests using the `/qa runall` command and view results in-game or in the build logs. For report files from a manually-started batch, pass `-Dhorizonqa.mode=ci -Dhorizonqa.autoRun=false`; for headless autoruns, pass `-Dhorizonqa.mode=ci` to the server JVM. Override specific behavior with flags such as `-Dhorizonqa.world=normal`, `-Dhorizonqa.stopServer=false`, or `-Dhorizonqa.gridOrigin=0,128,0` ([CI guide](https://www.gtnewhorizons.com/Horizon-QA/guide/ci/)).
+## Contribute
 
-## Legal Disclaimer & Clean-Room Implementation
+The [documentation source](docs/index.md) lives in `docs/`. Read the [contributor guide](docs/contributing/index.md), [design principles](docs/contributing/principles.md) and [clean-room policy](docs/contributing/legal.md). HQA is an independent GameTest-style implementation. Do not consult or copy decompiled modern Minecraft code.
 
-**Horizon-QA** is an independent, clean-room implementation of a testing framework for Minecraft 1.7.10. While the API structure, class names, and annotations are heavily inspired by modern Minecraft's GameTest framework to ensure developer familiarity and ease of use, the underlying codebase is entirely original.
-
-* **No Proprietary Code:** This project was developed entirely from scratch by observing public documentation, videos, and the external behavior of modern testing tools. It contains **zero** decompiled or proprietary source code from Mojang/Microsoft.
-* **Transformative Work:** The framework safely translates modern API concepts into the fundamentally different 1.7.10 architecture and includes custom, transformative extensions built specifically for GregTech New Horizons (GTNH).
-* **Licensing:** Because the implementation logic is 100% original, this project is legally and safely distributed under the **MIT License**.
-
-### Notice to Contributors
-To protect the legal integrity of this project, please **do not** reference, decompile, or copy any source code from modern Minecraft versions when submitting Pull Requests. Any PR found to contain proprietary Mojang code will be immediately rejected.
+[MIT license](LICENSE)

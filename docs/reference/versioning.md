@@ -5,7 +5,9 @@ description: Versioning scheme, compatibility guarantees, and deprecation policy
 
 # Versioning
 
-This project follows [Semantic Versioning 2.0.0](https://semver.org/). Given a version `MAJOR.MINOR.PATCH`:
+For an existing mod, first check its pinned dependency. The [published site](https://www.gtnewhorizons.com/Horizon-QA/) follows `master`. Read `docs/` and `examples/` at the matching release tag when an API differs. Use the same release for the development JAR, any production JAR and the [tools ZIP](../guide/client-tools.md).
+
+Horizon-QA follows [Semantic Versioning 2.0.0](https://semver.org/). For stable releases, `MAJOR.MINOR.PATCH` has the following meaning.
 
 - `MAJOR` increments on incompatible changes to the public API.
 - `MINOR` increments on backward-compatible new functionality.
@@ -18,7 +20,7 @@ Published versions and release notes are listed on [GitHub Releases](https://git
 The public API has no compatibility guarantees in 0.x releases. A minor bump (for example, 0.3 to 0.4) may include breaking changes to any type or method without a deprecation cycle.
 
 !!! warning "Pin tightly in 0.x"
-    Use an exact version or a strict range such as `[0.3.0,0.4.0)` in your `build.gradle`.
+    Prefer an exact version in your dependency declaration.
     API surfaces can shift between minor releases. Budget time to update call sites whenever you bump.
 
 ## The 1.x line and beyond
@@ -40,10 +42,6 @@ The following process applies to public APIs from 1.0.0 onward:
 2. It ships in at least one subsequent minor release to give dependents time to migrate.
 3. It is removed in the next major release.
 
-## Summary table
+## Report compatibility
 
-| Version range | Public API guarantee |
-|---|---|
-| 0.x | None; APIs may change in any minor bump. |
-| 1.x+ (same major) | Source and binary compatible across minor versions. |
-| Across major versions | No guarantee; see the migration guide. |
+The [status JSON schema](reports.md#status-json-schema) and [preview schema](jvm-flags.md#horizonqapreview) have independent version numbers. Match consumers to the schema of the file they read. A breaking change to the status JSON shape or meaning requires a schema version bump.

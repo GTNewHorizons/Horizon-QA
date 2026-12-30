@@ -16,31 +16,32 @@ The facade is the safer default for complete recipe scenarios because it keeps w
 
 ## A complete multiblock scenario
 
-```java
-Multiblock ebf = helper.gtnh()
-    .multiblock(helper.pos("controller")); // (1)!
+This variant of [`GTNHExampleTests.testTitaniumSmelting`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/GTNHExampleTests.java) checks the quantity of nickel aluminide in the labeled output bus. To run it in the examples project, add the method to that holder. It uses `ebf.json` and `ebf_tiles.nbt` under `assets/horizonqaexamples/horizonqastructures/`. In another mod, keep both files together under your holder’s namespace.
 
-ebf.assertFormed();
-ebf.fixMaintenance(); // (2)!
+In addition to the [basic imports](../getting-started/first-test.md), use `com.gtnewhorizons.horizonqa.api.gt.Multiblock`, `gregtech.api.enums.Materials` and `gregtech.api.enums.TierEU`.
 
-ebf.inputBus(0)
-    .insert(Materials.Nickel.getDust(1), Materials.Aluminium.getDust(3))
-    .programmedCircuit(0);
-
-ebf.energyHatch(0)
-    .supply(TierEU.EV, 1, 900); // (3)!
-
-ebf.runRecipe(); // (4)!
-
-ebf.outputs().assertContains(
-    ItemMatcher.of(Materials.NickelAluminide.getIngots(4)).count(4)); // (5)!
+```java title="GTNHExampleTests.java" hl_lines="6 11-12"
+@GameTest(template = "ebf", timeoutTicks = 1500, batch = "gtnh")
+public static void smeltsNickelAluminide(GameTestHelper helper) {
+    Multiblock ebf = helper.gtnh().multiblock(helper.pos("controller"));
+    ebf.assertFormed();
+    ebf.fixMaintenance();
+    helper.assertInventoryCount("output_bus", Materials.NickelAluminide.getIngots(1), 0);
+    ebf.inputBus(0)
+        .insert(Materials.Nickel.getDust(1), Materials.Aluminium.getDust(3))
+        .programmedCircuit(0);
+    ebf.energyHatch(0).supply(TierEU.EV, 1, 900);
+    ebf.runRecipe();
+    helper.assertInventoryCount("output_bus", Materials.NickelAluminide.getIngots(1), 4);
+    helper.succeed();
+}
 ```
 
-1. The controller label is test-local and rotation-aware.
-2. Maintenance flags are real recipe preconditions, so most positive tests fix them before running.
-3. The virtual supply job adds `voltage × amperage` EU to this hatch on each simulated warp tick for the requested duration.
-4. `runRecipe()` enables the controller and allows 1,500 simulated ticks for processing to start and return to idle. It watches the controller for event diffs.
-5. Fluent bus assertions ignore `ItemStack.stackSize` unless an `ItemMatcher.count(...)` requirement is supplied.
+1. Resolve the rotation-aware controller label and verify formation before accessing live hatch lists.
+2. Repair maintenance for this positive test. Check that the expected ingots are absent before inserting ingredients.
+3. Schedule virtual power for up to 900 simulated ticks. The job starts supplying EU during the warp.
+4. `runRecipe()` enables the controller and waits for processing to start and return to idle. The default 1,500-tick warp budget is independent of `@GameTest.timeoutTicks`.
+5. Check the exact inventory total. A fluent `assertContains(stack)` ignores stack size. `ItemMatcher.of(stack).count(4)` requires at least four in one matching slot.
 
 Hatch and bus indices are positions in GregTech's live typed lists, such as `mInputBusses` and `mEnergyHatches`. They are not template labels. Use labels to find important world positions, and use the facade when the controller's standard lists describe the machine correctly.
 
@@ -60,20 +61,20 @@ flowchart TD
     accTitle: GregTech time-warp loop
     accDescr: Each simulated tick advances logical time, processes virtual EU, ticks GregTech tiles, diffs watched controllers, and checks the stop condition.
     Call["Recipe runner or fast-forward call"] --> Prime["Optionally snapshot watched controllers"]
-    Prime --> Simulate["Advance logical time, virtual EU, and GregTech tiles"]
+    Prime --> Simulate["Advance time, supply EU<br/>and tick GregTech tiles"]
     Simulate --> Diff["Emit watched controller changes"]
-    Diff --> Stop{"Stop condition met or tick bound reached?"}
+    Diff --> Stop{"Condition met<br/>or budget spent?"}
     Stop -->|No| Simulate
     Stop -->|Yes| Return["Return synchronously to the test body"]
 ```
 
-`runUntilMachineIdle` is not an imperative equivalent of `runRecipe`. Use it only when the machine is already known to be active or when immediate idle is an acceptable result.
+Pass `helper.pos("controller")` to `runUntilMachineIdle`. Use `helper.absolute("controller")` for the watch list in the two-argument `fastForwardTicks` overload. Both return `TestPos`, so the compiler cannot catch a mix-up.
 
 `runRecipe(maxTicks)` counts a recipe already in progress as started. If the controller immediately starts another recipe, the helper keeps waiting for idle within the original budget. Returning to idle on the last allowed tick succeeds. For controllers that continuously restart, such as the Purification Plant, use `gtnh.fastForwardTicks(n)` to observe a bounded interval.
 
 The helper throws `GameTestAssertException` if processing never starts, the controller is still active at the deadline, the controller disappears or is replaced, or GregTech reports an abort. It also fails if processing stops early, even if a neighboring tile clears the shutdown flag. The message includes the controller position, simulated ticks spent, whether processing started, and the last observed progress. If processing never started, progress is unavailable. These checks work with event recording disabled.
 
-The [machine deadline diagnostics](ci.md#machine-deadlines) distinguish a `runRecipe` startup timeout from an active recipe at the deadline in either `runRecipe` or `runUntilMachineIdle`. For an interrupted recipe or a lost controller, `runRecipe` reports the specific failure without a timeout diagnostic.
+The [machine deadline diagnostics](../reference/reports.md#machine-deadlines) distinguish a `runRecipe` startup timeout from an active recipe at the deadline in either `runRecipe` or `runUntilMachineIdle`. For an interrupted recipe or a lost controller, `runRecipe` reports the specific failure without a timeout diagnostic.
 
 Failure messages include the GregTech shutdown key when available and flag critical shutdowns. This distinguishes `NONE` from `CRITICAL_NONE` even though both have the key `none`. Re-enabling a machine on the same tick cannot undo an abort the helper has already observed.
 
@@ -84,7 +85,7 @@ Failure messages include the GregTech shutdown key when available and flag criti
 
 Try `horizonqaexamples:RunRecipeTests.completesOnLastTick`, `RunRecipeTests.failsOnLastTickPowerLoss` and `RunRecipeTests.backfillerShutsDownAfterCompletingJob`. The [event reference](../reference/events.md#differ-behavior) explains how the helper detects cycle boundaries and interruptions.
 
-The default warp region extends 32 blocks in each positive axis from the test origin. Increase it for large structures:
+The default warp region extends 32 blocks in each positive axis from the test origin. Increase it for large structures.
 
 ```java
 GTNHGameTestHelper gtnh = helper.gtnh().withWarpRange(96);
@@ -224,4 +225,4 @@ Prefer the typed facade when it covers the controller, then fall back to these m
 
 ## Javadoc
 
-Generated API: [`GTNHGameTestHelper`](https://www.gtnewhorizons.com/Horizon-QA/javadoc/com/gtnewhorizons/horizonqa/api/gt/GTNHGameTestHelper.html) and [`Multiblock`](https://www.gtnewhorizons.com/Horizon-QA/javadoc/com/gtnewhorizons/horizonqa/api/gt/Multiblock.html).
+See [`GTNHGameTestHelper`](https://www.gtnewhorizons.com/Horizon-QA/javadoc/com/gtnewhorizons/horizonqa/api/gt/GTNHGameTestHelper.html) and [`Multiblock`](https://www.gtnewhorizons.com/Horizon-QA/javadoc/com/gtnewhorizons/horizonqa/api/gt/Multiblock.html).

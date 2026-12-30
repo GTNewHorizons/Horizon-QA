@@ -2,6 +2,10 @@ package com.gtnewhorizons.horizonqa.api;
 
 import java.util.Objects;
 
+/**
+ * Both local and world coordinates use this type. {@link GameTestHelper#pos(String)} resolves a
+ * rotated label relative to the test origin. {@link GameTestHelper#absolute(String)} gives its world position.
+ */
 public final class TestPos {
 
     private final int x;

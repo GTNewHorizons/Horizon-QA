@@ -284,6 +284,7 @@ public class RunRecipeTests {
         interruptBeforeCompletion(helper, DURATION, DURATION / 4, 0, helper.pos("before_controller"), true);
     }
 
+    /** Two cycles produce two ingots, but the trace sees only one transition back to idle. */
     @GameTest(template = "ebf", batch = "run_recipe")
     public static void completesTwoOneTickRecipes(GameTestHelper helper) {
         Multiblock ebf = furnace(helper, 1, 10, 1);
@@ -525,6 +526,7 @@ public class RunRecipeTests {
         runLinkedUnit(helper, ForgeDirection.NORTH, 1);
     }
 
+    /** Rotating the fixture reverses the order in which the plant and unit tick during a warp. */
     @GameTest(template = "linked_purification", batch = "linked_purification", rotation = 2)
     public static void unitTicksBeforePlant(GameTestHelper helper) {
         runLinkedUnit(helper, ForgeDirection.SOUTH, 1);

@@ -21,12 +21,9 @@ import gregtech.api.recipe.RecipeMapBackend;
 import gregtech.api.util.GTRecipe;
 
 /**
- * Internal handle to an active injection of a synthetic {@link GTRecipe} into a multiblock's recipemap.
- * Created by {@link GTNHGameTestHelper#withTestRecipe}, which registers {@link #cleanup()} to run at end
- * of test. The recipe (and its backend caches) is removed when cleanup runs.
- *
- * @apiNote Only multis where {@code getRecipeMap() != null} are supported. Multis that override
- *          {@code checkProcessing()} directly bypass the recipemap and will not see the injected recipe.
+ * {@link GTNHGameTestHelper#withTestRecipe} registers {@link #cleanup()} to remove the synthetic
+ * recipe and clear cached matches at test end. Controllers that bypass the recipe map in
+ * {@code checkProcessing()} cannot see the injected recipe.
  */
 final class TestRecipeScope {
 

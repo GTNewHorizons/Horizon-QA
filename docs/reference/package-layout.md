@@ -5,23 +5,19 @@ description: Conventions for where tests and structure assets live in consumer m
 
 # Package layout
 
-Convention for **consumer mods** adding GameTests. This page is not about classes inside the Horizon-QA jar itself; for that, see [Framework internals](#framework-internals-contributors) below.
+Use the development source sets that your game task loads. The paths below assume a consumer mod with the standard Gradle layout. See [packaging](../getting-started/mod-setup.md#4-choose-where-the-test-lives) before shipping the mod.
 
 ## Test code
 
-Mirror the **system under test**, not the implementing Java class:
+Group tests by the behavior or system they exercise. Use valid Java package names, such as `multiblock/blast_furnace`.
 
 ```text
 src/main/java/<base>/tests/
-  multiblock/<machine-name>/     ← single-mod multiblock tests
+  multiblock/<machine>/     ← single-mod multiblock tests
   compatibility/<modA>_<modB>/   ← cross-mod scenarios
 ```
 
-!!! warning "Avoid a flat `tests/` package"
-
-    A flat dump does not scale once a modpack has 50 tests across 10 mods. Group by what is being verified (a machine, a compatibility surface) so a reviewer can find the relevant tests without grepping.
-
-The `examples/` directory in **this repository** is reserved for framework demonstrations. Do not copy that name into a production mod as a generic catch-all bucket.
+Keep client-only holders separate from classes that a dedicated server loads. Reserve the `examples/` name for the framework’s own demonstrations.
 
 ## Structure assets
 
@@ -34,9 +30,9 @@ src/main/resources/assets/<modid>/horizonqastructures/
 
 Template reference: `@GameTest(template = "path")` with `@GameTestHolder("<modid>")` resolves to `<modid>:path`.
 
-## Test ids and CI
+## Test IDs and CI
 
-Test ids appear in:
+A [test ID](annotations.md#test-id-format) identifies the same case in each of these places.
 
 - `/horizonqa run <id>`
 - `TEST-horizonqa.xml`
@@ -49,6 +45,8 @@ Keep the holder `value` equal to your mod id unless you have a strong reason to 
 | Package      | Role                                                               |
 |--------------|--------------------------------------------------------------------|
 | `api`        | Public test-author API, annotations, positions, and typed events   |
+| `api.client` | Client scenarios, targets, windows and multiplayer action registration |
+| `client` | Automated client, manual lab and multiplayer client runtimes |
 | `api.gt`     | GregTech helpers, time-warp, typed hatches, buses, and `Multiblock` |
 | `asm`        | Forge loading plugin and annotation-discovery bootstrap            |
 | `command`    | `/horizonqa` command handling                                      |
@@ -57,7 +55,7 @@ Keep the holder `value` equal to your mod id unless you have a strong reason to 
 | `network`    | Client/server messages used by wand labels and selection editing   |
 | `report`     | Console, JUnit XML, status JSON, and atomic report writing          |
 | `structure`  | Template loading, placement, rotation, and export                   |
-| `visual`     | Shared client overlays, beacons, labels, and ghost-block differences |
+| `visual`     | Overlays, beacons, labels and block differences. Some classes such as `SelectionBoxRenderer` run on the server. |
 | `visual.editor` | Horizon Wand editor UI, freecam, gizmos, and editor input        |
 | `world`      | Dedicated void world type and chunk provider                       |
 | `mixin`      | Server lifecycle, shutdown, networking, and world hooks            |
@@ -65,18 +63,25 @@ Keep the holder `value` equal to your mod id unless you have a strong reason to 
 See [Contributing](../contributing/index.md) for design constraints on changes to these packages.
 
 ```mermaid
+---
+config:
+  flowchart:
+    nodeSpacing: 14
+    rankSpacing: 32
+    padding: 8
+---
 flowchart TB
   accTitle: Framework component map
   accDescr: Bootstrap, author API, and fixture subsystems converge on runtime, observability, Minecraft, client overlays, and reports.
-  bootstrap["Bootstrap and lifecycle: asm, mixin, world"] --> runtime["Runtime core: internal, command"]
-  author["Author-facing API: api, api.gt"] --> runtime
-  fixtures["Fixture system: item, network, structure"] --> runtime
-  runtime --> observability["Observability: visual, report"]
-  runtime --> minecraft["Minecraft / Forge server"]
-  author --> gregtech["GregTech integration"]
+  author["Author API"] --> runtime["Test runtime"]
+  bootstrap["Bootstrap"] --> runtime
+  fixtures["Fixtures"] --> runtime
+  runtime --> observability["Results and events"]
+  runtime --> minecraft["Minecraft<br/>and Forge"]
+  author --> gregtech["GregTech"]
   fixtures --> minecraft
-  observability --> client["Development client overlays"]
-  observability --> ci["Console · JUnit XML · status JSON"]
+  observability --> client["Client<br/>overlays"]
+  observability --> ci["Console, XML<br/>and JSON"]
 ```
 
-This component view intentionally groups responsibilities instead of presenting a class-by-class UML diagram.
+Keep Minecraft client and LWJGL references behind the client proxy or a narrow client-only method. Package names alone do not identify the loading side.

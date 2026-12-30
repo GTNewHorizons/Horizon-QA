@@ -7,6 +7,10 @@ import com.gtnewhorizons.horizonqa.api.annotation.GameTest;
 import com.gtnewhorizons.horizonqa.api.annotation.GameTestHolder;
 import com.gtnewhorizons.horizonqa.examples.ExamplesMod;
 
+/**
+ * Setup fails deliberately after mutating shared state. The next batch checks that cleanup
+ * still ran even though the first batch never entered a test body.
+ */
 @GameTestHolder(ExamplesMod.MODID)
 public class ReportedRunLifecycleTests {
 

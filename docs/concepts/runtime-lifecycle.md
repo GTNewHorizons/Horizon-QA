@@ -9,18 +9,18 @@ Every Horizon-QA test follows the same broad lifecycle. Interactive and reported
 
 ## 1. Discover and validate
 
-At server startup, Forge ASM metadata identifies classes annotated with `@GameTestHolder`. Before loading a holder, Horizon-QA checks its `requiredMods` metadata. A missing mod gates the holder without class loading and records its annotated tests as intentionally skipped. Present holders are loaded and their test methods and batch hooks are validated through reflection.
+At server startup, Forge ASM metadata identifies classes annotated with `@GameTestHolder`. Before loading a holder, HQA filters `clientOnly` holders on a dedicated server and checks `requiredMods` metadata. A missing mod gates the holder without class loading and records its annotated tests as intentionally skipped. Present holders are loaded and their test methods and batch hooks are validated through reflection.
 
-A runnable test method must be `public static`, return `void`, and accept exactly one `GameTestHelper`. Discovery also validates holder namespaces, template prefixes, timeout values, rotations, batch names, and duplicate test IDs.
+A runnable method is `public static void` with `GameTestHelper` as its first parameter. A [parameter source](../guide/parameterized-tests.md) supplies any remaining arguments. Eligible sources run during discovery, including preview. Each row becomes a distinct case. Discovery also validates holder namespaces, template prefixes, timeout values, rotations, batch names, and duplicate test IDs.
 
 Invalid definitions are excluded from the runnable set and logged with a reason. Reported execution can carry discovery and selection issues into its machine-readable result instead of silently ignoring them.
 
 ## 2. Select tests
 
-The selection source depends on how the framework is running:
+A [preview](../guide/ci.md#preview-a-selection) stops here, before any fixture placement or hook. For execution, the launch determines the selection.
 
 - Interactive commands choose an exact test, a namespace, a holder or test-ID prefix, or remembered failures and launch the resulting tests directly.
-- Automatic execution applies `horizonqa.tests` selectors after server startup.
+- Automatic execution applies `horizonqa.tests` with the requested `prefix` or `exact` policy after server startup.
 - Manually reported commands use their command arguments and ignore the automatic selector property.
 
 Reported execution groups selected tests by `batch` before preparation. See [Execution model](execution-model.md) for ordering, concurrency, and hook behavior.
@@ -37,7 +37,7 @@ The structure layer:
 - restores tile and entity NBT,
 - exposes named labels through `helper.pos(...)`.
 
-Template-load failure behavior differs between reported and interactive execution. See [Fixtures, coordinates, and isolation](fixtures-and-isolation.md#interactive-template-loading) for the current contract.
+A template error prevents the case from starting. Interactive runs show a pink marker and reported runs include the error in the reports. See [Fixtures, coordinates, and isolation](fixtures-and-isolation.md#interactive-template-loading) for the current contract.
 
 ## 4. Start and run
 
@@ -56,7 +56,7 @@ The instance then advances through normal server START and END phases until it p
 
 ## 5. Complete and clean
 
-Every started test runs callbacks registered through `helper.afterTest(...)` on each completion path:
+Asynchronous teardown runs before ordinary `helper.afterTest(...)` callbacks. The runner attempts cleanup for every started case, including these outcomes.
 
 - pass,
 - assertion failure,
@@ -82,6 +82,7 @@ Horizon-QA separates test behavior from infrastructure:
 | Passed | The test reached its declared success path and cleanup succeeded |
 | Skipped | A required mod or runtime assumption was not available; remaining test logic did not execute |
 | Failed | An assertion or other test-body failure occurred |
+| Not started | A batch setup failure or abort blocked the case before execution |
 | Timed out | The test reached `timeoutTicks` without succeeding |
 | Error | Setup, label resolution, cleanup, configuration, selection, reporting, or another infrastructure concern failed |
 
@@ -105,7 +106,7 @@ See [Test event log](../reference/events.md) for emitted records and [Debugging 
 | Layer | Responsibility |
 |---|---|
 | Author API | `@GameTest`, `GameTestHelper`, sequences, assertions, and GTNH helpers |
-| Discovery | Reads Forge metadata, loads holders, validates signatures, and rejects duplicate IDs |
-| Structures | Loads classpath templates, rotates fixtures, restores data, and resolves labels |
-| Execution | Allocates cells, drives test instances, enforces timeouts, and runs reported batches |
-| Observability | Records typed events, renders overlays, and writes JUnit XML plus status JSON |
+| Discovery (`GameTestRegistry`) | Reads Forge metadata, loads holders, validates signatures, and rejects duplicate IDs |
+| Structures (`HybridStructureLoader`) | Loads classpath templates, rotates fixtures, restores data, and resolves labels |
+| Execution (`GameTestInstance`, `GameTestSequence`) | Drives a case through ticks, completion and cleanup |
+| Reported execution (`ReportedRun`, `RunReportWriter`) | Coordinates batches and publishes `RunResult` to the console, JUnit and JSON |

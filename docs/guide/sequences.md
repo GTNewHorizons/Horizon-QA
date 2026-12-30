@@ -5,54 +5,30 @@ description: GameTestSequence for ordered steps, delays, and bounded waits witho
 
 # Sequences and timing
 
-Every declared step has an automatic monotonic elapsed measurement in the [timing reports](ci.md#wall-time-measurement-and-progress), including explicit `thenIdle` gaps. Measurements cover execution and queued/retried work, not scenario declaration. Unlabeled steps use their source location. Idle entries also appear in step snapshots and diagnostic events without changing their scheduling boundary.
-
-`GameTestSequence` schedules actions on future test ticks. Use it when a test needs to do something, wait a bit, then check the result.
+Use `GameTestSequence` when an action must happen before the world ticks, or when the next step depends on a change that takes time. Put the action in a one-shot step and the observation in a retryable wait.
 
 ## Basic usage
 
+This method assumes a `transfer` template with a working transport path between two labeled inventories. Both start empty. The test should pass as soon as the diamond arrives.
+
 ```java
-@GameTest(template = "stone_platform", timeoutTicks = 60)
-public static void delayedAssert(GameTestHelper helper) {
+@GameTest(template = "transfer", timeoutTicks = 100)
+public static void deliversDiamond(GameTestHelper helper) {
+    ItemStack diamond = new ItemStack(Items.diamond);
+    helper.assertInventoryCount("destination", diamond, 0);
     helper.startSequence()
-        .thenIdle(10)
-        .thenExecute(() -> helper.assertBlockPresent(Blocks.stone, helper.pos("corner")))
+        .thenExecuteAtStart(() -> helper.insertItem("source", diamond.copy()))
+        .thenWaitUntil("diamond reaches destination", 80,
+            () -> helper.assertInventoryCount("destination", diamond, 1))
         .thenSucceed();
 }
 ```
 
-One sequence per test. For an immediate pass use `helper.succeed()` directly.
+The source receives the item once. Only the destination assertion is retried. Moving the insertion inside the wait could insert another diamond each tick.
 
 ## Fluent client scenarios
 
-For client tests, start with `ClientTest.scenario(helper)`. It authors the same `GameTestSequence` while scheduling client work through the test's single client session:
-
-```java
-ClientTarget apply = ClientTarget.of("settings.apply", c -> findApplyControl(c));
-ClientTest.scenario(helper)
-    .server("prepare fixture", () -> prepareFixture(helper))
-    .useHeldItem()
-    .awaitScreen(SettingsScreen.class)
-    .click(apply)
-    .awaitServer("settings applied", () -> assertApplied(helper))
-    .capture("applied")
-    .succeed();
-```
-
-The screen, target lookup and fixture methods belong to the consumer. The chain registers deferred steps. It does not access the GUI during authoring. Do not also create another sequence or attach another client session.
-
-- `client(label, action)` runs once at client END.
-- `awaitClient(label, assertion)` retries client assertions, keeping at most one attempt in flight.
-- `server(label, action)` runs once at server END.
-- `awaitServer(label, assertion)` retries assertions at server END.
-- `awaitServerAccelerated(label, multiplier, assertion)` requests 1 to 100 full server ticks per normal loop iteration only while that wait is running in CI. Budgets still count simulated ticks. The assertion observes server state and must not submit client work. See [scoped acceleration](client-tests.md#accelerating-server-state-waits).
-- `async(label, action)` and `awaitAsync(label, assertion)` expose the existing completion-stage operations. Their callbacks start on the server thread. Use the supplied session's queued methods for client work.
-
-Client operations and assertion waits default to 100 ticks per step. `defaultTimeoutTicks(n)` changes subsequent defaults. `withinTicks(n)` overrides the next bounded step only, and `step(label)` overrides the next diagnostic label. The overall test timeout still applies. A synchronous `server` action cannot consume a tick budget.
-
-On the integrated server, use the scenario's `server` and `awaitServer` steps. For a client action returning a future, return it from `async` so the sequence waits for completion.
-
-See [Automated client tests](client-tests.md) for live targets, input gestures, cleanup and runnable examples.
+For a client test, `ClientTest.scenario(helper)` creates the test’s single sequence. Use [client and server steps](client-tests.md#server-and-client-operations) to coordinate both threads. See [scoped acceleration](client-tests.md#accelerating-server-state-waits) for long server operations.
 
 ## Methods
 
@@ -75,35 +51,26 @@ See [Automated client tests](client-tests.md) for live targets, input gestures, 
 | `thenSucceed()`                            | END   | Pass the test                                 |
 | `thenFail(msg)`                            | END   | Fail the test                                 |
 
-## Tick phases
-
 `thenExecuteAsync(label, maxTicks, supplier)` invokes a supplier of `CompletionStage<?>` once at END and waits without blocking. `thenWaitUntilAsync(label, maxTicks, supplier)` retries completed assertion failures, keeping at most one operation in flight. Unexpected exceptions preserve their original cause. The budget includes time in flight, and the next step starts only after completion is consumed on the server thread. See [Automated client tests](client-tests.md) for their fluent client authoring surface and advanced use.
 
-Every server tick has a START phase and an END phase. World logic (tile entity updates, hopper transfers, machine processing) runs between them.
+## Tick phases
 
-Default sequence methods run at END, so assertions see the world after it has ticked. Use the `AtStart` variants to deliver input before the world ticks, which is what you want when testing machines that consume their input during the tick.
+Use `thenExecuteAtStart` to deliver an input before Minecraft processes the world. The default `thenExecute` runs at END, so its assertion sees the result of that same tick.
 
 ```mermaid
-sequenceDiagram
+flowchart TD
     accTitle: START, world, and END phase order
     accDescr: The test registers work before tick one. Each tick runs START actions, world logic, END actions, and then the timeout check.
-    participant Body as Test body
-    participant Start as START phase
-    participant World as Minecraft world logic
-    participant End as END phase
-
-    Body->>Start: Register callbacks and sequence steps before tick 1
-    loop Each counted test tick
-        Start->>Start: Advance clock, delayed actions, START steps
-        Start->>World: Continue the server tick
-        World->>End: Blocks and machines expose updated state
-        End->>End: enabled onEachTick callbacks, succeedWhen, END steps
-        End->>End: Check timeout last
-    end
+    Setup["Test body<br/>Before the first tick"] --> Before["START<br/>Advance the clock and<br/>run scheduled actions"]
+    Before --> World["World tick<br/>Update blocks and machines"]
+    World --> After["END<br/>Run callbacks, polls and sequence steps"]
+    After --> Limit["Check the timeout last"]
+    Limit -->|Still running| Before
 ```
 
-```java
-// insert at START so the machine sees it during the tick, assert at END
+For example, a test can put a cell in slot 0 of a machine’s `ioport` and verify that it reaches slot 6 in the same tick.
+
+```java hl_lines="2 3"
 helper.startSequence()
     .thenExecuteAtStart(() -> ioport.setInventorySlotContents(0, cell.copy()))
     .thenExecute(() -> {
@@ -186,6 +153,8 @@ Unlabeled steps are still identified automatically by their sequence index and s
 also available through `getSteps()` and `getActiveStep()` for investigation tooling.
 
 ## Step events and failure context
+
+The [timing reports](../reference/reports.md#wall-time-measurement-and-progress) measure every declared step, including `thenIdle` and time spent waiting for queued work. Timing begins when a step becomes active.
 
 With event recording enabled, a step emits one `SequenceStepStarted` event when it becomes active and one
 `SequenceStepFinished` event when it completes, fails or is interrupted. A wait that retries for many ticks still emits

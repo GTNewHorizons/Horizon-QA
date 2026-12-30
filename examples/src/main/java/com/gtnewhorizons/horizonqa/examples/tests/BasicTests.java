@@ -43,6 +43,7 @@ public class BasicTests {
         throw new AssertionError("A failed assumption must abort the test method");
     }
 
+    /** Returning without calling {@code succeed()} leaves the case pending until its deadline. */
     @GameTest(timeoutTicks = 10, required = false)
     public static void timeoutTest(GameTestHelper helper) {}
 }

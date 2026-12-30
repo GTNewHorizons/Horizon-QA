@@ -10,6 +10,7 @@ import com.gtnewhorizons.horizonqa.api.annotation.GameTest;
 import com.gtnewhorizons.horizonqa.api.annotation.GameTestHolder;
 import com.gtnewhorizons.horizonqa.examples.ExamplesMod;
 
+/** Run these cases together so the same players are reused after an intentional failure and timeout. */
 @GameTestHolder(ExamplesMod.MODID)
 public final class MultiplayerCleanupTests {
 

@@ -1,15 +1,17 @@
 ---
 title: Negative assertions
-description: Assert that a bad state never occurs over a tick window, the framework's primary idiom.
+description: Detect forbidden states throughout a test or during one phase of a longer sequence.
 ---
 
 # Negative assertions
 
-Horizon-QA is aimed at tests that assert a bad state **never** occurs over a tick window. That category covers most of the regressions a traditional unit test will quietly miss.
+A machine can form for a tick and break again before the final assertion. To catch that regression, check the forbidden state at every END phase in a bounded window. A change that occurs and reverses between observations requires a more specific signal, such as a [recorded event](../reference/events.md).
 
-## Core pattern
+## Check every tick with `assertNeverForms` { #core-pattern }
 
-```java
+Run this method with the [examples furnace fixture](../contributing/examples-mod.md#run-a-server-example).
+
+```java title="GTNHExampleTests.java" hl_lines="4"
 @GameTest(template = "ebf_no_coils", timeoutTicks = 60)
 public static void doesNotFormWithoutCoils(GameTestHelper helper) {
     Multiblock ebf = helper.gtnh().multiblock(helper.pos("controller"));
@@ -17,11 +19,9 @@ public static void doesNotFormWithoutCoils(GameTestHelper helper) {
 }
 ```
 
-For GT multiblock formation tests, `assertNeverForms(...)` forces a structure check immediately, registers a per-tick
-negative invariant, and succeeds at timeout. That forced first check matters when you mutate an exported valid template:
-the controller may otherwise still hold a stale `mMachine=true` value from placement.
+`assertNeverForms` forces a structure check immediately. This refreshes the controller’s `mMachine` flag, which can still reflect a previously valid exported layout. HQA then checks the controller at every END phase and succeeds only after the final check.
 
-The equivalent explicit pattern must include the same initial structure check:
+The equivalent explicit pattern starts with the same forced check.
 
 ```java
 ebf.assertNotFormed("EBF formed without coils");
@@ -36,13 +36,11 @@ helper.succeedAtTimeout();
 | `assertFalse(ebf.isFormed(), ...)` | Fails immediately on the tick where the machine forms                    |
 | `succeedAtTimeout()`               | Passes at the END of the final allowed tick if nothing failed            |
 
-The final allowed tick is still observed before `succeedAtTimeout()` passes.
-
-A transient formation fails on **that tick**, not at the end of the window. The framework does not need to wait out the full timeout to report the failure.
+A transient formation fails on the first tick that observes it, including the final allowed tick.
 
 ## When to use `succeedWhen` instead
 
-Use `succeedWhen(() -> condition)` when you wait for a **positive** eventual state:
+Use `succeedWhen` to finish as soon as a condition becomes true. This example waits for a redstone block at the `signal` label.
 
 ```java
 TestPos signal = helper.absolute("signal");
@@ -50,18 +48,16 @@ helper.succeedWhen(() ->
     helper.getWorld().getBlock(signal.x(), signal.y(), signal.z()) == Blocks.redstone_block);
 ```
 
-!!! warning "`succeedWhen` is not the right tool for invariants"
-
-    `succeedWhen` exits the moment its predicate becomes true. An invariant that should hold **every** tick wants `onEachTick` + `succeedAtTimeout`, not `succeedWhen`.
+A single successful observation ends this test. Use `onEachTick` with `succeedAtTimeout` when the condition must hold throughout the window.
 
 ## Continuous invariants
 
-Combine multiple checks in a single callback so they share the same window:
+Combine checks in one callback when they share an observation window.
 
 ```java
 helper.onEachTick("EBF remains idle and unformed", () -> {
-    helper.assertFalse(ebf.isFormed(), "formed");
-    helper.assertFalse(ebf.isProcessing(), "started recipe");
+    helper.assertFalse(ebf.isFormed(), "Incomplete EBF formed");
+    helper.assertFalse(ebf.isProcessing(), "Incomplete EBF started processing");
 });
 helper.succeedAtTimeout();
 ```
@@ -69,7 +65,7 @@ helper.succeedAtTimeout();
 ## Scoped sequence windows
 
 Use `onEachTickDisabled` when an invariant applies to only part of a sequence and its observation window
-begins later:
+begins later. This example assumes the mod supplies `ioport`, `targetCell` and `assertActive`. The one-tick boundary lets a START action follow an END wait.
 
 ```java
 TickCallbackHandle emptyNetworkKeepsCell = helper.onEachTickDisabled(
@@ -81,6 +77,7 @@ TickCallbackHandle emptyNetworkKeepsCell = helper.onEachTickDisabled(
 
 helper.startSequence()
     .thenWaitUntilAtEnd("IO port network activates", () -> assertActive(ioport))
+    .thenIdle(1)
     .thenExecuteAtStart(() -> {
         ioport.setInventorySlotContents(0, targetCell);
         emptyNetworkKeepsCell.enable();

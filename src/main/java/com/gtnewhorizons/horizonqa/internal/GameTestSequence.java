@@ -16,6 +16,11 @@ import com.gtnewhorizons.horizonqa.api.event.SequenceStepFinished;
 import com.gtnewhorizons.horizonqa.api.event.SequenceStepStarted;
 import com.gtnewhorizons.horizonqa.report.StepResult;
 
+/**
+ * Waits retry failed assertions, so keep mutations in separate action steps.
+ * Steps default to END, after the world tick. Use {@link #thenIdle(int) thenIdle(1)}
+ * before switching from END to START so the next action runs on the following tick.
+ */
 public class GameTestSequence {
 
     private final GameTestInstance instance;

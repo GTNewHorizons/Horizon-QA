@@ -5,13 +5,11 @@ description: Nine constraints that keep Horizon-QA code and tests clear, honest,
 
 # Design principles
 
-These nine constraints exist to prevent the failure modes that quietly ruin mod testing infrastructure: code that obscures its intent, tests that pass for the wrong reasons, tests that are brittle to refactors, and failures that tell you nothing useful.
-
-Reference this document in PR reviews. If a contribution conflicts with one of these, cite the number and explain why the trade-off is justified.
+Use these nine constraints when designing tests and reviewing changes. Cite the principle number and explain the trade-off if a proposal conflicts with one.
 
 ## 1. Functional tests, not unit tests
 
-A test boots a real server, places real blocks, and runs the real machine. We do not reimplement GT logic in mocks. If GT changes behavior, our tests should catch it, not break silently because the mock has diverged.
+Run tests in a real server or client environment. Keep the actual blocks, inventories and machine logic in the path being checked. If GregTech changes its behavior, the test should expose that change.
 
 ## 2. Mock supply, not validation
 
@@ -29,7 +27,7 @@ Assert against observable machine state: formed, processing, idle, exploded, sta
 
 ## 5. Negative tests are load-bearing
 
-The primary idiom is asserting **every tick** that something bad has *not* happened. Most real-world regressions are "this thing that should not have occurred, occurred." Design tests accordingly. See [Negative assertions](../guide/negative-tests.md).
+When a state must remain impossible, assert that invariant throughout the observation window. For example, a broken furnace that forms for one tick and immediately stops would pass a final-state check. See [Negative assertions](../guide/negative-tests.md).
 
 ## 6. Leave no trace
 
@@ -43,9 +41,9 @@ See [Package layout](../reference/package-layout.md).
 
 ## 8. Failure output is part of the product
 
-A passing test is cheap. **Every failure must be diagnosable from the JUnit XML alone**: what went in, what state the machine was in, what was expected versus observed, and the event sequence leading up to the failure. If a contributor cannot identify the root cause from the XML report, the failure output is a bug. Fix it before merging the feature.
+**Every failure must be diagnosable from the JUnit XML alone**. Include what went in, what state the machine was in, what was expected versus observed, and the event sequence leading up to the failure. If a contributor cannot identify the root cause from the XML report, the failure output is a bug. Fix it before merging the feature.
 
-See [Test event log](../reference/events.md) and [CI and JUnit reports](../guide/ci.md).
+See [Test event log](../reference/events.md) and [JUnit reports](../reference/reports.md#junit-xml).
 
 ## 9. Prefer the smallest clear implementation
 

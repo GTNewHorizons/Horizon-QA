@@ -22,11 +22,6 @@ public class FailureDiagnosticTests {
 
     private FailureDiagnosticTests() {}
 
-    /**
-     * Verify the label, metadata and nonzero count captured from a real inventory.
-     *
-     * @param helper test fixture
-     */
     @GameTest(template = "ebf")
     public static void verifyCountDetails(GameTestHelper helper) {
         TestPos output = helper.pos("output_bus");
@@ -46,11 +41,6 @@ public class FailureDiagnosticTests {
         helper.succeed();
     }
 
-    /**
-     * Verify that a startup timeout leaves progress and duration unknown.
-     *
-     * @param helper test fixture
-     */
     @GameTest(template = "ebf")
     public static void verifyStartupDetails(GameTestHelper helper) {
         Multiblock furnace = prepareFurnace(helper);
@@ -62,11 +52,6 @@ public class FailureDiagnosticTests {
         helper.succeed();
     }
 
-    /**
-     * Compare the timeout diagnostic with the furnace's current recipe progress and duration.
-     *
-     * @param helper test fixture
-     */
     @GameTest(template = "ebf")
     public static void verifyActiveDetails(GameTestHelper helper) {
         TestPos controller = helper.pos("controller");
@@ -88,11 +73,7 @@ public class FailureDiagnosticTests {
         helper.succeed();
     }
 
-    /**
-     * An already active recipe can finish before the first post-tick observation.
-     *
-     * @param helper test fixture
-     */
+    /** An already active recipe can finish before the first post-tick observation. */
     @GameTest(template = "ebf")
     public static void activeRecipeFinishesInOneRemainingTick(GameTestHelper helper) {
         Multiblock furnace = furnaceOnLastTick(helper);
@@ -104,11 +85,7 @@ public class FailureDiagnosticTests {
         helper.succeed();
     }
 
-    /**
-     * Power loss on the same tick must preserve its own failure cause.
-     *
-     * @param helper test fixture
-     */
+    /** Power loss on the same tick must preserve its own failure cause. */
     @GameTest(template = "ebf")
     public static void activeRecipeLosesPowerOnLastTick(GameTestHelper helper) {
         Multiblock furnace = furnaceOnLastTick(helper);
@@ -156,11 +133,6 @@ public class FailureDiagnosticTests {
         return diagnostic;
     }
 
-    /**
-     * The diagnostic identifies both the output label and the sequence step.
-     *
-     * @param helper test fixture
-     */
     @GameTest(template = "ebf", required = false)
     public static void countByLabel(GameTestHelper helper) {
         helper.startSequence()
@@ -170,11 +142,7 @@ public class FailureDiagnosticTests {
             .thenSucceed();
     }
 
-    /**
-     * Passing the resolved coordinates leaves the target label absent.
-     *
-     * @param helper test fixture
-     */
+    /** Passing the resolved coordinates leaves the target label absent. */
     @GameTest(template = "ebf", required = false)
     public static void countByPosition(GameTestHelper helper) {
         TestPos output = helper.pos("output_bus");
@@ -182,22 +150,12 @@ public class FailureDiagnosticTests {
         helper.succeed();
     }
 
-    /**
-     * A furnace without inputs has no recipe duration or progress to report.
-     *
-     * @param helper test fixture
-     */
     @GameTest(template = "ebf", required = false)
     public static void neverStarted(GameTestHelper helper) {
         prepareFurnace(helper).runRecipe(10);
         helper.succeed();
     }
 
-    /**
-     * A short deadline exposes the progress of a real nickel aluminide recipe.
-     *
-     * @param helper test fixture
-     */
     @GameTest(template = "ebf", required = false)
     public static void stillRunning(GameTestHelper helper) {
         supplyRecipe(prepareFurnace(helper), 10);

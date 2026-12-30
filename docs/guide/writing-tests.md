@@ -1,48 +1,51 @@
 ---
 title: Writing tests
-description: Class and method shape, batches, rotations, cleanup, and the two GT API styles.
+description: Choose a meaningful assertion and success condition, organize holders and batches, and clean up shared state.
 ---
 
 # Writing tests
 
+Start with the behavior a player or another mod can observe. For a transfer test, check what the destination receives. For a formation test, let the actual controller decide whether the structure is valid. You can supply resources directly when the supply path itself is outside the test.
+
 ## Class and method shape
 
-```java
-@GameTestHolder("mymod")
-public class AssemblerTests {
+Create a holder on the runtime classpath as in [your first test](../getting-started/first-test.md). This method assumes that its holder uses the `mymod` namespace and has a packaged `assembler_line` fixture with an `output_bus` label. The fixture starts with an empty output bus and a machine ready to process one recipe.
 
-    @GameTest(template = "assembler_line", timeoutTicks = 2000, batch = "assembler")
-    public static void processesOneRecipe(GameTestHelper helper) {
-        // ...
-        helper.succeed();
-    }
+```java
+@GameTest(template = "assembler_line", timeoutTicks = 2000, batch = "mymod_assembler")
+public static void deliversFourIngots(GameTestHelper helper) {
+    ItemStack iron = new ItemStack(Items.iron_ingot);
+    helper.assertInventoryCount("output_bus", iron, 0);
+    helper.startSequence()
+        .thenWaitUntil("four ingots reach the output", 1900,
+            () -> helper.assertInventoryCount("output_bus", iron, 4))
+        .thenSucceed();
 }
 ```
 
-Rules enforced at discovery (invalid methods are skipped with a log warning, not a crash):
+The initial check rules out a prefilled output. The wait passes as soon as the total reaches four. If the quantity must stay at four, add an [observation window](negative-tests.md#scoped-sequence-windows).
 
-- Method must be **`public static`**.
-- Exactly one parameter, **`GameTestHelper`**, unless `@MethodSource` supplies additional parameters.
-- Return type **`void`**.
+## Choose one success condition
 
-Use [Parameterized tests](parameterized-tests.md) to execute the same behavior across voltages, fluids, item
-tiers, or other input rows while keeping an independent result for every case.
+| What proves success? | Use |
+|---|---|
+| All assertions have already passed | `helper.succeed()` |
+| A predicate becomes true | `helper.succeedWhen(() -> condition)` |
+| No forbidden state was observed for the entire budget | `helper.onEachTick(name, check)` and `helper.succeedAtTimeout()` |
+| Several actions and observations completed in order | `helper.startSequence()` ending in `thenSucceed()` |
+| A client or multiplayer scenario completed | The scenario's own `succeed()` step |
+
+Returning from the method leaves pending work to the runner. Calling `helper.succeed()` after scheduling a sequence ends the test before those checks can run. Start at most one sequence, including any created by a scenario.
 
 ## Test identity
 
-Every test receives a stable id:
-
-```text
-<@GameTestHolder value>:<ClassSimpleName>.<methodName>
-```
-
-Example: `mymod:AssemblerTests.processesOneRecipe`. Use this id with `/horizonqa run` and as the `classname` / `name` pair in JUnit XML.
+HQA identifies a case by `namespace:Holder.method`, for example `mymod:AssemblerTests.deliversFourIngots`. Keep holder names distinct within a namespace, even across Java packages. [Parameterized tests](parameterized-tests.md) add `[caseName]`. See the [annotation reference](../reference/annotations.md) for all signature and validation rules.
 
 ## Template attribute
 
 | Form                              | Resolves to                                                             |
 |-----------------------------------|-------------------------------------------------------------------------|
-| `template = ""`                   | Empty void cell (no structure placement)                                |
+| `template = ""`                   | Cleared cell (no structure placement)                                |
 | `template = "ebf"`                | `<holder>:ebf`, or `<holder>:<prefix>/ebf` when `templatePrefix` is set |
 | `template = "other:path/to/cell"` | Used verbatim as a fully qualified `namespace:path`                     |
 
@@ -60,27 +63,11 @@ Coordinate-based `GameTestHelper` methods accept a label directly. Use `helper.p
 
 ## Batches
 
-Batch grouping applies to automatic runs and manually started reported runs. The Reported Run executes Test Batch names
-one after another; tests sharing the same `batch = "name"` are placed together and tick concurrently. Hook setup and
-teardown with batch-scoped lifecycle methods:
+Use separate batch names for tests that could observe one another’s changes to shared state. Cases within a single ordinary server batch can overlap. Names are global, so include the mod ID, as in `mymod_assembler`.
 
-```java
-@BeforeBatch("assembler")
-public static void warmCaches() { /* no args */ }
+For shared setup and teardown, declare [batch hooks](../reference/annotations.md#beforebatch-and-afterbatch). Make teardown safe after partial setup. If setup fails, the runner stops invoking before-hooks, blocks the batch and still attempts every after-hook.
 
-@AfterBatch("assembler")
-public static void tearDown() { /* no args */ }
-```
-
-Batch methods must be **public static void** and take **no parameters**. Every matching `@BeforeBatch` method runs once
-before its Test Batch starts. Once setup begins, every matching `@AfterBatch` method is attempted exactly once, including
-when a before-hook or the Reported Run fails before the tests complete.
-
-Batch names are global across every discovered holder. Prefer a mod-prefixed name such as `mymod_assembler` when another mod could choose the same word.
-
-!!! important "Interactive commands do not run batch hooks"
-
-    Normal interactive `run`, `runall`, and `runfailed` commands launch selected tests directly. They ignore batch grouping and do not invoke `@BeforeBatch` or `@AfterBatch`. To exercise ordering and hooks locally, start the server with `-Dhorizonqa.mode=ci -Dhorizonqa.autoRun=false`, then launch a manually reported batch.
+Interactive commands bypass these hooks. Use a [manual reported run](../getting-started/enable-and-run.md#start-reported-batches-manually) to reproduce them locally.
 
 ## `required = false`
 
@@ -97,11 +84,7 @@ Put tests that directly reference an optional mod in their own holder and declar
 ```java
 @GameTestHolder(value = "mymod", requiredMods = "optionalmod")
 public class OptionalModCompatibilityTests {
-
-    @GameTest(timeoutTicks = 40)
-    public static void transfersFluid(GameTestHelper helper) {
-        // Safe to reference optionalmod classes: the holder is not loaded when it is absent.
-    }
+    // Put the tests that require optionalmod in this holder.
 }
 ```
 
@@ -130,14 +113,14 @@ If a test only passes at `rotation = 0`, check for raw fixture coordinates, faci
 Follow [Design principle 6, "Leave no trace"](../contributing/principles.md):
 
 - Call `gtnh.withTestRecipe(...)` for synthetic recipes; cleanup runs automatically at end of test via `afterTest`.
-- Register `helper.afterTest(() -> { ... })` for any manual registry or world mutation outside framework helpers.
+- Before changing a registry or shared world setting, capture its previous value and register `helper.afterTest` to restore it.
 - Do not leave items, fluids, or fake players attached when the test cell is cleared.
 
 The built-in isolation scan fails when a GregTech tile entity leaks into the outer cell margin and warns about blocks outside a template footprint. It does not detect every kind of global or entity state. Register explicit cleanup for anything else your test mutates. See [Fixtures, coordinates, and isolation](../concepts/fixtures-and-isolation.md#cleanup-ownership).
 
 ## Keeping files from a test
 
-Horizon-QA always writes the test result itself. If a test also produces its own file, such as measurements or a data dump, get its path from `helper.artifact(...)`:
+In a reported run, use `helper.artifact(...)` for files such as measurements or a data dump. This example uses `java.io.PrintWriter` inside a test method that declares `throws IOException`.
 
 ```java
 try (PrintWriter csv = new PrintWriter(helper.artifact("energy.csv"), "UTF-8")) {
@@ -157,7 +140,7 @@ The file stays next to the results, in a directory of its own test, and the repo
         └── energy.csv                  written by the test
 ```
 
-[Client screenshots](client-tests.md) use the same directory. The name must be a simple file name without directories.
+[Client screenshots](client-tests.md) use the same directory. Start the file name with a letter or digit and use only ASCII letters, digits, dots, underscores or hyphens.
 
 Don't write to a relative path such as `new File("energy.csv")`. It points into the game directory, which the [portable launcher](client-tools.md#storage-and-retention) removes after the run.
 
@@ -174,39 +157,4 @@ Avoid messages like `"wrong count"` or `"assertion failed"`; they force the read
 
 ## Imperative and fluent GT APIs
 
-The fluent facade is the safer default for complete machine scenarios. The imperative helper exposes lower-level operations for setup and unusual controllers, but it does not provide an exact equivalent for every fluent operation.
-
-=== "Fluent (`Multiblock`)"
-
-    ```java
-    Multiblock ebf = helper.gtnh().multiblock(helper.pos("controller"));
-    ebf.assertFormed();
-    ebf.inputBus(0).insert(...).programmedCircuit(0);
-    ebf.energyHatch(0).supply(TierEU.EV, 1, 900);
-    ebf.runRecipe();
-    ebf.outputs().assertContains(ItemMatcher.of(...).count(expectedCount));
-    ```
-
-=== "Imperative setup (`GTNHGameTestHelper`)"
-
-    ```java
-    TestPos controller = helper.pos("controller");
-    TestPos energyHatch = helper.pos("energy_hatch");
-    TestPos inputHatch = helper.pos("input_hatch");
-
-    gtnh.assertMachineFormed(controller);
-    gtnh.fixAllMaintenanceIssues(controller);
-    gtnh.supplyEU(energyHatch, TierEU.EV, 1, 900);
-    gtnh.fillHatch(inputHatch, "nitrogen", 2000);
-    ```
-
-Prefer typed hatch and bus access (`inputBus(0)`, `energyHatch(0)`) over raw coordinates when using `Multiblock`. The index is the position in GregTech's live list for that hatch type, not a template label. Controllers with exotic or mod-specific hatch lists may require the imperative escape hatches.
-
-`Bus.assertContains(ItemStack)` and `BusGroup.assertContains(ItemStack)` ignore stack size. Use `ItemMatcher.of(stack).count(n)` when quantity is part of the assertion.
-
-## Further reading
-
-- [Negative assertions](negative-tests.md)
-- [Sequences and timing](sequences.md)
-- [Parameterized tests](parameterized-tests.md)
-- [Annotations](../reference/annotations.md)
+Use the [fluent multiblock API](gtnh-api.md#a-complete-multiblock-scenario) for standard GregTech controller lists. Use `GTNHGameTestHelper` with labeled positions for a controller with [nonstandard hatches](gtnh-api.md#facade-coverage). Verify the [quantity semantics](../reference/helper-api.md#inventories-and-fluids) of the assertion you choose.

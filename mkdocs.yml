@@ -1,6 +1,6 @@
 # Horizon-QA documentation
 site_name: Horizon-QA
-site_description: End-to-end GameTest framework for GT New Horizons. Write, run, and debug multiblock tests on Minecraft 1.7.10.
+site_description: Write and run Java tests for GT New Horizons on Minecraft 1.7.10. Check GregTech machines, client GUIs and multiplayer behavior in development and CI.
 site_author: GTNewHorizons
 site_url: https://www.gtnewhorizons.com/Horizon-QA/
 repo_url: https://github.com/GTNewHorizons/Horizon-QA
@@ -30,20 +30,26 @@ theme:
     - navigation.instant
     - navigation.instant.progress
     - navigation.path
+    - navigation.sections
     - navigation.tabs
     - navigation.top
     - navigation.tracking
     - search.highlight
+    - search.share
     - search.suggest
     - toc.follow
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-7
         name: Switch to dark mode
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-4
         name: Switch to light mode
@@ -112,7 +118,8 @@ markdown_extensions:
 plugins:
   - search:
       lang: en
-      separator: '[\s\-]+'
+      # Index individual method names, properties and selectors within qualified Java names.
+      separator: '[\s.:/@()\[\],=\-]+'
 
 nav:
   - Home: index.md
@@ -121,7 +128,8 @@ nav:
     - Add Horizon-QA to your mod: getting-started/mod-setup.md
     - Write your first test: getting-started/first-test.md
     - Run tests: getting-started/enable-and-run.md
-    - Explore runnable examples: contributing/examples-mod.md
+    - Runnable examples: contributing/examples-mod.md
+    - AI assistant guide: guide/ai-assistants.md
   - Learn:
     - concepts/index.md
     - Runtime lifecycle: concepts/runtime-lifecycle.md
@@ -137,9 +145,13 @@ nav:
       - GTNH multiblock testing: guide/gtnh-api.md
       - Negative assertions: guide/negative-tests.md
       - Sequences and timing: guide/sequences.md
-      - Client tests: guide/client-tests.md
+    - Clients and multiplayer:
+      - Write a client test: guide/client-tests.md
+      - Input and rendering: guide/client-input.md
+      - Manual laboratories: guide/manual-labs.md
+      - Multiplayer tests: guide/multiplayer.md
     - Run and diagnose:
-      - CI and JUnit reports: guide/ci.md
+      - Run tests in CI: guide/ci.md
       - Portable test tools: guide/client-tools.md
       - Setup troubleshooting: guide/troubleshooting.md
       - Debugging failed tests: guide/debugging.md
@@ -152,12 +164,14 @@ nav:
     - Runtime and output:
       - Commands: reference/commands.md
       - JVM properties: reference/jvm-flags.md
+      - Report formats and exit codes: reference/reports.md
       - Test event log: reference/events.md
     - Conventions:
       - Package layout: reference/package-layout.md
       - Versioning: reference/versioning.md
   - Project:
     - Contributing: contributing/index.md
+    - Writing documentation: contributing/documentation.md
     - Clean-room policy: contributing/legal.md
   - Javadoc API: https://www.gtnewhorizons.com/Horizon-QA/javadoc/index.html
 

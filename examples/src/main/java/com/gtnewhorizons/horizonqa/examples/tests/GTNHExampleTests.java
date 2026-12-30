@@ -14,6 +14,7 @@ import gregtech.api.enums.Materials;
 import gregtech.api.enums.TierEU;
 import gregtech.api.util.GTRecipeBuilder;
 
+/** The two {@code testTitaniumSmelting} IDs are historical. Both recipes produce nickel aluminide. */
 @GameTestHolder(ExamplesMod.MODID)
 public class GTNHExampleTests {
 

@@ -1,6 +1,8 @@
 ---
-title: Horizon-QA
-description: End-to-end GameTest framework for GT New Horizons on Minecraft 1.7.10.
+title: Test GT New Horizons mods
+description: Test GregTech machines, mod interactions and client GUIs in Minecraft 1.7.10. Get started with runnable Java examples and CI reports.
+search:
+  boost: 0.5
 hide:
   - navigation
   - toc
@@ -12,109 +14,61 @@ hide:
 
 <div class="horizon-intro__copy" markdown>
 
-<p class="horizon-eyebrow">Horizon-QA</p>
-
 # End-to-end testing for GT New Horizons
 
-Horizon-QA brings a GameTest-style API to Minecraft 1.7.10. It runs real multiblocks, recipes, logistics, and cross-mod interactions on a development server, with local diagnostics and CI reports built in.
+Horizon-QA (HQA) runs Java tests in Minecraft Forge 1.7.10. Check a GregTech recipe, drive a GUI or test multiplayer behavior. Inspect failures in the world or read the JUnit and JSON reports in CI.
 
 <div class="horizon-actions" markdown>
 
-[Write your first test](getting-started/index.md){ .md-button .md-button--primary }
-[Learn how it runs →](concepts/index.md){ .horizon-text-link }
+[Run your first test](getting-started/index.md){ .md-button .md-button--primary }
+[Add HQA to your mod](getting-started/mod-setup.md){ .md-button }
 
 </div>
 
-<ul class="horizon-meta">
-  <li>Forge 1.7.10</li>
-  <li>Java 8 bytecode</li>
-  <li>Interactive and CI execution</li>
-</ul>
+[Browse examples](contributing/examples-mod.md) · [AI assistant guide](guide/ai-assistants.md)
 
 </div>
 
 <div class="horizon-intro__example" markdown>
 
-<p class="horizon-example-label">Negative formation test</p>
-
-```java
+```java title="GTNHExampleTests.java" hl_lines="9 10"
 @GameTest(
     template = "ebf_no_coils",
-    timeoutTicks = 60
-)
-public static void rejectsMissingCoils(
-    GameTestHelper helper
-) {
-    helper.gtnh()
-        .multiblock(helper.pos("controller"))
-        .assertNeverForms(
-            "EBF formed without coils");
+    timeoutTicks = 60)
+public static void doesNotFormWithoutCoils(
+    GameTestHelper helper) {
+    Multiblock ebf = helper.gtnh()
+        .multiblock(
+            helper.pos("controller"));
+    ebf.assertNeverForms(
+        "EBF formed without coils");
 }
 ```
 
-<p class="horizon-example-caption">
-The exported fixture is real, GregTech performs the structure check, and the invariant is observed for the complete test window.
-</p>
+The fixture is an Electric Blast Furnace without coils. [The test](guide/negative-tests.md#core-pattern) fails if the furnace forms immediately or at the end of any of the next 60 ticks.
 
 </div>
 
 </div>
 
-## Choose a path
+## Choose the behavior to test
 
-<div class="grid horizon-tracks" markdown>
+| I want to check… | Start here |
+|---|---|
+| An incomplete furnace never forms | [Negative assertions](guide/negative-tests.md) and [structure export](guide/structures.md) |
+| A recipe starts, finishes and produces the right quantity | [GregTech multiblocks](guide/gtnh-api.md) |
+| A transfer happens after a machine tick | [Sequences and timing](guide/sequences.md) |
+| A GUI responds to input | [Client scenarios](guide/client-tests.md) or [manual laboratories](guide/manual-labs.md) |
+| A change reaches a second player | [Multiplayer tests](guide/multiplayer.md) |
+| A CI job ran exactly the intended cases | [Selection and CI](guide/ci.md) and [report formats](reference/reports.md) |
 
-<div class="card horizon-track" markdown>
+Use HQA when the outcome depends on Minecraft, Forge or a loaded mod. A pure Java calculation can usually be checked faster with a unit test.
 
-:material-rocket-launch-outline:{ .lg .middle } **Use Horizon-QA**
+## Find an answer
 
----
-
-Follow a short, linear path from dependency setup to one passing test:
-
-1. [Add Horizon-QA to your mod](getting-started/mod-setup.md)
-2. [Write your first test](getting-started/first-test.md)
-3. [Run it locally or in CI](getting-started/enable-and-run.md)
-
-[Open the getting-started path →](getting-started/index.md)
-
-</div>
-
-<div class="card horizon-track" markdown>
-
-:material-map-marker-path:{ .lg .middle } **Understand the framework**
-
----
-
-Learn what runs on the server and where the testing boundaries are:
-
-- [Runtime lifecycle](concepts/runtime-lifecycle.md)
-- [Interactive and reported execution](concepts/execution-model.md)
-- [Fixtures, coordinates, and isolation](concepts/fixtures-and-isolation.md)
-
-[Explore the learning path →](concepts/index.md)
-
-</div>
-
-</div>
-
-## What it helps you validate
-
-<ul class="horizon-capabilities">
-  <li><span>Machine formation</span> Catch incomplete, invalid, or rotation-sensitive multiblocks.</li>
-  <li><span>Recipes and maintenance</span> Verify start conditions, processing, output, and maintenance gating.</li>
-  <li><span>Logistics and compatibility</span> Exercise item, fluid, tile-entity, and cross-mod contracts.</li>
-  <li><span>Transient behavior</span> Detect forbidden states that appear for only one server tick.</li>
-</ul>
-
-## Designed for useful failures
-
-Tests can keep failed cells available for inspection, point overlays at relevant blocks, and attach an ordered event trace to reported results. CI runs produce JUnit XML and status JSON with stable exit codes.
-
-Use the [guides](guide/index.md) when solving a testing task, or go directly to the [reference](reference/index.md) when you already know which API, command, or property you need.
-
-!!! info "Clean-room implementation"
-
-    Horizon-QA is an independent implementation inspired by modern GameTest ergonomics. It does not contain decompiled Mojang source. Framework contributors should read the [clean-room policy](contributing/legal.md).
+- [How tests run](concepts/index.md) explains discovery, tick order, cleanup and what tests share.
+- [Reference](reference/index.md) lists commands, properties, annotations, APIs and output fields.
+- [Troubleshooting](guide/troubleshooting.md) covers missing tests, assets and reports. [Debugging](guide/debugging.md) starts from a failed case.
+- [Contributing](contributing/index.md) covers framework development and the [clean-room policy](contributing/legal.md).
 
 </div>
