@@ -16,7 +16,8 @@ spec.loader.exec_module(verifier)
 
 class EvidenceTest(unittest.TestCase):
     def evidence(self, state="passed", required=True, code=0, name="run[row.2]", fatal=None, classname="mod:Suite",
-                 test_id="mod:Suite.run[row.2]", failure=None):
+                 test_id="mod:Suite.run[row.2]", failure=None, selectors=None, mode=None,
+                 requested_mode=None, junit_mode=None, unresolved=False):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         directory = Path(tmp.name).resolve()
@@ -26,6 +27,13 @@ class EvidenceTest(unittest.TestCase):
                     ticks=1, timeSeconds=0.05)
         if failure is not None:
             case["failure"] = failure
+        if unresolved:
+            case.update(skipType="MISSING_REQUIRED_MOD", output=["unresolvedCaseFamily=true"])
+        if selectors is None:
+            selectors = test_id
+        configuration = dict(mode="ci", tests=selectors)
+        if mode is not None:
+            configuration["selectionMode"] = mode
         failures = int(state in ("failed", "timedOut"))
         issues = [] if fatal is None else [dict(id="config", kind="config", source="config",
                                                 name="problem", message="problem", fatalInCi=fatal)]
@@ -40,6 +48,8 @@ class EvidenceTest(unittest.TestCase):
         props = ET.SubElement(suite, "properties")
         for key, value in (("launchId", "abc"), ("exitCode", str(code))):
             ET.SubElement(props, "property", name="horizonqa." + key, value=value)
+        if junit_mode or mode:
+            ET.SubElement(props, "property", name="horizonqa.selectionMode", value=junit_mode or mode)
         xml_case = ET.SubElement(suite, "testcase", classname=case["classname"], name=name)
         if counts["junitFailures"]:
             ET.SubElement(xml_case, "failure")
@@ -52,9 +62,29 @@ class EvidenceTest(unittest.TestCase):
         ET.ElementTree(suite).write(junit)
         status.write_text(json.dumps(dict(schemaVersion=5, tests=[case], issues=issues, counts=counts,
             launchId="abc", status=["passed", "failed", "error"][code], exitCode=code,
-            configuration=dict(mode="ci", tests=test_id), reports=dict(junit=str(junit), status=str(status)))),
+            configuration=configuration, reports=dict(junit=str(junit), status=str(status)))),
             encoding="utf-8")
-        return verifier.verify(directory, test_id, launch_id="abc")["exitCode"]
+        return verifier.verify(directory, selectors, launch_id="abc", selection_mode=requested_mode)["exitCode"]
+
+    def test_selection_mode_must_agree_with_request_and_both_reports(self):
+        self.assertEqual(self.evidence(mode="exact", requested_mode="exact"), 0)
+        self.assertEqual(self.evidence(mode="prefix", selectors="mod:Suite.run"), 0)
+        for args in (dict(mode="exact"), dict(requested_mode="exact"),
+                     dict(mode="exact", requested_mode="exact", junit_mode="prefix")):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                self.evidence(**args)
+
+    def test_exact_selection_requires_complete_distinct_ids(self):
+        case = "mod:Suite.run[row.2]"
+        for selectors in ("mod:Suite.run", case + ",mod:Suite.other", case + "," + case):
+            with self.subTest(selectors=selectors), self.assertRaises(ValueError):
+                self.evidence(selectors=selectors, mode="exact", requested_mode="exact")
+        family = dict(state="skipped", name="run", test_id="mod:Suite.run", unresolved=True)
+        self.assertEqual(self.evidence(**family, selectors=case, mode="prefix"), 0)
+        with self.assertRaises(ValueError):
+            self.evidence(**family, selectors=case, mode="exact", requested_mode="exact")
+        with self.assertRaises(ValueError):
+            self.evidence(**family, mode="exact", requested_mode="exact")
 
     def test_consistent_verdicts(self):
         for state in ("failed", "timedOut"):

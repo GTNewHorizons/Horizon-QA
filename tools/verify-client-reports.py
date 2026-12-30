@@ -14,7 +14,7 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def verify(directory, selectors, earliest=0, launch_id=None):
+def verify(directory, selectors, earliest=0, launch_id=None, selection_mode=None):
     directory = Path(directory).resolve()
     status = directory / "horizonqa-result.json"
     junit = directory / "TEST-horizonqa.xml"
@@ -70,20 +70,36 @@ def verify(directory, selectors, earliest=0, launch_id=None):
     configuration = result.get("configuration", {})
     require(type(configuration) is dict, "malformed configuration")
     require(configuration.get("mode") == "ci", "expected reported CI mode")
+    # Older schema-5 producers omitted the mode in both reports and always used prefix matching.
+    mode = configuration.get("selectionMode", "prefix")
+    require(mode in ("prefix", "exact", "manual"), "invalid selection mode")
+    if selectors or selection_mode is not None:
+        require(mode == (selection_mode or "prefix"), "report used a different selection mode")
+    require(mode != "exact" or selectors, "exact verification requires --tests")
     allow_empty = configuration.get("allowNoTests") is True and configuration.get("selectsAllTests") is True
     require(tests or code == 2 or allow_empty, "empty execution cannot establish success")
     if selectors:
         require(configuration.get("tests") == selectors, "report used a different selector")
         tokens = [token.strip() for token in selectors.split(",")]
         require(all(token and "*" not in token for token in tokens), "invalid requested selector")
-        if code != 2:
-            for token in tokens:
-                require(any(matches(test, token) for test in tests), f"unexecuted selector: {token}")
-        require(all(any(matches(test, token) for token in tokens) for test in tests), "unexpected selected cases")
+        if mode == "exact":
+            requested = set(tokens)
+            require(len(requested) == len(tokens), "duplicate exact selector")
+            require(set(ids) <= requested, "unexpected exact case")
+            require(code == 2 or set(ids) == requested, "missing exact case")
+            require(all("unresolvedCaseFamily=true" not in test.get("output", []) for test in tests),
+                    "unresolved case family in exact selection")
+        else:
+            if code != 2:
+                for token in tokens:
+                    require(any(matches(test, token) for test in tests), f"unexecuted selector: {token}")
+            require(all(any(matches(test, token) for token in tokens) for test in tests), "unexpected selected cases")
     reports = result.get("reports", {})
     require(type(reports) is dict and all(type(reports.get(name)) is str for name in ("junit", "status")), "malformed report paths")
     require(Path(reports.get("junit", "")).resolve() == junit and Path(reports.get("status", "")).resolve() == status, "report paths do not match invocation")
     root = ET.parse(junit).getroot()
+    modes = [p.get("value") for p in root.findall("./properties/property[@name='horizonqa.selectionMode']")]
+    require(modes == ([mode] if "selectionMode" in configuration else []), "JUnit selection mode differs from JSON")
     junit_ids = [p.get("value") for p in root.findall("./properties/property[@name='horizonqa.launchId']")]
     require(junit_ids == ([] if report_id is None else [report_id]), "JUnit launch ID differs from JSON")
     if report_id is not None:
@@ -124,11 +140,12 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="hqa verify", description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--tests", default="")
+    parser.add_argument("--selection-mode", choices=("prefix", "exact"), help="requested selector policy (default prefix)")
     parser.add_argument("--earliest", type=float, default=0)
     parser.add_argument("--launch-id", help="expected supervisor launch ID")
     args = parser.parse_args(argv)
     try:
-        result = verify(args.directory, args.tests, args.earliest, args.launch_id)
+        result = verify(args.directory, args.tests, args.earliest, args.launch_id, args.selection_mode)
         print(f"Horizon-QA {result['status']} exit={result['exitCode']} counts={result['counts']}")
         return result["exitCode"]
     except (ValueError, OSError, ET.ParseError, KeyError, TypeError) as error:

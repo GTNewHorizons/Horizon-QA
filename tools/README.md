@@ -13,6 +13,8 @@ From the consumer directory, run:
 ```
 
 Use `gradlew.bat` on Windows and pass the consumer's absolute path to `--project-root`.
+Launchers and the standalone verifier default to prefix matching. Pass `--selection-mode exact` with
+`--tests` to require complete test IDs, including row suffixes, and reject extra cases.
 If the consumer pins a different Horizon-QA version, add `--horizon-qa-jar /absolute/path/to/horizonqa-dev.jar` to replace direct Horizon-QA Maven dependencies for this build only.
 Use the matching production JAR via `--runtime-mod` for production tasks. A missing, duplicate or incompatible reporter stops the launch before Minecraft starts. Check `launch.log` for details.
 For an isolated dedicated server, select `runServerTests --server-task :runServer` instead and explicitly pass `--accept-eula` after accepting the Minecraft EULA at https://www.minecraft.net/eula.
