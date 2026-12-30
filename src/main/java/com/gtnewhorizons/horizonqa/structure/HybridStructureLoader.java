@@ -97,12 +97,9 @@ public final class HybridStructureLoader {
             if (sizeArr.size() != 3) {
                 throw malformed(templateName, "'size' must contain exactly three numbers");
             }
-            sizeX = sizeArr.get(0)
-                .getAsInt();
-            sizeY = sizeArr.get(1)
-                .getAsInt();
-            sizeZ = sizeArr.get(2)
-                .getAsInt();
+            sizeX = StructureAnnotations.requiredInteger(sizeArr.get(0), templateName, "size X");
+            sizeY = StructureAnnotations.requiredInteger(sizeArr.get(1), templateName, "size Y");
+            sizeZ = StructureAnnotations.requiredInteger(sizeArr.get(2), templateName, "size Z");
             if (sizeX <= 0 || sizeY <= 0 || sizeZ <= 0) {
                 throw malformed(templateName, "'size' values must all be positive");
             }
@@ -120,8 +117,7 @@ public final class HybridStructureLoader {
             int paletteIdx = 1;
             for (Map.Entry<String, JsonElement> entry : paletteObj.entrySet()) {
                 String keyStr = entry.getKey();
-                if (keyStr.isEmpty()) continue;
-                char key = getKey(templateName, keyStr, keyToIndex);
+                char key = getKey(templateName, keyStr);
 
                 JsonElement paletteValue = entry.getValue();
                 if (paletteValue == null || !paletteValue.isJsonObject()) {
@@ -131,10 +127,18 @@ public final class HybridStructureLoader {
                 }
                 JsonObject val = paletteValue.getAsJsonObject();
                 String name = requiredString(val, "name", templateName, "palette key '" + keyStr + "'");
-                int meta = val.has("meta") ? val.get("meta")
-                    .getAsInt() : 0;
-                String label = val.has("label") ? val.get("label")
-                    .getAsString() : null;
+                int meta = val.has("meta")
+                    ? StructureAnnotations
+                        .requiredInteger(val.get("meta"), templateName, "palette key '" + keyStr + "' meta")
+                    : 0;
+                String label = null;
+                if (val.has("label")) {
+                    if (!isString(val.get("label"))) {
+                        throw malformed(templateName, "palette key '" + keyStr + "' label must be a string");
+                    }
+                    label = val.get("label")
+                        .getAsString();
+                }
                 if (SchemeBlockNames.isSchemeName(name)) {
                     if (val.has("meta")) {
                         throw malformed(
@@ -192,7 +196,7 @@ public final class HybridStructureLoader {
                 }
                 for (int z = 0; z < sizeZ; z++) {
                     JsonElement rowElement = layer.get(z);
-                    if (rowElement == null || !rowElement.isJsonPrimitive()) {
+                    if (!isString(rowElement)) {
                         throw malformed(templateName, "layer y=" + y + " row z=" + z + " must be a string");
                     }
                     String row = rowElement.getAsString();
@@ -338,10 +342,11 @@ public final class HybridStructureLoader {
         return builder.toString();
     }
 
-    private static char getKey(String templateName, String keyStr, Map<Character, Integer> keyToIndex)
-        throws TemplateException {
-        char key = keyStr.charAt(0);
-
+    private static char getKey(String templateName, String keyStr) throws TemplateException {
+        char key = keyStr.length() == 1 ? keyStr.charAt(0) : 0;
+        if (Character.isISOControl(key) || Character.isSurrogate(key)) {
+            throw malformed(templateName, "palette key '" + keyStr + "' must be a single printable character");
+        }
         if (key == HybridStructureTemplate.AIR_KEY) {
             throw new TemplateException(
                 "Template '" + templateName
@@ -349,10 +354,13 @@ public final class HybridStructureLoader {
                     + HybridStructureTemplate.AIR_KEY
                     + "'");
         }
-        if (keyToIndex.containsKey(key)) {
-            throw new TemplateException("Template '" + templateName + "' has duplicate palette key '" + key + "'");
-        }
         return key;
+    }
+
+    private static boolean isString(JsonElement element) {
+        return element != null && element.isJsonPrimitive()
+            && element.getAsJsonPrimitive()
+                .isString();
     }
 
     private static int readFormatVersion(JsonObject root, String templateName) throws TemplateException {
@@ -406,11 +414,12 @@ public final class HybridStructureLoader {
     private static String requiredString(JsonObject root, String name, String templateName, String context)
         throws TemplateException {
         JsonElement element = root.get(name);
-        if (element == null || !element.isJsonPrimitive()) {
+        if (!isString(element)) {
             throw malformed(templateName, context + " is missing string field '" + name + "'");
         }
         String value = element.getAsString();
-        if (value == null || value.isEmpty()) {
+        if (value.trim()
+            .isEmpty()) {
             throw malformed(templateName, context + " has empty string field '" + name + "'");
         }
         return value;

@@ -8,7 +8,11 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -53,6 +57,33 @@ public class HybridStructureLoaderTest {
         assertTrue(
             unknown.getMessage()
                 .contains("names unknown block test:missing"));
+    }
+
+    /**
+     * {@code tools/tests/test_hqa_fixture.py} checks the same files, so the loader and the offline tool cannot drift.
+     */
+    @Test
+    public void sharedFixturesMatchTheOfflineTool() throws Exception {
+        List<String> disagreements = new ArrayList<>();
+        for (String expected : new String[] { "valid", "invalid" }) {
+            String folder = "shared/" + expected;
+            File[] files = new File(
+                getClass().getResource("/assets/horizonqatest/horizonqastructures/" + folder)
+                    .toURI()).listFiles((dir, name) -> name.endsWith(".json"));
+            assertTrue(folder, files.length > 0);
+            for (File file : files) {
+                String name = file.getName()
+                    .replace(".json", "");
+                String actual = "valid";
+                try {
+                    HybridStructureLoader.load("horizonqatest:" + folder + "/" + name);
+                } catch (TemplateException e) {
+                    actual = "invalid";
+                }
+                if (!actual.equals(expected)) disagreements.add(name + " should be " + expected);
+            }
+        }
+        assertEquals(Collections.emptyList(), disagreements);
     }
 
     @Test

@@ -63,9 +63,9 @@ public final class StructureAnnotations {
             if (coords.size() != 3) {
                 throw malformed(templateName, "label '" + label + "' must contain exactly three coordinates");
             }
-            int x = requiredInteger(coords.get(0), templateName, label, "x");
-            int y = requiredInteger(coords.get(1), templateName, label, "y");
-            int z = requiredInteger(coords.get(2), templateName, label, "z");
+            int x = requiredInteger(coords.get(0), templateName, "label '" + label + "' coordinate x");
+            int y = requiredInteger(coords.get(1), templateName, "label '" + label + "' coordinate y");
+            int z = requiredInteger(coords.get(2), templateName, "label '" + label + "' coordinate z");
             if (x < 0 || x >= sizeX || y < 0 || y >= sizeY || z < 0 || z >= sizeZ) {
                 throw malformed(
                     templateName,
@@ -117,21 +117,20 @@ public final class StructureAnnotations {
         return String.join(", ", labels.keySet());
     }
 
-    private static int requiredInteger(JsonElement element, String templateName, String label, String axis)
-        throws TemplateException {
+    static int requiredInteger(JsonElement element, String templateName, String context) throws TemplateException {
         if (element == null || !element.isJsonPrimitive()
             || !element.getAsJsonPrimitive()
                 .isNumber()) {
-            throw malformed(templateName, "label '" + label + "' coordinate " + axis + " must be an integer");
+            throw malformed(templateName, context + " must be an integer");
         }
         String raw = element.getAsString();
         if (!raw.matches("-?\\d+")) {
-            throw malformed(templateName, "label '" + label + "' coordinate " + axis + " must be an integer");
+            throw malformed(templateName, context + " must be an integer");
         }
         try {
             return Integer.parseInt(raw);
         } catch (NumberFormatException e) {
-            throw malformed(templateName, "label '" + label + "' coordinate " + axis + " is out of integer range");
+            throw malformed(templateName, context + " is out of integer range");
         }
     }
 

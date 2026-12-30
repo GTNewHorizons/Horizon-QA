@@ -1,6 +1,6 @@
 # Horizon-QA test tools
 
-Use this archive to run one integrated client, a dedicated server or a multiplayer session from a GTNH mod project. It includes the Gradle supervisor and the schema 5 JSON/JUnit verifier. See the [portable tools guide](https://www.gtnewhorizons.com/Horizon-QA/guide/client-tools/) for all options.
+Use this archive to run one integrated client, a dedicated server or a multiplayer session from a GTNH mod project. It includes the Gradle supervisor, the schema 5 JSON/JUnit verifier and an offline structure checker. See the [portable tools guide](https://www.gtnewhorizons.com/Horizon-QA/guide/client-tools/) for all options.
 
 ## Requirements
 
@@ -81,5 +81,15 @@ The verifier checks current schema-5 JSON and JUnit, selected IDs including para
 Optional failures remain exit 0, required failures exit 1, and invalid or incomplete evidence exits 2.
 The supervisor also checks process completion and retains `launch-result.json` with the precise result code.
 Gradle itself returns a generic failed task for either nonzero result.
+
+## Check an exported structure
+
+From the unpacked directory, check a layout and its data files without starting Minecraft. This needs Python 3.10 or newer.
+
+```sh
+python3 -m tools.hqa_fixture validate /path/to/structure.json
+```
+
+It exits 0 when the offline checks pass and 2 otherwise. Use `inspect` instead of `validate` to print the size, palette and labels.
 
 The consumer project supplies Minecraft, its mods, the Gradle wrapper and the runtime configuration that loads HQA and your tests.

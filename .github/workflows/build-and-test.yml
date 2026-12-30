@@ -46,6 +46,8 @@ jobs:
           ./gradlew :hqaTools :examples:classes
           unzip -q build/libs/*-tools.zip -d build/unpacked
           HQA_VERIFIER="$PWD/build/unpacked/tools/verify-client-reports.py" python3 -B tools/test_verify_client_reports.py
+          fixture="$PWD/examples/src/main/resources/assets/horizonqaexamples/horizonqastructures/ebf.json"
+          (cd build/unpacked && python3 -B -m tools.hqa_fixture validate "$fixture")
       - name: Run both launchers in parallel and check retention
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
