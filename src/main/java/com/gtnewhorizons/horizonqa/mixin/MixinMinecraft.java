@@ -43,7 +43,6 @@ public abstract class MixinMinecraft {
 
     @Inject(method = "displayGuiScreen", at = @At("HEAD"))
     private void horizonqa$prepareScreenChange(GuiScreen requested, CallbackInfo ci) {
-        if (HorizonQAProperties.clientAutomationEnabled()) LwjglInput.screenChanging(requested);
         ClientTestRuntime.recordStartupScreenChange(requested);
         if (!ClientTestRuntime.isRunning() || !(requested instanceof GuiIngameMenu)) return;
         Minecraft mc = Minecraft.getMinecraft();
@@ -65,6 +64,18 @@ public abstract class MixinMinecraft {
                 + mc.gameSettings.guiScale
                 + "\n"
                 + ExceptionUtils.getStackTrace(new Throwable("Pause screen requested")));
+    }
+
+    // Forge can cancel or redirect GuiOpenEvent. Clear held input only for the screen actually being installed.
+    @WrapOperation(
+        method = "displayGuiScreen",
+        at = @At(
+            value = "FIELD",
+            target = "Lnet/minecraft/client/Minecraft;currentScreen:Lnet/minecraft/client/gui/GuiScreen;",
+            opcode = Opcodes.PUTFIELD))
+    private void horizonqa$changeScreen(Minecraft mc, GuiScreen next, Operation<Void> original) {
+        if (HorizonQAProperties.clientAutomationEnabled()) LwjglInput.screenChanging(next);
+        original.call(mc, next);
     }
 
     @Inject(method = "setIngameFocus", at = @At("HEAD"), cancellable = true)

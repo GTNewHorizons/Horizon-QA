@@ -32,7 +32,7 @@ A `ClientTarget` resolver receives the window currently being observed and runs 
 | `useHeldItem()` | Use the equipped item through its configured world-input binding |
 | `awaitScreen(type)` | Wait until the active screen has the requested type |
 | `hover(target)` | Move to a live target and wait for its rendered hit test without pressing a button |
-| `click(target)`, `rightClick(target)`, `shiftClick(target)` | Resolve a live target and dispatch a left, right or Shift-left click |
+| `click(target)`, `rightClick(target)`, `shiftClick(target)` | Resolve a live target and hold a left, right or Shift-left press through a rendered frame before release |
 | `scroll(target, delta)` | Dispatch one signed native wheel event at a live target |
 | `drag(target).to(endpoint).overFrames(n)` | Hold the mouse through rendered movement frames and release at the endpoint |
 | `key(code, character)`, `escape()` | Dispatch native key input through the active screen |
@@ -63,9 +63,9 @@ Scenario target gestures operate on the session's main window. `client` actions 
 | `screen()` / `screen(ScreenType.class)` | Read or assert the bound window's screen inside a client operation |
 | `hover`, `click`, `shiftClick`, `scroll`, `drag`, `key` | Target this window through its input backend, using its GUI coordinate system |
 | `hover(target)` | Wait for the pointer to render over the named target and pass its hit test without clicking |
-| `click(button, target)`, `shiftClick(button, target)` | Resolve a named `ClientTarget` against this window before the click |
+| `click(button, target)`, `shiftClick(button, target)` | Wait for the target to render, repeat the target check with Shift held for a Shift-click, then hold the button through another draw. Changing screens ends the gesture. Cancellation clears held input before the next queued operation |
 | `scroll(delta, target)` | Send one signed wheel event at a named target in this window |
-| `drag(button, target, endpoint, frames)` | Resolve a named start target and a `Function<ClientWindow, Point>` endpoint in this window |
+| `drag(button, target, endpoint, frames)` | Resolve a named start target and a `Function<ClientWindow, Point>` endpoint in this window. Cancellation clears held input before the next queued operation |
 | `resize(width, height)` | Request native resize and await the bound window's own completed frame |
 | `capture(checkpoint)` | Save a completed frame of this window and await the PNG write |
 | `isOpen()` | Observe whether the original bound window still exists |
@@ -80,6 +80,7 @@ Use `ClientTest` for the session and `client.mainWindow()` for gestures. Return 
 |---|---|
 | `screen()` | Real current screen, possibly null, inside a client action |
 | `screen(Class<T>)` | Assert and return its type, with the observed class in failure output |
+| `requestWindowResize(width, height)` | Request a native resize immediately on the client thread. An active click keeps its held input. An active drag aborts immediately. Observe the new dimensions separately |
 | `useHeldItem()` | Press the configured use-item control through normal world input, release it on the next client tick, and complete after processing |
 | `afterTest(Runnable)` | Register client cleanup inside a client action |
 | `capture(checkpoint)` | Await a rendered PNG and obtain its `File` path |

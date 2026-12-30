@@ -29,7 +29,7 @@ public final class ClientTest {
 
     private ClientTest(File artifacts) {
         session = new ClientSession(artifacts, this::collectWindowDiagnostics);
-        mainWindow = new ClientWindow(this, session.operations(), session::renderedFrames);
+        mainWindow = new ClientWindow(this, session.operations(), session::screenDraws);
     }
 
     private void collectWindowDiagnostics(List<String> output) {
@@ -67,6 +67,8 @@ public final class ClientTest {
     /**
      * Requests native resize immediately from an active client-thread callback, without queueing or awaiting it.
      * Use this for external window events during an in-flight operation. Observe actual dimensions separately.
+     * A pending click keeps its held button and modifiers until release on the surviving screen.
+     * An active drag aborts immediately, before Minecraft observes the new dimensions.
      * Target resolvers must remain observation-only. The session retains its original dimensions for teardown.
      * Ordinary scenarios should use {@link #resizeWindow(int, int)} for queued, awaited resizing
      */
