@@ -54,6 +54,8 @@ plus status JSON after it completes. Both reports record `manual` as the selecti
 
 In normal interactive mode, those commands launch the selected tests directly for inspection. Interactive launches do not order tests by `GameTest.batch()` and do not invoke `@BeforeBatch` or `@AfterBatch`.
 
+Interactive `runall` clears all retained cells in the current session before placing the selected fixtures. If a GregTech multiblock controller has no owner UUID, HQA supplies the `HqaBuilder` identity during removal so GregTech can look up the team for power failure cleanup. Existing owners are preserved.
+
 The in-world label and log mark failures and timeouts from `required = false` tests as `(optional)`. They remain visible and can be rerun with `/qa runfailed`. The [examples mod](../contributing/examples-mod.md#run-a-server-example) includes seven deliberate optional failures and timeouts.
 
 `runfailed` is mode-sensitive:
