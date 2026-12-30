@@ -3,6 +3,8 @@ package com.gtnewhorizons.horizonqa.internal;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Supplier;
 
+/** @deprecated Scheduled for removal in the next release. */
+@SuppressWarnings("java:S1133")
 @Deprecated
 public final class GameTestSequence {
 

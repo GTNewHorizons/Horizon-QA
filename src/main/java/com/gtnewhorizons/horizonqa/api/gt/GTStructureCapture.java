@@ -45,21 +45,31 @@ final class GTStructureCapture {
             controller.y(),
             controller.z());
         labels.put("controller", new int[] { controller.x(), controller.y(), controller.z() });
+        labelParts(collectParts(world, cell, controller, components), renames);
+    }
+
+    private Map<String, List<int[]>> collectParts(WorldServer world, TestCell cell, TestPos controller,
+        Map<Integer, String> components) {
         Map<String, List<int[]>> parts = new LinkedHashMap<>();
         for (int y = cell.minY(); y <= cell.maxY(); y++) {
             for (int z = cell.minZ(); z <= cell.maxZ(); z++) {
                 for (int x = cell.minX(); x <= cell.maxX(); x++) {
                     if (world.isAirBlock(x, y, z)) continue;
                     bounds.expandTo(new StructureBoundingBox(x, y, z, x, y, z));
-                    if (x == controller.x() && y == controller.y() && z == controller.z()) continue;
-                    if (!(world.getTileEntity(x, y, z) instanceof IGregTechTileEntity part)) continue;
-                    int id = part.getMetaTileID();
-                    String role = components.getOrDefault(id, "mte_" + id);
-                    parts.computeIfAbsent(role, ignored -> new ArrayList<>())
-                        .add(new int[] { x, y, z });
+                    if (world.getTileEntity(x, y, z) instanceof IGregTechTileEntity part
+                        && !controller.equals(TestPos.at(x, y, z))) {
+                        int id = part.getMetaTileID();
+                        String role = components.getOrDefault(id, "mte_" + id);
+                        parts.computeIfAbsent(role, ignored -> new ArrayList<>())
+                            .add(new int[] { x, y, z });
+                    }
                 }
             }
         }
+        return parts;
+    }
+
+    private void labelParts(Map<String, List<int[]>> parts, Map<String, String> renames) {
         Map<String, String> unused = new LinkedHashMap<>(renames);
         parts.forEach((role, positions) -> {
             for (int i = 0; i < positions.size(); i++) {

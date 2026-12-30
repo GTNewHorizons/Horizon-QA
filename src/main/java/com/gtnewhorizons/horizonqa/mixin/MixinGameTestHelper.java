@@ -9,7 +9,6 @@ import com.gtnewhorizons.horizonqa.internal.SequenceRunner;
 @Mixin(value = GameTestHelper.class, remap = false)
 public abstract class MixinGameTestHelper {
 
-    @Deprecated
     public final GameTestSequence startSequence() {
         GameTestHelper helper = (GameTestHelper) (Object) this;
         return new GameTestSequence((SequenceRunner) helper.startSequence());
