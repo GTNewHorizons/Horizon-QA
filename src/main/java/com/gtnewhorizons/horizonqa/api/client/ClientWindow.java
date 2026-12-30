@@ -15,6 +15,7 @@ import net.minecraft.client.gui.GuiScreen;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.Display;
 
+import com.gtnewhorizons.horizonqa.client.ClientSession;
 import com.gtnewhorizons.horizonqa.client.ClientTaskQueue;
 import com.gtnewhorizons.horizonqa.client.ClientTaskQueue.Phase;
 import com.gtnewhorizons.horizonqa.client.LwjglInput;
@@ -92,12 +93,20 @@ public final class ClientWindow {
         return atTarget(target, point -> {});
     }
 
-    /** Clicks a reusable live target in this window after positioning and a completed frame */
+    /**
+     * Positions the pointer and awaits a rendered, ready target. Holds the button through a subsequent frame
+     * so controls can poll it while drawing. Only the original screen receives the release, even if resized.
+     * Cancelling the future clears held input on the client thread before the next queued operation
+     */
     public CompletableFuture<Void> click(int button, ClientTarget target) {
         return click(button, target, false);
     }
 
-    /** Clicks a reusable live target in this window with Shift held through mouse release */
+    /**
+     * Like {@link #click(int, ClientTarget)}, with Shift held through mouse release. The target is resolved
+     * and checked again with Shift held before mouse-down, since Shift can change the layout. If Shift opens a
+     * different screen, the gesture ends without sending the mouse press to that screen
+     */
     public CompletableFuture<Void> shiftClick(int button, ClientTarget target) {
         return click(button, target, true);
     }
@@ -122,7 +131,9 @@ public final class ClientWindow {
 
     private CompletableFuture<Void> click(int button, ClientTarget target, boolean shift) {
         if (button < 0) throw new IllegalArgumentException("Mouse button must be nonnegative");
-        return atTarget(target, point -> dispatchClick(point.x, point.y, button, shift));
+        Click click = new Click(button, target, shift);
+        // Even a cancelled press needs a matching mouse-up to clear GuiScreen's drag state.
+        return operations.submitWhenReady(Phase.END, click::readyToRelease, this::releaseGesture, this::cancelGesture);
     }
 
     /**
@@ -130,20 +141,19 @@ public final class ClientWindow {
      * Resolves the endpoint once immediately before pressing, without requiring a clickable endpoint.
      * Each of the positive number of movement frames is rendered with the button held before its motion event.
      * Releases at the endpoint. A screen change, resize or handler failure aborts the gesture and clears input.
-     * Test teardown also releases held input. Await completion before submitting another input operation.
+     * Cancellation releases a held drag before the next queued operation. Test teardown also releases held input.
+     * Await completion before submitting another input operation.
      */
     public CompletableFuture<Void> drag(int button, ClientTarget start, Function<ClientWindow, Point> end, int frames) {
         if (button < 0) throw new IllegalArgumentException("Mouse button must be nonnegative");
         if (frames <= 0) throw new IllegalArgumentException("Drag frames must be positive");
-        Drag drag = new Drag(button, start.description, Objects.requireNonNull(end, "end"), frames);
-        return atTarget(start, drag::begin)
-            .thenCompose(ignored -> operations.submitWhenReady(Phase.END, drag::advance, () -> null));
+        Drag drag = new Drag(button, start, Objects.requireNonNull(end, "end"), frames);
+        return operations.submitWhenReady(Phase.END, drag::advance, this::releaseGesture, this::cancelGesture);
     }
 
     private CompletableFuture<Void> atTarget(ClientTarget liveTarget, Consumer<Point> action) {
-        DynamicTarget target = new DynamicTarget(liveTarget.description, liveTarget.resolver);
+        DynamicTarget target = new DynamicTarget(liveTarget);
         return operations.submitWhenReady(Phase.END, target::ready, () -> {
-            waitingForInput = "";
             action.accept(target.positioned.point);
             return null;
         });
@@ -153,20 +163,6 @@ public final class ClientWindow {
         validatePoint(screen, point.x, point.y);
         LwjglInput.move(screen, point.x, point.y);
         return new PositionedTarget(screen, point);
-    }
-
-    private void dispatchClick(int x, int y, int button, boolean shift) {
-        GuiScreen screen = requireScreen();
-        try {
-            if (shift) LwjglInput.shift(screen, true);
-            LwjglInput.mouse(screen, x, y, button, true);
-            GuiScreen next = screen();
-            if (next != null) LwjglInput.mouse(next, x, y, button, false);
-            next = screen();
-            if (shift && next != null) LwjglInput.shift(next, false);
-        } finally {
-            LwjglInput.release();
-        }
     }
 
     private static void validatePoint(GuiScreen screen, int x, int y) {
@@ -205,10 +201,65 @@ public final class ClientWindow {
         }
     }
 
+    private void cancelGesture() {
+        // A step timeout can cancel the future before teardown collects the pending input diagnostic.
+        String reason = waitingForInput;
+        releaseGesture();
+        if (!reason.isEmpty()) ClientSession.recordLifecycleDiagnostic("main window: cancelled " + reason);
+    }
+
+    private Void releaseGesture() {
+        waitingForInput = "";
+        LwjglInput.finishGesture();
+        return null;
+    }
+
+    private final class Click {
+
+        private final int button;
+        private final DynamicTarget target;
+        private final boolean shift;
+        private PositionedTarget pressed;
+        private boolean shiftPressed;
+
+        private Click(int button, ClientTarget target, boolean shift) {
+            this.button = button;
+            this.target = new DynamicTarget(target);
+            this.shift = shift;
+        }
+
+        private boolean readyToRelease() {
+            try {
+                if (pressed == null) {
+                    if (shiftPressed && !LwjglInput.hasActiveClick()) return true;
+                    if (!target.ready()) return false;
+                    if (shift && !shiftPressed) {
+                        shiftPressed = true;
+                        LwjglInput.shift(target.positioned.screen, true);
+                        if (!LwjglInput.hasActiveClick()) return true;
+                        // Shift can request a native resize before Minecraft observes the new dimensions.
+                        target.positioned = null;
+                        return target.waiting("resolving target with Shift held");
+                    }
+                    if (shift && !GuiScreen.isShiftKeyDown())
+                        throw new IllegalStateException("Shift released before click");
+                    Point point = target.positioned.point;
+                    pressed = new PositionedTarget(target.positioned.screen, point);
+                    LwjglInput.beginClick(pressed.screen, point.x, point.y, button);
+                }
+                return !LwjglInput.hasActiveClick() || pressed.hasRendered()
+                    || target.waiting("awaiting rendered frame with button down at " + pressed.point);
+            } catch (RuntimeException | Error error) {
+                LwjglInput.release();
+                throw error;
+            }
+        }
+    }
+
     private final class Drag {
 
         private final int button;
-        private final String description;
+        private final DynamicTarget target;
         private final Function<ClientWindow, Point> endpoint;
         private final int frames;
         private PositionedTarget origin;
@@ -217,40 +268,33 @@ public final class ClientWindow {
         private int step;
         private long positionedFrame;
 
-        private Drag(int button, String description, Function<ClientWindow, Point> endpoint, int frames) {
+        private Drag(int button, ClientTarget start, Function<ClientWindow, Point> endpoint, int frames) {
             this.button = button;
-            this.description = description;
+            this.target = new DynamicTarget(start);
             this.endpoint = endpoint;
             this.frames = frames;
         }
 
-        private void begin(Point start) {
-            try {
-                GuiScreen screen = requireScreen();
-                origin = new PositionedTarget(screen, start);
-                end = new Point(Objects.requireNonNull(endpoint.apply(ClientWindow.this), "Drag endpoint"));
-                validatePoint(screen, end.x, end.y);
-                LwjglInput.beginDrag(screen, start.x, start.y, button);
-                checkScreen();
-                positionNextFrame();
-            } catch (RuntimeException | Error error) {
-                LwjglInput.release();
-                throw error;
-            }
+        private void begin() {
+            origin = target.positioned;
+            end = new Point(Objects.requireNonNull(endpoint.apply(ClientWindow.this), "Drag endpoint"));
+            validatePoint(origin.screen, end.x, end.y);
+            LwjglInput.beginDrag(origin.screen, origin.point.x, origin.point.y, button);
+            checkScreen();
+            positionNextFrame();
         }
 
         private boolean advance() {
             try {
+                if (origin == null) {
+                    if (target.ready()) begin();
+                    return false;
+                }
                 checkScreen();
                 if (ClientWindow.this.frames.getAsLong() <= positionedFrame) return false;
                 LwjglInput.dragMove(origin.screen, point.x, point.y);
                 checkScreen();
-                if (step == frames) {
-                    LwjglInput.mouse(origin.screen, end.x, end.y, button, false);
-                    LwjglInput.release();
-                    waitingForInput = "";
-                    return true;
-                }
+                if (step == frames) return true;
                 positionNextFrame();
                 return false;
             } catch (RuntimeException | Error error) {
@@ -273,26 +317,24 @@ public final class ClientWindow {
                 origin.point.y + (int) Math.round((end.y - origin.point.y) * progress));
             LwjglInput.move(origin.screen, point.x, point.y);
             positionedFrame = ClientWindow.this.frames.getAsLong();
-            waitingForInput = "waitingForInput=" + description + ", drag frame " + step + "/" + frames + " at " + point;
+            target.waiting("drag frame " + step + "/" + frames + " at " + point);
         }
     }
 
     private final class DynamicTarget {
 
-        private final String description;
-        private final Function<ClientWindow, ClickTarget> resolver;
+        private final ClientTarget liveTarget;
         private PositionedTarget positioned;
         private Object identity;
 
-        private DynamicTarget(String description, Function<ClientWindow, ClickTarget> resolver) {
-            this.description = Objects.requireNonNull(description, "description");
-            this.resolver = Objects.requireNonNull(resolver, "resolver");
+        private DynamicTarget(ClientTarget liveTarget) {
+            this.liveTarget = Objects.requireNonNull(liveTarget, "target");
         }
 
         private boolean ready() {
-            waitingForInput = "waitingForInput=" + description + ", resolving target";
+            waiting("resolving target");
             GuiScreen screen = screen();
-            ClickTarget target = screen == null ? null : resolver.apply(ClientWindow.this);
+            ClickTarget target = screen == null ? null : liveTarget.resolver.apply(ClientWindow.this);
             if (target == null) {
                 positioned = null;
                 return waiting("target unavailable");
@@ -310,7 +352,11 @@ public final class ClientWindow {
                 identity = target.identity;
             }
             if (!positioned.hasRendered()) return waiting("awaiting rendered frame at " + positioned.point);
-            return target.isReady() || waiting(
+            if (target.isReady()) {
+                waitingForInput = "";
+                return true;
+            }
+            return waiting(
                 "hit-test not ready at " + positioned.point
                     + ", bounds="
                     + visible
@@ -319,7 +365,7 @@ public final class ClientWindow {
         }
 
         private boolean waiting(String reason) {
-            waitingForInput = "waitingForInput=" + description + ", " + reason;
+            waitingForInput = "waitingForInput=" + liveTarget.description + ", " + reason;
             return false;
         }
     }

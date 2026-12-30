@@ -24,9 +24,14 @@ public final class ClientTaskQueue {
         return submitWhenReady(phase, () -> true, action);
     }
 
-    public synchronized <T> CompletableFuture<T> submitWhenReady(Phase phase, BooleanSupplier ready,
-        Callable<T> action) {
-        Task<T> task = new Task<>(phase, ready, action);
+    public <T> CompletableFuture<T> submitWhenReady(Phase phase, BooleanSupplier ready, Callable<T> action) {
+        return submitWhenReady(phase, ready, action, () -> {});
+    }
+
+    /** While the queue is open, cancellation cleanup runs on the client thread before the next task. */
+    public synchronized <T> CompletableFuture<T> submitWhenReady(Phase phase, BooleanSupplier ready, Callable<T> action,
+        Runnable onCancel) {
+        Task<T> task = new Task<>(phase, ready, action, onCancel);
         if (closed) task.reject();
         else pending.add(task);
         return task.result;
@@ -59,12 +64,14 @@ public final class ClientTaskQueue {
         final Phase phase;
         final BooleanSupplier ready;
         final Callable<T> action;
+        final Runnable onCancel;
         final CompletableFuture<T> result = new CompletableFuture<>();
 
-        Task(Phase phase, BooleanSupplier ready, Callable<T> action) {
+        Task(Phase phase, BooleanSupplier ready, Callable<T> action, Runnable onCancel) {
             this.phase = phase;
             this.ready = ready;
             this.action = action;
+            this.onCancel = onCancel;
         }
 
         void reject() {
@@ -72,7 +79,10 @@ public final class ClientTaskQueue {
         }
 
         boolean execute() {
-            if (result.isCancelled()) return true;
+            if (result.isCancelled()) {
+                onCancel.run();
+                return true;
+            }
             try {
                 if (!ready.getAsBoolean()) return false;
                 result.complete(action.call());
