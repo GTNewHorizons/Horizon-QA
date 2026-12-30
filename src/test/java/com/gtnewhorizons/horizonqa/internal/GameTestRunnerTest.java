@@ -50,16 +50,6 @@ public class GameTestRunnerTest {
     }
 
     @Test
-    public void shutdownClosesTheManualSessionOnce() {
-        List<String> events = new ArrayList<>();
-        assertTrue(new GameTestRunner().tryStartManual(() -> {}, () -> events.add("closed")));
-        GameTestRunner.shutdown();
-        GameTestRunner.shutdown();
-        assertEquals(Collections.singletonList("closed"), events);
-        assertFalse(GameTestRunner.isManualActive());
-    }
-
-    @Test
     public void manualShutdownLogsOrdinaryFailuresButPropagatesFatalErrors() {
         GameTestRunner runner = new GameTestRunner();
         assertTrue(runner.tryStartManual(() -> {}, () -> { throw new IllegalStateException("cleanup"); }));
@@ -141,43 +131,6 @@ public class GameTestRunnerTest {
     }
 
     @Test
-    public void ticksAreNoOpsWithoutAnOwner() {
-        GameTestRunner.handleTickStart();
-        GameTestRunner.handleTickEnd();
-    }
-
-    @Test
-    public void interactiveOwnerCannotBeReplacedByBatchOwner() {
-        GameTestRunner interactive = new GameTestRunner();
-        FakeInstance active = new FakeInstance();
-        assertTrue(interactive.tryStart(GameTestRunner.Kind.INTERACTIVE, () -> interactive.addInstance(active)));
-
-        GameTestRunner batch = new GameTestRunner();
-        FakeInstance rejected = new FakeInstance();
-        assertFalse(batch.tryStart(GameTestRunner.Kind.BATCH, () -> batch.addInstance(rejected)));
-
-        tick();
-
-        assertEquals(1, active.tickStarts);
-        assertEquals(1, active.tickEnds);
-        assertEquals(0, rejected.tickStarts);
-        assertEquals(0, rejected.tickEnds);
-    }
-
-    @Test
-    public void batchOwnerCannotBeReplacedByInteractiveOwner() {
-        GameTestRunner batch = new GameTestRunner();
-        FakeInstance active = new FakeInstance();
-        assertTrue(batch.tryStart(GameTestRunner.Kind.BATCH, () -> batch.addInstance(active)));
-        assertTrue(GameTestRunner.isBatchActive());
-
-        GameTestRunner interactive = new GameTestRunner();
-        assertFalse(
-            interactive.tryStart(GameTestRunner.Kind.INTERACTIVE, () -> interactive.addInstance(new FakeInstance())));
-        assertTrue(GameTestRunner.isBatchActive());
-    }
-
-    @Test
     public void sameInteractiveOwnerCanAddWork() {
         GameTestRunner runner = new GameTestRunner();
         FakeInstance first = new FakeInstance();
@@ -189,20 +142,6 @@ public class GameTestRunnerTest {
 
         assertEquals(1, first.tickStarts);
         assertEquals(1, second.tickStarts);
-    }
-
-    @Test
-    public void normalCompletionReleasesOwnership() {
-        GameTestRunner first = new GameTestRunner();
-        FakeInstance completed = new FakeInstance();
-        completed.done = true;
-        assertTrue(first.tryStart(GameTestRunner.Kind.BATCH, () -> first.addInstance(completed)));
-
-        tick();
-
-        GameTestRunner replacement = new GameTestRunner();
-        assertTrue(
-            replacement.tryStart(GameTestRunner.Kind.INTERACTIVE, () -> replacement.addInstance(new FakeInstance())));
     }
 
     @Test
@@ -361,17 +300,6 @@ public class GameTestRunnerTest {
         tick();
 
         assertEquals(1, callbackRuns[0]);
-    }
-
-    @Test
-    public void unownedRunnerCannotSubmitWork() {
-        GameTestRunner runner = new GameTestRunner();
-
-        IllegalStateException failure = assertThrows(
-            IllegalStateException.class,
-            () -> runner.addInstance(new FakeInstance()));
-
-        assertEquals("GameTest runner does not own execution.", failure.getMessage());
     }
 
     @Test

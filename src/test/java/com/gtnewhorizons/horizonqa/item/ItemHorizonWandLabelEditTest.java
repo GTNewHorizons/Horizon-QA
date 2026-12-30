@@ -18,6 +18,9 @@ public class ItemHorizonWandLabelEditTest {
     public void createsRenamesAndRemovesALabelAtOneCoordinate() {
         ItemStack wand = new ItemStack(new ItemHorizonWand());
 
+        assertEquals(
+            LabelMutationResult.Status.INVALID_NAME,
+            ItemHorizonWand.setLabel(wand, "bad name", 2, 3, 4).status);
         assertEquals(LabelMutationResult.Status.SUCCESS, ItemHorizonWand.setLabel(wand, "old_name", 2, 3, 4).status);
         assertEquals(LabelMutationResult.Status.SUCCESS, ItemHorizonWand.setLabel(wand, "new_name", 2, 3, 4).status);
         assertNull(

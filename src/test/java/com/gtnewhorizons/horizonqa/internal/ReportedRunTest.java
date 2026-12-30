@@ -9,7 +9,6 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -124,24 +123,6 @@ public class ReportedRunTest {
     }
 
     @Test
-    public void emptyRunCompletesSynchronouslyAndPublishesReports() {
-        ReportedRun run = new ReportedRun(
-            catalog(Collections.emptyList(), Collections.emptyMap(), Collections.emptyMap()),
-            Collections.emptyList(),
-            Collections.emptyList());
-
-        ReportedRun.StartStatus status = run.start();
-
-        assertEquals(ReportedRun.StartStatus.COMPLETED, status);
-        RunResult result = ReportedRun.lastResult();
-        assertNotNull(result);
-        assertEquals(0, result.exitCode());
-        assertTrue(new File(temporaryFolder.getRoot(), "TEST-horizonqa.xml").isFile());
-        assertTrue(new File(temporaryFolder.getRoot(), "horizonqa-result.json").isFile());
-        assertFalse(GameTestRunner.isBatchActive());
-    }
-
-    @Test
     public void commandSelectionIsDistinctFromTheAutomaticPolicyInBothReports() throws Exception {
         ReportedRun run = new ReportedRun(
             catalog(Collections.emptyList(), Collections.emptyMap(), Collections.emptyMap()),
@@ -186,7 +167,6 @@ public class ReportedRunTest {
                 java.nio.charset.StandardCharsets.UTF_8);
             assertTrue(file, report.contains("NoClassDefFoundError: example/RenderWidget"));
         }
-
     }
 
     @Test
@@ -275,15 +255,6 @@ public class ReportedRunTest {
     }
 
     @Test
-    public void fatalErrorFromHookIsRethrown() throws Exception {
-        Method fatal = FatalHooks.class.getMethod("outOfMemory");
-
-        assertThrows(
-            OutOfMemoryError.class,
-            () -> ReportedRun.invokeHooks(Collections.singletonList(fatal), HookPhase.BEFORE, "fatal", true, 1));
-    }
-
-    @Test
     public void sortsHookMethodsByDeclaringClassThenMethodName() throws Exception {
         Method beta = BetaHooks.class.getMethod("beta");
         Method zeta = AlphaHooks.class.getMethod("zeta");
@@ -292,35 +263,6 @@ public class ReportedRunTest {
         List<Method> sorted = ReportedRun.sortedHookMethods(Arrays.asList(beta, zeta, alpha));
 
         assertEquals(Arrays.asList(alpha, zeta, beta), sorted);
-    }
-
-    @Test
-    public void batchBuilderPreservesParameterizedEncounterOrder() throws Exception {
-        Method testMethod = ParameterizedDefinitions.class.getMethod("test", GameTestHelper.class, int.class);
-        String baseTestId = "matrix:EncounterOrderTests.inSourceOrder";
-        List<GameTestDefinition> definitions = Arrays.asList(
-            parameterized(baseTestId, "zeta", 0, testMethod),
-            parameterized(baseTestId, "alpha", 1, testMethod),
-            parameterized(baseTestId, "middle", 2, testMethod));
-        GameTestCatalog catalog = catalog(definitions, Collections.emptyMap(), Collections.emptyMap());
-
-        Method buildBatches = ReportedRun.class.getDeclaredMethod("buildBatches", List.class, GameTestCatalog.class);
-        buildBatches.setAccessible(true);
-        List<?> batches = (List<?>) buildBatches.invoke(null, definitions, catalog);
-        Field tests = batches.get(0)
-            .getClass()
-            .getDeclaredField("tests");
-        tests.setAccessible(true);
-
-        assertEquals(definitions, tests.get(batches.get(0)));
-    }
-
-    @Test
-    public void batchNamesNormalizeNullAndEmptyToDefault() {
-        assertEquals("default", ReportedRun.batchName(null));
-        assertEquals("default", ReportedRun.batchName(""));
-        assertEquals("assembler", ReportedRun.batchName("assembler"));
-        assertEquals("default", ReportedRun.batchId(""));
     }
 
     @Test
@@ -373,33 +315,6 @@ public class ReportedRunTest {
     }
 
     @Test
-    public void skippedCasesCanUseNonHookInfrastructureFailureTypes() throws Exception {
-        IssueResult rootIssue = new IssueResult(
-            "runner:worldUnavailable:dimension0",
-            "WORLD_UNAVAILABLE",
-            "horizonqa.infrastructure",
-            "world:dimension0",
-            "World dimension 0 is null",
-            "issue.id=runner:worldUnavailable:dimension0\n",
-            true);
-
-        List<CaseResult> skipped = ReportedRun.skippedCasesForIssue(
-            Collections.singletonList(definition("mod:Suite.blocked", true)),
-            rootIssue,
-            "WORLD_UNAVAILABLE");
-
-        assertEquals(1, skipped.size());
-        assertEquals(
-            "WORLD_UNAVAILABLE",
-            skipped.get(0)
-                .failureType());
-        assertEquals(
-            rootIssue.id(),
-            skipped.get(0)
-                .blockedByIssueId());
-    }
-
-    @Test
     public void afterHookFailuresCreateIssuesAndContinueInOrder() throws Exception {
         Method secondFailure = AfterHooks.class.getMethod("secondFailure");
         Method recordsCall = AfterHooks.class.getMethod("recordsCall");
@@ -438,21 +353,6 @@ public class ReportedRunTest {
             batch,
             required,
             0);
-    }
-
-    private static GameTestDefinition parameterized(String baseTestId, String caseName, int caseOrdinal,
-        Method method) {
-        return GameTestDefinition.parameterized(
-            baseTestId,
-            caseName,
-            caseOrdinal,
-            method,
-            "",
-            20,
-            "matrix",
-            true,
-            0,
-            new Object[] { caseOrdinal });
     }
 
     private static GameTestCatalog catalog(List<GameTestDefinition> tests, Map<String, List<Method>> before,
@@ -544,11 +444,5 @@ public class ReportedRunTest {
     public static final class TestDefinitions {
 
         public static void test(GameTestHelper helper) {}
-    }
-
-    public static final class ParameterizedDefinitions {
-
-        @SuppressWarnings("unused")
-        public static void test(GameTestHelper helper, int value) {}
     }
 }

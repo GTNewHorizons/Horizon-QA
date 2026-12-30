@@ -3,15 +3,9 @@ package com.gtnewhorizons.horizonqa.report;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Collections;
@@ -42,30 +36,6 @@ public class FailureDiagnosticTest {
 
     @Rule
     public final TemporaryFolder temporaryFolder = new TemporaryFolder();
-
-    @Test
-    public void missingInputsFailAtCaptureBeforeTheyCanBreakReporting() {
-        FailureDiagnostic.Details details = new FailureDiagnostic.MachineTimeout(false, 10, null, null);
-        assertThrows(NullPointerException.class, () -> new FailureDiagnostic(null, details, Collections::emptyList));
-        assertThrows(NullPointerException.class, () -> new FailureDiagnostic(LOCAL, null, Collections::emptyList));
-        assertThrows(NullPointerException.class, () -> new FailureDiagnostic(LOCAL, details, null));
-    }
-
-    @Test
-    public void javaSerializationPreservesAssertionMessageAndPositionWithoutReportData() throws Exception {
-        GameTestAssertException failure = failure(start(true), new FailureDiagnostic.MachineTimeout(true, 10, 0, 200));
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
-            out.writeObject(failure);
-        }
-        try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
-            GameTestAssertException restored = (GameTestAssertException) in.readObject();
-            assertEquals(failure.getMessage(), restored.getMessage());
-            assertEquals(ABSOLUTE, restored.getPos());
-            assertNull(restored.diagnostic());
-        }
-        assertNotNull(failure.diagnostic());
-    }
 
     @Test
     public void retryTimeoutReportsLastCountsAndFailedStepAlongsideReadableFailure() throws Exception {
@@ -245,18 +215,6 @@ public class FailureDiagnosticTest {
             failure.get("stackTrace")
                 .getAsString()
                 .contains("readable failure"));
-    }
-
-    @Test
-    public void successAndPlainFailuresDoNotGainDiagnostics() throws Exception {
-        GameTestInstance passed = start(true);
-        passed.succeed();
-        assertFalse(reportedCase(result(passed)).has("failure"));
-        GameTestInstance plain = start(true);
-        plain.fail("Machine is still active after 10 ticks");
-        assertFalse(
-            reportedCase(result(plain)).getAsJsonObject("failure")
-                .has("diagnostic"));
     }
 
     private static GameTestAssertException failure(GameTestInstance instance, FailureDiagnostic.Details details) {

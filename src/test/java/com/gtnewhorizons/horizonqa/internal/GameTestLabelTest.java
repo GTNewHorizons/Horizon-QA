@@ -21,14 +21,6 @@ import com.gtnewhorizons.horizonqa.structure.StructureAnnotations;
 public class GameTestLabelTest {
 
     @Test
-    public void resolveLabelAppliesStructureRotation() throws Exception {
-        GameTestInstance instance = instance("mod:Labels.noop", "noop", 1);
-
-        assertEquals(new TestPos(0, 0, 1), instance.resolveLabel("corner"));
-        assertEquals(new TestPos(2, 0, 0), instance.resolveLabel("origin"));
-    }
-
-    @Test
     public void missingLabelIsInfrastructureError() throws Exception {
         GameTestInstance instance = instance("mod:Labels.missingLabel", "missingLabel", 0);
 

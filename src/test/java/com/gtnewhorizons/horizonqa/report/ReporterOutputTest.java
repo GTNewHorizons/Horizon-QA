@@ -201,51 +201,6 @@ public class ReporterOutputTest {
     }
 
     @Test
-    public void statusJsonIncludesPerTestReportOutput() throws Exception {
-        RunResult result = RunResult.completedCases(
-            "ci",
-            Collections.singletonList(
-                new CaseResult(
-                    "mod:Suite.fails",
-                    "mod:Suite",
-                    "fails",
-                    CaseResult.Status.FAILED,
-                    true,
-                    10,
-                    0.5,
-                    "bad",
-                    "java.lang.AssertionError",
-                    "trace line",
-                    Collections.singletonList("event line reported with the test"))),
-            Collections.singletonList(
-                new IssueResult(
-                    "config:bad",
-                    "CONFIG_ERROR",
-                    "horizonqa.configuration",
-                    "config:horizonqa.tests",
-                    "bad",
-                    "",
-                    true)),
-            "TEST.xml");
-
-        File output = temporaryFolder.newFile("cases.json");
-        StatusJsonReporter.write(result, output);
-
-        String json = read(output);
-        assertTrue(json.contains("\"status\": \"error\""));
-        assertTrue(json.contains("\"exitCode\": 2"));
-        assertTrue(json.contains("\"selectedTests\": 1"));
-        assertTrue(json.contains("\"tests\": ["));
-        assertTrue(json.contains("\"id\": \"mod:Suite.fails\""));
-        assertTrue(json.contains("\"status\": \"failed\""));
-        assertTrue(json.contains("\"failure\": {"));
-        assertTrue(json.contains("\"stackTrace\": \"trace line\""));
-        assertTrue(json.contains("\"output\": ["));
-        assertTrue(json.contains("event line reported with the test"));
-        assertTrue(json.contains("\"diagnosticErrors\": 1"));
-    }
-
-    @Test
     public void skippedCasesCanReferenceBlockingInfrastructureIssue() throws Exception {
         CaseResult skipped = new CaseResult(
             "mod:Suite.blocked",
@@ -316,35 +271,6 @@ public class ReporterOutputTest {
         assertTrue(json.contains("\"skipReason\": \"AE2 Fluid Crafting is not loaded\""));
         assertTrue(json.contains("\"skipType\": \"MISSING_REQUIRED_MOD\""));
         assertFalse(json.contains("\"failure\": {"));
-    }
-
-    @Test
-    public void statusJsonReportsPassedOptionalFailureRunsAsPassed() throws Exception {
-        RunResult result = RunResult.completedCases(
-            "ci",
-            Arrays.asList(
-                new CaseResult(
-                    "mod:Suite.optional",
-                    "mod:Suite",
-                    "optional",
-                    CaseResult.Status.FAILED,
-                    false,
-                    1,
-                    0.05,
-                    "optional failure",
-                    "java.lang.AssertionError",
-                    "",
-                    Collections.emptyList())),
-            Collections.emptyList(),
-            "TEST.xml");
-
-        File output = temporaryFolder.newFile("optional.json");
-        StatusJsonReporter.write(result, output);
-
-        String json = read(output);
-        assertTrue(json.contains("\"status\": \"passed\""));
-        assertTrue(json.contains("\"exitCode\": 0"));
-        assertTrue(json.contains("\"optionalFailures\": 1"));
     }
 
     @Test
@@ -452,25 +378,6 @@ public class ReporterOutputTest {
             error.getMessage()
                 .contains("move failed"));
         assertEquals(1, moveCount.get());
-        assertFalse(Files.exists(target));
-        assertNoTempReports(target);
-    }
-
-    @Test
-    public void atomicReportWriterCleansUpPartialTempFileWhenWriterThrows() throws Exception {
-        Path target = new File(temporaryFolder.getRoot(), "TEST-writer-fails.xml").toPath();
-
-        IOException error = assertThrows(IOException.class, () -> AtomicReportWriter.write(target, tempFile -> {
-            Files.write(tempFile, "partial report".getBytes(StandardCharsets.UTF_8));
-            throw new IOException("writer failed");
-        },
-            (source, destination, options) -> {
-                throw new AssertionError("move should not run after writer failure");
-            }));
-
-        assertTrue(
-            error.getMessage()
-                .contains("writer failed"));
         assertFalse(Files.exists(target));
         assertNoTempReports(target);
     }

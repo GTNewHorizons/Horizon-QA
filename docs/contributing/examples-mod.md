@@ -28,7 +28,7 @@ Replace the selector with `horizonqaexamples:Holder.method`, including `[row]` f
 | Server holder | What to look for |
 |---|---|
 | [`StructureTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/StructureTests.java) | `singleStonePresent` loads a labeled fixture. Other methods check placement and export. |
-| [`BasicTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/BasicTests.java) | Immediate success, delayed success, runtime skip and optional failures |
+| [`BasicTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/BasicTests.java) | Delayed success, runtime skip and optional failures |
 | [`HelperApiTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/HelperApiTests.java) | Blocks, inventories, NBT, entities, redstone, world controls and fake players |
 | [`ParameterizedTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/ParameterizedTests.java) | `voltageTierHasPositiveEu[lv]` selects a single named row |
 | [`SequencePhaseTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/SequencePhaseTests.java) | START and END ordering, scoped callbacks and the final allowed tick |

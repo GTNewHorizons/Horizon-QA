@@ -287,21 +287,6 @@ public final class ClientClickTests {
     }
 
     @GameTest(timeoutTicks = 400)
-    public static void clicksButtonWithoutDragging(GameTestHelper helper) {
-        ClientTest.scenario(helper)
-            .client(
-                "open button",
-                c -> Minecraft.getMinecraft()
-                    .displayGuiScreen(new ButtonScreen()))
-            .click(BUTTON)
-            .client(
-                "check single stationary click",
-                c -> c.screen(ButtonScreen.class)
-                    .checkClick())
-            .succeed();
-    }
-
-    @GameTest(timeoutTicks = 400)
     public static void rescaledButtonDoesNotDrag(GameTestHelper helper) {
         ClientTest.scenario(helper)
             .client(

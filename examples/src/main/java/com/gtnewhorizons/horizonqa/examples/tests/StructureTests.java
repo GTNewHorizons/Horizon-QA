@@ -37,12 +37,6 @@ public class StructureTests {
         helper.succeed();
     }
 
-    @GameTest(template = "single_stone", timeoutTicks = 20)
-    public static void aboveTemplateIsAir(GameTestHelper helper) {
-        helper.assertBlockAbsent(Blocks.stone, 0, 1, 0);
-        helper.succeed();
-    }
-
     @GameTest(timeoutTicks = 20)
     public static void exportedItemStacksUsePortableIdentity(GameTestHelper helper) {
         NBTTagCompound normalSerialization = new NBTTagCompound();

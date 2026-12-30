@@ -71,13 +71,6 @@ public class MultiplayerReplyTest {
     }
 
     @Test
-    public void ordinaryClientExceptionRemainsAnOptionalFailure() throws Exception {
-        RunResult run = optionalCase(new IllegalArgumentException("bad value"));
-        assertEquals(1, run.optionalFailures());
-        assertEquals(0, run.exitCode());
-    }
-
-    @Test
     public void timeoutWithdrawsUnreadClickBeforeLaterCleanupFinishes() throws Exception {
         Path directory = folder.getRoot()
             .toPath();

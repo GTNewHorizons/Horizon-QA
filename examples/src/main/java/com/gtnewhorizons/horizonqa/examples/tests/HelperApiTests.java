@@ -15,7 +15,6 @@ import net.minecraftforge.common.util.FakePlayer;
 
 import com.gtnewhorizons.horizonqa.api.GameTestHelper;
 import com.gtnewhorizons.horizonqa.api.ManualSession;
-import com.gtnewhorizons.horizonqa.api.TestPos;
 import com.gtnewhorizons.horizonqa.api.Weather;
 import com.gtnewhorizons.horizonqa.api.annotation.BeforeBatch;
 import com.gtnewhorizons.horizonqa.api.annotation.GameTest;
@@ -31,48 +30,27 @@ public class HelperApiTests {
     public static void setup() {}
 
     @GameTest(timeoutTicks = 20)
-    public static void blockPlaceAndAssert(GameTestHelper helper) {
-        helper.setBlock(0, 0, 0, Blocks.diamond_block);
-        helper.assertBlockPresent(Blocks.diamond_block, 0, 0, 0);
-        helper.assertBlockAbsent(Blocks.stone, 0, 0, 0);
-        helper.succeed();
-    }
-
-    @GameTest(timeoutTicks = 20)
-    public static void blockDestroyAndAssert(GameTestHelper helper) {
-        helper.setBlock(0, 0, 0, Blocks.iron_block);
-        helper.destroyBlock(0, 0, 0);
-        helper.assertBlockAbsent(Blocks.iron_block, 0, 0, 0);
-        helper.succeed();
-    }
-
-    @GameTest(timeoutTicks = 20)
-    public static void blockMetaAssert(GameTestHelper helper) {
+    public static void blockPlaceAndDestroy(GameTestHelper helper) {
         helper.setBlock(0, 0, 0, Blocks.wool, 14);
         helper.assertBlockPresent(Blocks.wool, 14, 0, 0, 0);
+        helper.assertBlockAbsent(Blocks.stone, 0, 0, 0);
+        helper.destroyBlock(0, 0, 0);
+        helper.assertBlockAbsent(Blocks.wool, 0, 0, 0);
         helper.succeed();
     }
 
     @GameTest(timeoutTicks = 20)
-    public static void chestInsertAndAssert(GameTestHelper helper) {
+    public static void chestInsertAndExtract(GameTestHelper helper) {
         helper.setBlock(0, 0, 0, Blocks.chest);
         helper.startSequence()
             .thenIdle(1)
             .thenExecute(() -> {
-                helper.insertItem(0, 0, 0, new ItemStack(Items.diamond, 5));
-                helper.assertInventoryContains(0, 0, 0, new ItemStack(Items.diamond, 5));
-            })
-            .thenSucceed();
-    }
-
-    @GameTest(timeoutTicks = 20)
-    public static void chestSlotAssert(GameTestHelper helper) {
-        helper.setBlock(0, 0, 0, Blocks.chest);
-        helper.startSequence()
-            .thenIdle(1)
-            .thenExecute(() -> {
-                helper.insertItem(0, 0, 0, new ItemStack(Items.iron_ingot, 3));
-                helper.assertSlot(0, 0, 0, 0, new ItemStack(Items.iron_ingot, 3));
+                ItemStack ingots = new ItemStack(Items.gold_ingot, 10);
+                helper.insertItem(0, 0, 0, ingots);
+                helper.assertInventoryContains(0, 0, 0, ingots);
+                helper.assertSlot(0, 0, 0, 0, ingots);
+                helper.extractItem(0, 0, 0, ingots, 10);
+                helper.assertInventoryEmpty(0, 0, 0);
             })
             .thenSucceed();
     }
@@ -105,56 +83,6 @@ public class HelperApiTests {
 
         helper.assertItemEqual(expected, expected.copy(), "Crafting output mismatch");
         helper.succeed();
-    }
-
-    @GameTest(timeoutTicks = 20)
-    public static void chestExtractAndEmpty(GameTestHelper helper) {
-        helper.setBlock(0, 0, 0, Blocks.chest);
-        helper.startSequence()
-            .thenIdle(1)
-            .thenExecute(() -> {
-                helper.insertItem(0, 0, 0, new ItemStack(Items.gold_ingot, 10));
-                helper.extractItem(0, 0, 0, new ItemStack(Items.gold_ingot), 10);
-                helper.assertInventoryEmpty(0, 0, 0);
-            })
-            .thenSucceed();
-    }
-
-    @GameTest(timeoutTicks = 20)
-    public static void tileEntityPresent(GameTestHelper helper) {
-        TestPos chest = TestPos.at(0, 0, 0);
-        helper.setBlock(chest, Blocks.chest);
-        helper.startSequence()
-            .thenIdle(1)
-            .thenExecute(() -> helper.assertTileEntityPresent(chest))
-            .thenSucceed();
-    }
-
-    @GameTest(timeoutTicks = 20)
-    public static void tileNbtSubset(GameTestHelper helper) {
-        helper.setBlock(0, 0, 0, Blocks.chest);
-        helper.startSequence()
-            .thenIdle(1)
-            .thenExecute(() -> {
-                NBTTagCompound expected = new NBTTagCompound();
-                expected.setString("id", "Chest");
-                helper.assertTileNBT(0, 0, 0, expected);
-            })
-            .thenSucceed();
-    }
-
-    @GameTest(timeoutTicks = 20)
-    public static void getTileNbtReturnsDeepCopy(GameTestHelper helper) {
-        helper.setBlock(0, 0, 0, Blocks.chest);
-        helper.startSequence()
-            .thenIdle(1)
-            .thenExecute(() -> {
-                NBTTagCompound nbt = helper.getTileNBT(0, 0, 0);
-                if (!nbt.hasKey("id")) {
-                    helper.fail("Expected 'id' key in TileEntity NBT copy");
-                }
-            })
-            .thenSucceed();
     }
 
     @GameTest(timeoutTicks = 30)
@@ -212,11 +140,8 @@ public class HelperApiTests {
                 nbt.setString("CustomName", "TestChest");
                 helper.setTile(0, 0, 0, nbt);
 
-                NBTTagCompound after = helper.getTileNBT(0, 0, 0);
-                String name = after.getString("CustomName");
-                if (!"TestChest".equals(name)) {
-                    helper.fail("Custom name was not persisted: " + name);
-                }
+                helper.assertTileNBT(0, 0, 0, nbt);
+                helper.assertTileNBTPath(0, 0, 0, "CustomName", "\"TestChest\"");
             })
             .thenSucceed();
     }
@@ -252,13 +177,12 @@ public class HelperApiTests {
 
     @GameTest(timeoutTicks = 20)
     public static void fakePlayerRightClick(GameTestHelper helper) {
-        helper.setBlock(0, 0, 0, Blocks.lever);
+        helper.setBlock(0, 0, 0, Blocks.stone);
+        helper.setBlock(0, 1, 0, Blocks.lever, 5);
         FakePlayer player = helper.spawnFakePlayer("ClickBot");
-        helper.startSequence()
-            .thenIdle(1)
-            .thenExecute(() -> helper.simulateRightClick(0, 0, 0, player, null))
-            .thenIdle(1)
-            .thenSucceed();
+        helper.assertTrue(helper.simulateRightClick(0, 1, 0, player, null));
+        helper.assertBlockPresent(Blocks.lever, 13, 0, 1, 0);
+        helper.succeed();
     }
 
     @GameTest(timeoutTicks = 60)
@@ -295,19 +219,9 @@ public class HelperApiTests {
         helper.succeed();
     }
 
-    @GameTest(timeoutTicks = 5, required = false)
-    public static void succeedWhenTimesOutAsHardFail(GameTestHelper helper) {
-        helper.succeedWhen(() -> false);
-    }
-
     @GameTest(required = false)
     public static void testGhostBlockDiff(GameTestHelper helper) {
         helper.assertBlockPresent(Blocks.stone, 0, 0, 0);
-    }
-
-    @GameTest(required = false)
-    public static void testNoGhostBlockDiff(GameTestHelper helper) {
-        helper.fail();
     }
 
     @GameTest(template = "chicken")

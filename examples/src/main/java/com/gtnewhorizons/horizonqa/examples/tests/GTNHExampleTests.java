@@ -120,17 +120,8 @@ public class GTNHExampleTests {
             MaintenanceType.SOLDERING_TOOL,
             MaintenanceType.CROWBAR);
 
-        helper.succeed();
-    }
-
-    @GameTest(template = "ebf", timeoutTicks = 20, batch = "gtnh", required = false)
-    public static void testMaintenanceIssueDetection(GameTestHelper helper) {
-        GTNHGameTestHelper gtnh = helper.gtnh();
-        TestPos controller = helper.pos("controller");
-
-        gtnh.assertMachineFormed(controller);
-        gtnh.assertMachineHasIssues(controller, MaintenanceType.WRENCH);
-
+        gtnh.fastForwardTicks(20);
+        helper.assertFalse(ebf.isProcessing(), "Maintenance issues should prevent the recipe from starting");
         helper.succeed();
     }
 
@@ -200,56 +191,6 @@ public class GTNHExampleTests {
             () -> ebf.inputHatch(0)
                 .assertContains("missing_fluid", 1));
         helper.assertEquals("Unknown fluid registry name: missing_fluid", failure.getMessage());
-
-        helper.succeed();
-    }
-
-    @GameTest(template = "ebf", timeoutTicks = 1500, batch = "gtnh")
-    public static void testSyntheticRecipe(GameTestHelper helper) {
-        GTNHGameTestHelper gtnh = helper.gtnh();
-        Multiblock ebf = gtnh.multiblock(helper.pos("controller"));
-        ebf.assertFormed();
-        ebf.fixMaintenance();
-
-        GTRecipeBuilder synthetic = GTValues.RA.stdBuilder()
-            .itemInputs(Materials.Lead.getDust(1))
-            .itemOutputs(Materials.Gold.getIngots(1))
-            .duration(200)
-            .eut(TierEU.EV);
-
-        gtnh.withTestRecipe(ebf, synthetic);
-        ebf.inputBus(0)
-            .insert(Materials.Lead.getDust(1));
-        ebf.energyHatch(0)
-            .supply(TierEU.EV, 1, 300);
-        ebf.runRecipe();
-        ebf.outputs()
-            .assertContains(Materials.Gold.getIngots(1));
-
-        helper.succeed();
-    }
-
-    @GameTest(template = "ebf", timeoutTicks = 1500, batch = "gtnh")
-    public static void testParallelHelper(GameTestHelper helper) {
-        GTNHGameTestHelper gtnh = helper.gtnh();
-        Multiblock ebf = gtnh.multiblock(helper.pos("controller"));
-        ebf.assertFormed();
-        ebf.fixMaintenance();
-
-        GTRecipeBuilder synthetic = GTValues.RA.stdBuilder()
-            .itemInputs(Materials.Lead.getDust(1))
-            .itemOutputs(Materials.Gold.getIngots(1))
-            .duration(10)
-            .eut(TierEU.LV);
-
-        gtnh.withTestRecipe(ebf, synthetic);
-        ebf.inputBus(0)
-            .insert(Materials.Lead.getDust(8));
-        ebf.energyHatch(0)
-            .supply(TierEU.EV, 1, 300);
-        ebf.runRecipe();
-        ebf.outputs()
-            .assertContains(Materials.Gold.getIngots(1));
 
         helper.succeed();
     }

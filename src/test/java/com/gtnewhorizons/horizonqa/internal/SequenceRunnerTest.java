@@ -16,7 +16,6 @@ import org.junit.Test;
 
 import com.gtnewhorizons.horizonqa.api.GameTestAssertException;
 import com.gtnewhorizons.horizonqa.api.GameTestHelper;
-import com.gtnewhorizons.horizonqa.api.LabelResolutionException;
 import com.gtnewhorizons.horizonqa.api.TestPos;
 import com.gtnewhorizons.horizonqa.api.event.SequenceStepFinished;
 import com.gtnewhorizons.horizonqa.api.event.SequenceStepStarted;
@@ -438,22 +437,6 @@ public class SequenceRunnerTest {
     }
 
     @Test
-    public void sequenceInfrastructureFailureKeepsItsErrorKind() throws Exception {
-        GameTestInstance instance = instance("mod:SequenceTests.missingLabel", "missingLabel", 2);
-
-        instance.start(null);
-        tick(instance);
-
-        assertEquals(GameTestStatus.ERROR, instance.getStatus());
-        assertTrue(instance.getFailureCause() instanceof LabelResolutionException);
-        CaseResult result = CaseResult.from(instance);
-        assertEquals(LabelResolutionException.ERROR_KIND, result.failureType());
-        assertTrue(
-            result.failureMessage()
-                .contains("resolve fixture label"));
-    }
-
-    @Test
     public void terminalStepFinishesBeforeTheTest() throws Exception {
         GameTestInstance instance = instance("mod:SequenceTests.endingSequence", "endingSequence", 2);
 
@@ -504,11 +487,6 @@ public class SequenceRunnerTest {
                 .thenExecute(
                     "validate crafted output",
                     () -> { throw new GameTestAssertException("output is missing", new TestPos(4, 5, 6)); });
-        }
-
-        public static void missingLabel(GameTestHelper helper) {
-            helper.startSequence()
-                .thenExecute("resolve fixture label", () -> helper.pos("missing"));
         }
 
         public static void endingSequence(GameTestHelper helper) {

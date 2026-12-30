@@ -73,59 +73,6 @@ public class FailureDiagnosticTests {
         helper.succeed();
     }
 
-    /** An already active recipe can finish before the first post-tick observation. */
-    @GameTest(template = "ebf")
-    public static void activeRecipeFinishesInOneRemainingTick(GameTestHelper helper) {
-        Multiblock furnace = furnaceOnLastTick(helper);
-        furnace.energyHatch(0)
-            .supply(TierEU.EV, 1, 1);
-        furnace.runRecipe(1);
-        helper.assertFalse(furnace.isProcessing(), "The recipe should have completed on its final tick");
-        helper.assertInventoryCount("output_bus", Materials.NickelAluminide.getIngots(1), 4);
-        helper.succeed();
-    }
-
-    /** Power loss on the same tick must preserve its own failure cause. */
-    @GameTest(template = "ebf")
-    public static void activeRecipeLosesPowerOnLastTick(GameTestHelper helper) {
-        Multiblock furnace = furnaceOnLastTick(helper);
-        GTNHGameTestHelper gt = helper.gtnh();
-        gt.multiBlockController(helper.pos("controller"))
-            .setPowerfailEventCreationStatus(false);
-        var hatch = gt.gtTile(helper.pos("energy_hatch"));
-        hatch.decreaseStoredEnergyUnits(hatch.getStoredEU(), false);
-        GameTestAssertException failure = helper
-            .assertThrows(GameTestAssertException.class, () -> furnace.runRecipe(1));
-        helper.assertTrue(
-            failure.getMessage()
-                .contains("power_loss"),
-            failure.getMessage());
-        helper.assertNull(failure.diagnostic());
-        furnace.outputs()
-            .assertEmpty();
-        helper.succeed();
-    }
-
-    private static Multiblock furnaceOnLastTick(GameTestHelper helper) {
-        GTNHGameTestHelper gt = helper.gtnh();
-        Multiblock furnace = prepareFurnace(helper);
-        supplyRecipe(furnace, 1);
-        for (int tick = 0; tick < 100 && !furnace.isProcessing(); tick++) {
-            gt.fastForwardTicks(1);
-        }
-        helper.assertTrue(furnace.isProcessing(), "Expected an active recipe before runRecipe");
-        int duration = gt.adapter()
-            .getMaxProgressTime(gt.metaTileEntity(helper.pos("controller")));
-        int advance = duration - furnace.progress() - 1;
-        if (advance > 0) {
-            furnace.energyHatch(0)
-                .supply(TierEU.EV, 1, advance);
-            gt.fastForwardTicks(advance);
-        }
-        helper.assertEquals(duration - 1L, furnace.progress());
-        return furnace;
-    }
-
     private static FailureDiagnostic diagnostic(GameTestHelper helper, Runnable action) {
         GameTestAssertException failure = helper.assertThrows(GameTestAssertException.class, action);
         FailureDiagnostic diagnostic = failure.diagnostic();

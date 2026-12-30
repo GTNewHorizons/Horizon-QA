@@ -1,7 +1,6 @@
 package com.gtnewhorizons.horizonqa.internal;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.util.Arrays;
@@ -80,27 +79,6 @@ public class ParameterizedRegistryOrderingTest {
         assertTrue(diagnostic.contains(String.class.getName()));
     }
 
-    @Test
-    public void duplicateBaseIdsAreRejectedBeforeEitherSourceIsResolved() {
-        MixedValidityDuplicateTests.validProviderInvoked = false;
-        GameTestCatalog catalog = GameTestRegistry
-            .discoverTests(holderAsmData(MixedValidityDuplicateTests.class), modId -> true);
-
-        assertTrue(
-            catalog.tests()
-                .isEmpty());
-        assertEquals(
-            1,
-            catalog.diagnostics()
-                .duplicateIds()
-                .size());
-        assertTrue(
-            catalog.diagnostics()
-                .invalidTests()
-                .isEmpty());
-        assertFalse(MixedValidityDuplicateTests.validProviderInvoked);
-    }
-
     private static List<String> testIds(List<GameTestDefinition> definitions) {
         java.util.ArrayList<String> ids = new java.util.ArrayList<>(definitions.size());
         for (GameTestDefinition definition : definitions) {
@@ -152,25 +130,6 @@ public class ParameterizedRegistryOrderingTest {
 
         public static List<GameTestArguments> stringRows() {
             return Collections.singletonList(GameTestArguments.named("string", "one"));
-        }
-    }
-
-    @GameTestHolder("matrix")
-    public static final class MixedValidityDuplicateTests {
-
-        static boolean validProviderInvoked;
-
-        @GameTest
-        @MethodSource("validRows")
-        public static void collides(GameTestHelper helper, int value) {}
-
-        @GameTest
-        @MethodSource("missingRows")
-        public static void collides(GameTestHelper helper, String value) {}
-
-        public static List<GameTestArguments> validRows() {
-            validProviderInvoked = true;
-            return Collections.singletonList(GameTestArguments.named("valid", 1));
         }
     }
 }

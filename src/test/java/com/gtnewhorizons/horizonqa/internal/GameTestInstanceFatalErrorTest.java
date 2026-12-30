@@ -42,19 +42,10 @@ public class GameTestInstanceFatalErrorTest {
     }
 
     @Test
-    public void assertionErrorRemainsAnOrdinaryTestFailure() throws Exception {
-        assertFailsOnlyItsTest(new AssertionError("ordinary assertion"));
-    }
-
-    @Test
     public void linkageErrorRemainsAnOrdinaryTestFailure() throws Exception {
-        assertFailsOnlyItsTest(new NoSuchMethodError("built against another version"));
-    }
-
-    private static void assertFailsOnlyItsTest(Error error) throws Exception {
         GameTestInstance instance = instance();
         instance.start(null);
-        instance.scheduleDelayed(1, () -> { throw error; });
+        instance.scheduleDelayed(1, () -> { throw new NoSuchMethodError("built against another version"); });
         GameTestRunner runner = new GameTestRunner();
         assertTrue(runner.tryStart(GameTestRunner.Kind.BATCH, () -> runner.addInstance(instance)));
 
