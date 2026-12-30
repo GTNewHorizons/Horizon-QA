@@ -10,6 +10,7 @@ import com.gtnewhorizons.horizonqa.api.annotation.GameTest;
 import com.gtnewhorizons.horizonqa.api.annotation.GameTestHolder;
 import com.gtnewhorizons.horizonqa.examples.ExamplesMod;
 
+/** Exercises player and inventory restoration after failed, timed-out and successful multiplayer actions. */
 @GameTestHolder(ExamplesMod.MODID)
 public final class MultiplayerCleanupTests {
 
@@ -17,6 +18,11 @@ public final class MultiplayerCleanupTests {
 
     private MultiplayerCleanupTests() {}
 
+    /**
+     * Deliberately asks the reader to confirm an empty chest after the apple arrived.
+     *
+     * @param helper two-player chest fixture with restoration checks
+     */
     @GameTest(template = "multiplayer_chest", timeoutTicks = 800, required = false)
     public static void failedAssertion(GameTestHelper helper) {
         MultiplayerScenario scenario = open(helper);
@@ -24,6 +30,11 @@ public final class MultiplayerCleanupTests {
             .succeed();
     }
 
+    /**
+     * Lets a client action exceed its step budget to exercise cleanup with work still pending.
+     *
+     * @param helper two-player chest fixture with restoration checks
+     */
     @GameTest(template = "multiplayer_chest", timeoutTicks = 800, required = false)
     public static void pendingAtTimeout(GameTestHelper helper) {
         MultiplayerScenario scenario = open(helper);
@@ -31,6 +42,11 @@ public final class MultiplayerCleanupTests {
             .succeed();
     }
 
+    /**
+     * Repeats the transfer with the same players and checks their restored poses and the writer's slot.
+     *
+     * @param helper two-player chest fixture with restoration checks
+     */
     @GameTest(template = "multiplayer_chest", timeoutTicks = 800)
     public static void reusePlayers(GameTestHelper helper) {
         open(helper).succeed();

@@ -12,6 +12,7 @@ import com.gtnewhorizons.horizonqa.api.annotation.GameTest;
 import com.gtnewhorizons.horizonqa.api.annotation.GameTestHolder;
 import com.gtnewhorizons.horizonqa.examples.ExamplesMod;
 
+/** Checks a shared chest from the server and two independently controlled clients. */
 @GameTestHolder(ExamplesMod.MODID)
 public final class MultiplayerChestTests {
 
@@ -26,6 +27,11 @@ public final class MultiplayerChestTests {
 
     private MultiplayerChestTests() {}
 
+    /**
+     * Waits for one player's deposit to reach both the server inventory and the other player's open chest.
+     *
+     * @param helper shared chest fixture in a supervised multiplayer run
+     */
     @GameTest(template = "multiplayer_chest", timeoutTicks = 800)
     public static void chestUpdateReachesSecondClient(GameTestHelper helper) {
         helper.assumeTrue(MultiplayerTest.isEnabled(), "Requires the multiplayer launcher");

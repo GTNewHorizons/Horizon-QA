@@ -8,9 +8,15 @@ import com.gtnewhorizons.horizonqa.api.annotation.GameTest;
 import com.gtnewhorizons.horizonqa.api.annotation.GameTestHolder;
 import com.gtnewhorizons.horizonqa.api.client.ClientTest;
 
+/** Checks which entities can spawn in a client scratch world and which survive test cleanup. */
 @GameTestHolder(value = "horizonqaexamples", clientOnly = true)
 public final class ClientMobTests {
 
+    /**
+     * Compares helper spawns with ordinary world spawns before and after enabling mobs.
+     *
+     * @param helper test context for the integrated server's scratch world
+     */
     @GameTest(timeoutTicks = 200)
     public static void explicitSpawns(GameTestHelper helper) {
         ClientTest.scenario(helper)
@@ -35,6 +41,11 @@ public final class ClientMobTests {
             .succeed();
     }
 
+    /**
+     * Checks that the template spawns a chicken even when the test opens no client scenario.
+     *
+     * @param helper chicken fixture that can also exercise cleanup on intentional failure
+     */
     @GameTest(template = "chicken")
     public static void fixtureWithoutSession(GameTestHelper helper) {
         helper.assertEntityCount(EntityChicken.class, 1, "chicken");
@@ -42,12 +53,22 @@ public final class ClientMobTests {
         helper.succeed();
     }
 
-    // The default batch ends with HelperApiTests.testChicken when both holders are selected
+    /**
+     * Checks for leftover mobs in a later batch. When both holders run, {@link HelperApiTests#testChicken}
+     * is the last fixture in the default batch.
+     *
+     * @param helper test context for the integrated server's scratch world
+     */
     @GameTest(batch = "afterOrdinaryFixture", timeoutTicks = 200)
     public static void noMobsAfterOrdinaryFixture(GameTestHelper helper) {
         noMobsAfterCleanup(helper);
     }
 
+    /**
+     * Checks that spawning is disabled and no live mobs remain in the loaded world.
+     *
+     * @param helper test context for the integrated server's scratch world
+     */
     @GameTest(timeoutTicks = 200)
     public static void noMobsAfterCleanup(GameTestHelper helper) {
         ClientTest.scenario(helper)

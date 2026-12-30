@@ -1,10 +1,9 @@
 package com.gtnewhorizons.horizonqa.internal;
 
 /**
- * Monotonic logical tick counter shared by a single {@link TestEventRecorder}. Advanced once per server
- * tick by {@link GameTestInstance#tick()} and once per simulated tick by the time-warp handler, so the
- * tick on a {@link com.gtnewhorizons.horizonqa.api.event.TestEvent TestEvent} reflects ticks of simulated
- * machine time, not wall-clock server ticks.
+ * Logical time for one test's {@link TestEventRecorder}. Both {@link GameTestInstance#tickStart()}
+ * and each simulated GregTech tick advance this counter. Event timestamps can therefore exceed
+ * the number of server ticks reported for the case.
  */
 public final class TestClock {
 

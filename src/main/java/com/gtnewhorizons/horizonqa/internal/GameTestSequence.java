@@ -16,6 +16,16 @@ import com.gtnewhorizons.horizonqa.api.event.SequenceStepFinished;
 import com.gtnewhorizons.horizonqa.api.event.SequenceStepStarted;
 import com.gtnewhorizons.horizonqa.report.StepResult;
 
+/**
+ * Ordered steps for a single test, created by
+ * {@link com.gtnewhorizons.horizonqa.api.GameTestHelper#startSequence() GameTestHelper.startSequence()}.
+ * Actions run once and waits retry assertion failures. Keep state changes outside retryable assertions.
+ *
+ * <p>
+ * Steps default to END, after the world tick. Use {@link #thenExecuteAtStart(Runnable)} to supply
+ * input before the world ticks. Insert {@link #thenIdle(int) thenIdle(1)} between an END step and
+ * the next START step. Finish a successful sequence with {@link #thenSucceed()}.
+ */
 public class GameTestSequence {
 
     private final GameTestInstance instance;

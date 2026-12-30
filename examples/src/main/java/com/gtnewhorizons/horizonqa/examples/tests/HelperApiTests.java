@@ -22,14 +22,21 @@ import com.gtnewhorizons.horizonqa.api.annotation.GameTest;
 import com.gtnewhorizons.horizonqa.api.annotation.GameTestHolder;
 import com.gtnewhorizons.horizonqa.examples.ExamplesMod;
 
+/** Demonstrates world interaction, inventory assertions and diagnostics in server-side GameTests. */
 @GameTestHolder(ExamplesMod.MODID)
 public class HelperApiTests {
 
     private HelperApiTests() {}
 
+    /** Registers a setup hook shared by all holders in the unnamed batch. */
     @BeforeBatch("")
     public static void setup() {}
 
+    /**
+     * Distinguishes the block placed at the test origin from a different block type.
+     *
+     * @param helper test context with access to the world and cell origin
+     */
     @GameTest(timeoutTicks = 20)
     public static void blockPlaceAndAssert(GameTestHelper helper) {
         helper.setBlock(0, 0, 0, Blocks.diamond_block);
@@ -38,6 +45,11 @@ public class HelperApiTests {
         helper.succeed();
     }
 
+    /**
+     * Checks that destroying a placed iron block removes it from the test origin.
+     *
+     * @param helper test context with access to the world and cell origin
+     */
     @GameTest(timeoutTicks = 20)
     public static void blockDestroyAndAssert(GameTestHelper helper) {
         helper.setBlock(0, 0, 0, Blocks.iron_block);
@@ -46,6 +58,11 @@ public class HelperApiTests {
         helper.succeed();
     }
 
+    /**
+     * Uses metadata to distinguish red wool from other colors of the same block.
+     *
+     * @param helper test context with access to the world and cell origin
+     */
     @GameTest(timeoutTicks = 20)
     public static void blockMetaAssert(GameTestHelper helper) {
         helper.setBlock(0, 0, 0, Blocks.wool, 14);
@@ -53,6 +70,11 @@ public class HelperApiTests {
         helper.succeed();
     }
 
+    /**
+     * Inserts five diamonds and checks the inventory without choosing a slot.
+     *
+     * @param helper test context with access to the world and cell origin
+     */
     @GameTest(timeoutTicks = 20)
     public static void chestInsertAndAssert(GameTestHelper helper) {
         helper.setBlock(0, 0, 0, Blocks.chest);
@@ -65,6 +87,11 @@ public class HelperApiTests {
             .thenSucceed();
     }
 
+    /**
+     * Checks that the first stack inserted into an empty chest occupies slot zero.
+     *
+     * @param helper test context with access to the world and cell origin
+     */
     @GameTest(timeoutTicks = 20)
     public static void chestSlotAssert(GameTestHelper helper) {
         helper.setBlock(0, 0, 0, Blocks.chest);
@@ -77,6 +104,11 @@ public class HelperApiTests {
             .thenSucceed();
     }
 
+    /**
+     * Counts diamonds across two slots, then verifies that clearing both brings the total to zero.
+     *
+     * @param helper test context with access to the world and cell origin
+     */
     @GameTest(timeoutTicks = 20)
     public static void chestDirectSlotsAndExactCount(GameTestHelper helper) {
         helper.setBlock(0, 0, 0, Blocks.chest);
@@ -96,6 +128,11 @@ public class HelperApiTests {
             .thenSucceed();
     }
 
+    /**
+     * Compares a tagged stack with its copy using the item equality assertion.
+     *
+     * @param helper test context with access to the world and cell origin
+     */
     @GameTest(timeoutTicks = 20)
     public static void itemStackEqualityIncludesNbt(GameTestHelper helper) {
         ItemStack expected = new ItemStack(Items.diamond, 3, 0);
@@ -107,6 +144,11 @@ public class HelperApiTests {
         helper.succeed();
     }
 
+    /**
+     * Extracts all ten gold ingots and checks the entire chest for leftover items.
+     *
+     * @param helper test context with access to the world and cell origin
+     */
     @GameTest(timeoutTicks = 20)
     public static void chestExtractAndEmpty(GameTestHelper helper) {
         helper.setBlock(0, 0, 0, Blocks.chest);
@@ -120,6 +162,11 @@ public class HelperApiTests {
             .thenSucceed();
     }
 
+    /**
+     * Uses the same test-local position for placing a chest and finding its tile entity.
+     *
+     * @param helper test context with access to the world and cell origin
+     */
     @GameTest(timeoutTicks = 20)
     public static void tileEntityPresent(GameTestHelper helper) {
         TestPos chest = TestPos.at(0, 0, 0);
@@ -130,6 +177,11 @@ public class HelperApiTests {
             .thenSucceed();
     }
 
+    /**
+     * Matches the chest's NBT identifier while leaving unrelated fields unspecified.
+     *
+     * @param helper test context with access to the world and cell origin
+     */
     @GameTest(timeoutTicks = 20)
     public static void tileNbtSubset(GameTestHelper helper) {
         helper.setBlock(0, 0, 0, Blocks.chest);
@@ -143,6 +195,11 @@ public class HelperApiTests {
             .thenSucceed();
     }
 
+    /**
+     * Checks that the chest's NBT snapshot includes its tile identifier.
+     *
+     * @param helper test context with access to the world and cell origin
+     */
     @GameTest(timeoutTicks = 20)
     public static void getTileNbtReturnsDeepCopy(GameTestHelper helper) {
         helper.setBlock(0, 0, 0, Blocks.chest);
@@ -157,6 +214,11 @@ public class HelperApiTests {
             .thenSucceed();
     }
 
+    /**
+     * Applies a neighboring redstone signal and checks that the stone block receives power.
+     *
+     * @param helper test context with access to the world and cell origin
+     */
     @GameTest(timeoutTicks = 30)
     public static void redstoneInput(GameTestHelper helper) {
         helper.setBlock(0, 0, 0, Blocks.stone);
@@ -167,6 +229,11 @@ public class HelperApiTests {
             .thenSucceed();
     }
 
+    /**
+     * Disables random ticks, requests clear weather and checks that the world clock reads noon.
+     *
+     * @param helper test context with access to the world and cell origin
+     */
     @GameTest(timeoutTicks = 20)
     public static void fixWorldTimeAndWeather(GameTestHelper helper) {
         helper.disableRandomTicks();
@@ -181,6 +248,11 @@ public class HelperApiTests {
         helper.succeed();
     }
 
+    /**
+     * Changes a chest's custom name through NBT and reads it back from the tile.
+     *
+     * @param helper test context with access to the world and cell origin
+     */
     @GameTest(timeoutTicks = 20)
     public static void setTileNbt(GameTestHelper helper) {
         helper.setBlock(0, 0, 0, Blocks.chest);
@@ -200,7 +272,11 @@ public class HelperApiTests {
             .thenSucceed();
     }
 
-    /** An ordinary test world must be rejected before acquiring a runner or registering mob cleanup. */
+    /**
+     * Checks that an ordinary test world rejects a lab session before setup or mob cleanup can run.
+     *
+     * @param helper ordinary test world outside a manual laboratory
+     */
     @GameTest(timeoutTicks = 20)
     public static void rejectManualSessionOutsideLab(GameTestHelper helper) {
         FakePlayer player = helper.spawnFakePlayer("LabVisitor");
@@ -222,6 +298,11 @@ public class HelperApiTests {
         }
     }
 
+    /**
+     * Obtains a server-side player for interactions that require a player identity.
+     *
+     * @param helper test context with access to the world and cell origin
+     */
     @GameTest(timeoutTicks = 20)
     public static void fakePlayerSpawn(GameTestHelper helper) {
         FakePlayer player = helper.spawnFakePlayer("GameTestBot");
@@ -231,6 +312,11 @@ public class HelperApiTests {
         helper.succeed();
     }
 
+    /**
+     * Demonstrates an empty-handed lever interaction through a fake player.
+     *
+     * @param helper test context with access to the world and cell origin
+     */
     @GameTest(timeoutTicks = 20)
     public static void fakePlayerRightClick(GameTestHelper helper) {
         helper.setBlock(0, 0, 0, Blocks.lever);
@@ -242,6 +328,11 @@ public class HelperApiTests {
             .thenSucceed();
     }
 
+    /**
+     * Waits for the first iron ingot to reach the chest through the hopper's normal transfer logic.
+     *
+     * @param helper test context with access to the world and cell origin
+     */
     @GameTest(timeoutTicks = 60)
     public static void hopperFillsChestBelow(GameTestHelper helper) {
         helper.setBlock(0, 0, 0, Blocks.chest);
@@ -261,6 +352,12 @@ public class HelperApiTests {
         });
     }
 
+    /**
+     * Saves per-slot item counts as a {@code chest.csv} test artifact.
+     *
+     * @param helper test fixture that supplies the chest and artifact path
+     * @throws IOException if the CSV file cannot be opened
+     */
     @GameTest(timeoutTicks = 20)
     public static void keepsMeasurements(GameTestHelper helper) throws IOException {
         helper.setBlock(0, 0, 0, Blocks.chest);
@@ -276,21 +373,41 @@ public class HelperApiTests {
         helper.succeed();
     }
 
+    /**
+     * Leaves the success predicate false to demonstrate a timeout on an optional case.
+     *
+     * @param helper test context with access to the world and cell origin
+     */
     @GameTest(timeoutTicks = 5, required = false)
     public static void succeedWhenTimesOutAsHardFail(GameTestHelper helper) {
         helper.succeedWhen(() -> false);
     }
 
+    /**
+     * Intentionally fails a block assertion to display the expected stone at the failure position.
+     *
+     * @param helper test context with access to the world and cell origin
+     */
     @GameTest(required = false)
     public static void testGhostBlockDiff(GameTestHelper helper) {
         helper.assertBlockPresent(Blocks.stone, 0, 0, 0);
     }
 
+    /**
+     * Intentionally fails without an expected block to exercise the plain failure marker.
+     *
+     * @param helper test context with access to the world and cell origin
+     */
     @GameTest(required = false)
     public static void testNoGhostBlockDiff(GameTestHelper helper) {
         helper.fail();
     }
 
+    /**
+     * Checks the chicken and the dropped spawn egg at their separate fixture labels.
+     *
+     * @param helper test fixture with both entities restored from structure data
+     */
     @GameTest(template = "chicken")
     public static void testChicken(GameTestHelper helper) {
         helper.assertEntityCount(EntityChicken.class, 1, "chicken");

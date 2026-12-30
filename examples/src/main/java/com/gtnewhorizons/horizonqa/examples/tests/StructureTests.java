@@ -16,17 +16,28 @@ import com.gtnewhorizons.horizonqa.api.annotation.GameTestHolder;
 import com.gtnewhorizons.horizonqa.examples.ExamplesMod;
 import com.gtnewhorizons.horizonqa.structure.StructureExporter;
 
+/** Examples of labeled placement, template bounds and portable item data in exported structures. */
 @GameTestHolder(ExamplesMod.MODID)
 public class StructureTests {
 
     private StructureTests() {}
 
+    /**
+     * Checks the block at the position of the {@code stone} label.
+     *
+     * @param helper test fixture loaded from {@code single_stone}
+     */
     @GameTest(template = "single_stone", timeoutTicks = 20)
     public static void singleStonePresent(GameTestHelper helper) {
         helper.assertBlockPresent(Blocks.stone, "stone");
         helper.succeed();
     }
 
+    /**
+     * Checks all nine positions in the platform's bottom layer.
+     *
+     * @param helper test fixture loaded from {@code stone_platform}
+     */
     @GameTest(template = "stone_platform", timeoutTicks = 20)
     public static void stonePlatformAllBlocks(GameTestHelper helper) {
         for (int x = 0; x < 3; x++) {
@@ -37,12 +48,22 @@ public class StructureTests {
         helper.succeed();
     }
 
+    /**
+     * Checks that the one-block template places no stone in the layer above it.
+     *
+     * @param helper test fixture loaded from {@code single_stone}
+     */
     @GameTest(template = "single_stone", timeoutTicks = 20)
     public static void aboveTemplateIsAir(GameTestHelper helper) {
         helper.assertBlockAbsent(Blocks.stone, 0, 1, 0);
         helper.succeed();
     }
 
+    /**
+     * Exports a chest and verifies that only the exported stack gains a registry name in its NBT.
+     *
+     * @param helper test fixture that owns the chest and temporary export cleanup
+     */
     @GameTest(timeoutTicks = 20)
     public static void exportedItemStacksUsePortableIdentity(GameTestHelper helper) {
         NBTTagCompound normalSerialization = new NBTTagCompound();

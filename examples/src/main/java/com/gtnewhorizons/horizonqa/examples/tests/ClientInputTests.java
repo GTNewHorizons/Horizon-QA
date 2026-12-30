@@ -15,11 +15,17 @@ import com.gtnewhorizons.horizonqa.api.client.ClientTarget;
 import com.gtnewhorizons.horizonqa.api.client.ClientTest;
 import com.gtnewhorizons.horizonqa.examples.ExamplesMod;
 
+/** Exercises the relationship between server ticks, client screens and LWJGL input state. */
 @GameTestHolder(value = ExamplesMod.MODID, clientOnly = true)
 public final class ClientInputTests {
 
     private ClientInputTests() {}
 
+    /**
+     * Checks that a five-tick wait advances server time by exactly five ticks while the screen stays open.
+     *
+     * @param helper server-side context for the client scenario
+     */
     @GameTest(timeoutTicks = 200)
     public static void probeStaysOpenAcrossServerTicks(GameTestHelper helper) {
         long[] openedAt = new long[1];
@@ -45,6 +51,11 @@ public final class ClientInputTests {
             .succeed();
     }
 
+    /**
+     * Compares key, wheel and drag events with polled input state and checks release after dispatch.
+     *
+     * @param helper server-side context for the client scenario
+     */
     @GameTest(timeoutTicks = 400)
     public static void eventsMatchPolledState(GameTestHelper helper) {
         ClientTarget handle = ClientTarget

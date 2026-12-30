@@ -5,8 +5,10 @@ import java.util.function.Predicate;
 import net.minecraft.item.ItemStack;
 
 /**
- * Predicate for {@link Bus#assertContains} and {@link BusGroup# assertContains}. Default matching ignores stack size;
- * use {@link #count(int)} to require a minimum amount in the matched slot.
+ * Selects a slot for {@link Bus#assertContains(ItemMatcher)} or {@link BusGroup#assertContains(ItemMatcher)}.
+ * {@link #of(ItemStack)} ignores the template's stack size. Use {@link #count(int)} for a minimum in one
+ * slot or {@link com.gtnewhorizons.horizonqa.api.GameTestHelper#assertInventoryCount(String, ItemStack, long)
+ * assertInventoryCount} for an exact inventory total.
  */
 public final class ItemMatcher {
 

@@ -32,6 +32,7 @@ import com.gtnewhorizons.horizonqa.examples.ExamplesMod;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 
+/** Exercises live GUI targets and input release across resizes, skipped frames and screen changes. */
 @GameTestHolder(value = ExamplesMod.MODID, clientOnly = true)
 public final class ClientClickTests {
 
@@ -44,6 +45,11 @@ public final class ClientClickTests {
 
     private ClientClickTests() {}
 
+    /**
+     * Clicks the second visible row before and after a window resize, checking each selection.
+     *
+     * @param helper server-side context for scheduling client input and assertions
+     */
     @GameTest(timeoutTicks = 400)
     public static void selectsSecondRow(GameTestHelper helper) {
         ClientTest.scenario(helper)
@@ -66,6 +72,11 @@ public final class ClientClickTests {
             .succeed();
     }
 
+    /**
+     * Resolves the row after pressing Shift causes a native window resize.
+     *
+     * @param helper server-side context for scheduling client input and assertions
+     */
     @GameTest(timeoutTicks = 400)
     public static void resizeOnShiftPress(GameTestHelper helper) {
         ClientTest.scenario(helper)
@@ -92,6 +103,11 @@ public final class ClientClickTests {
             .succeed();
     }
 
+    /**
+     * Checks that a held click selects the row and releases exactly once across a resize.
+     *
+     * @param helper server-side context for scheduling client input and assertions
+     */
     @GameTest(timeoutTicks = 400)
     public static void resizeDuringHeldClick(GameTestHelper helper) {
         ClientTest.scenario(helper)
@@ -117,11 +133,21 @@ public final class ClientClickTests {
             .succeed();
     }
 
+    /**
+     * Expects a resize on mouse-down to abort the drag before any movement or release is dispatched.
+     *
+     * @param helper server-side context for scheduling client input and assertions
+     */
     @GameTest(timeoutTicks = 400)
     public static void resizeOnDragPress(GameTestHelper helper) {
         resizeDuringDrag(helper, true);
     }
 
+    /**
+     * Expects a resize on the last drag movement to abort the gesture before mouse-up.
+     *
+     * @param helper server-side context for scheduling client input and assertions
+     */
     @GameTest(timeoutTicks = 400)
     public static void resizeOnFinalDragMove(GameTestHelper helper) {
         resizeDuringDrag(helper, false);
@@ -175,6 +201,11 @@ public final class ClientClickTests {
             .succeed();
     }
 
+    /**
+     * Checks that a click on a scrolled list survives drawing being suspended during the press.
+     *
+     * @param helper server-side context for scheduling client input and assertions
+     */
     @GameTest(timeoutTicks = 400)
     public static void selectsScrolledRowAfterSkippedDraw(GameTestHelper helper) {
         ClientTest.scenario(helper)
@@ -203,6 +234,11 @@ public final class ClientClickTests {
             .succeed();
     }
 
+    /**
+     * Keeps the press active until the list can draw again after Forge cancels a frame.
+     *
+     * @param helper server-side context for scheduling client input and assertions
+     */
     @GameTest(timeoutTicks = 400)
     public static void cancelledDrawDoesNotReleaseClick(GameTestHelper helper) {
         ClientTest.scenario(helper)
@@ -216,6 +252,11 @@ public final class ClientClickTests {
             .succeed();
     }
 
+    /**
+     * Checks row selection when a Forge listener draws the list and cancels the normal draw.
+     *
+     * @param helper server-side context for scheduling client input and assertions
+     */
     @GameTest(timeoutTicks = 400)
     public static void clicksListRenderedByForgeListener(GameTestHelper helper) {
         ClientTest.scenario(helper)
@@ -229,6 +270,11 @@ public final class ClientClickTests {
             .succeed();
     }
 
+    /**
+     * Checks that Shift stays held through release when Forge vetoes both attempts to replace the screen.
+     *
+     * @param helper server-side context for scheduling client input and assertions
+     */
     @GameTest(timeoutTicks = 400)
     public static void vetoedScreenChangeKeepsShiftClick(GameTestHelper helper) {
         ClientTest.scenario(helper)
@@ -252,6 +298,11 @@ public final class ClientClickTests {
             .displayGuiScreen(screen);
     }
 
+    /**
+     * Checks that a GUI scale change on Shift recomputes the target without pressing Shift twice.
+     *
+     * @param helper server-side context for scheduling client input and assertions
+     */
     @GameTest(timeoutTicks = 400)
     public static void shiftRescaleResolvesRowAgain(GameTestHelper helper) {
         ClientTest.scenario(helper)
@@ -280,6 +331,11 @@ public final class ClientClickTests {
             .succeed();
     }
 
+    /**
+     * Checks that one stationary click reaches the button without any drag events.
+     *
+     * @param helper server-side context for scheduling client input and assertions
+     */
     @GameTest(timeoutTicks = 400)
     public static void clicksButtonWithoutDragging(GameTestHelper helper) {
         ClientTest.scenario(helper)
@@ -295,6 +351,11 @@ public final class ClientClickTests {
             .succeed();
     }
 
+    /**
+     * Rescales the screen during a button action and checks that the next scroll cannot become a drag.
+     *
+     * @param helper server-side context for scheduling client input and assertions
+     */
     @GameTest(timeoutTicks = 400)
     public static void rescaledButtonDoesNotDrag(GameTestHelper helper) {
         ClientTest.scenario(helper)
@@ -318,6 +379,11 @@ public final class ClientClickTests {
             .succeed();
     }
 
+    /**
+     * Checks on the server that Shift-click moves the named stack into the hotbar and leaves the cursor empty.
+     *
+     * @param helper test fixture that restores the player's inventory after the transfer
+     */
     @GameTest(timeoutTicks = 400)
     public static void shiftClickTransfersStack(GameTestHelper helper) {
         EntityPlayerMP player = (EntityPlayerMP) helper.getWorld().playerEntities.get(0);
@@ -361,6 +427,11 @@ public final class ClientClickTests {
             (screen.height - 168) / 2 + slot.yDisplayPosition + 8);
     }
 
+    /**
+     * Checks that a screen opened on Shift or mouse press receives no remaining input from that gesture.
+     *
+     * @param helper server-side context for scheduling client input and assertions
+     */
     @GameTest(timeoutTicks = 400)
     public static void replacementDoesNotInheritClick(GameTestHelper helper) {
         ClientTest.scenario(helper)
@@ -399,6 +470,11 @@ public final class ClientClickTests {
         assertReleased();
     }
 
+    /**
+     * Checks that returning to the same parent screen cannot revive a click interrupted by navigation.
+     *
+     * @param helper server-side context for scheduling client input and assertions
+     */
     @GameTest(timeoutTicks = 400)
     public static void returningToParentDoesNotResumeClick(GameTestHelper helper) {
         ClientTest.scenario(helper)
@@ -425,6 +501,11 @@ public final class ClientClickTests {
             .succeed();
     }
 
+    /**
+     * Cancels a drag before mouse-down and checks that only the subsequent click reaches the button.
+     *
+     * @param helper server-side context for scheduling client input and assertions
+     */
     @GameTest(timeoutTicks = 400)
     public static void clicksAfterCancellingQueuedDrag(GameTestHelper helper) {
         ClientTest.scenario(helper)
@@ -443,6 +524,11 @@ public final class ClientClickTests {
             .succeed();
     }
 
+    /**
+     * Cancels a held Shift-click and verifies that the keys and button are released before scrolling.
+     *
+     * @param helper server-side context for scheduling client input and assertions
+     */
     @GameTest(timeoutTicks = 400)
     public static void cancelledClickReleasesInputBeforeNextAction(GameTestHelper helper) {
         AtomicReference<CompletableFuture<Void>> pending = new AtomicReference<>();
@@ -478,7 +564,12 @@ public final class ClientClickTests {
             .succeed();
     }
 
-    // The step timeout is intentional. A failed cleanup assertion is still an infrastructure error.
+    /**
+     * Intentionally times out a held Shift-click and checks input release during teardown.
+     * A failed cleanup assertion still counts as an infrastructure error.
+     *
+     * @param helper test fixture for the optional timeout case
+     */
     @GameTest(timeoutTicks = 400, required = false)
     public static void releasesShiftClickOnTimeout(GameTestHelper helper) {
         ClientTest.scenario(helper)
@@ -643,6 +734,7 @@ public final class ClientClickTests {
         }
     }
 
+    /** List screen that can skip a held frame or render the list from a Forge pre-draw listener. */
     public static final class PreDrawScreen extends ListScreen {
 
         private final boolean customRenderer;
@@ -654,6 +746,11 @@ public final class ClientClickTests {
             this.customRenderer = customRenderer;
         }
 
+        /**
+         * Cancels this screen's normal draw after optionally rendering the list in the listener.
+         *
+         * @param event Forge draw request for the current screen
+         */
         @SubscribeEvent
         public void cancelDraw(GuiScreenEvent.DrawScreenEvent.Pre event) {
             if (event.gui != this) return;
@@ -669,6 +766,7 @@ public final class ClientClickTests {
         }
     }
 
+    /** List screen that attempts a screen change on both Shift and mouse press. */
     public static final class VetoScreen extends ListScreen {
 
         private final GuiScreen blocked = new ReplacementScreen();
@@ -679,6 +777,11 @@ public final class ClientClickTests {
             super(0);
         }
 
+        /**
+         * Cancels the designated replacement so the original screen retains the gesture.
+         *
+         * @param event proposed GUI transition
+         */
         @SubscribeEvent
         public void veto(GuiOpenEvent event) {
             if (event.gui == blocked) {

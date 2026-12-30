@@ -2,6 +2,11 @@ package com.gtnewhorizons.horizonqa.api;
 
 import java.util.Objects;
 
+/**
+ * Immutable block coordinates. {@link GameTestHelper#pos(String)} resolves a rotated label
+ * relative to the test origin. {@link GameTestHelper#absolute(String)} returns the corresponding
+ * world coordinates. Both use this type, so check which coordinate system the receiving method expects.
+ */
 public final class TestPos {
 
     private final int x;

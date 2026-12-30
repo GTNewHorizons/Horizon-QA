@@ -6,7 +6,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Marks a static test method with signature {@code void testName(GameTestHelper helper)}. A method
+ * Marks a public static test method with signature {@code void testName(GameTestHelper helper)}. A method
  * annotated with {@link MethodSource} may declare supplied parameters after {@code GameTestHelper}.
  */
 @Retention(RetentionPolicy.RUNTIME)
@@ -19,10 +19,10 @@ public @interface GameTest {
     /** Number of full server ticks the test may observe before timing out after the final END phase. */
     int timeoutTicks() default 100;
 
-    /** Batch name; tests sharing a batch run together with {@link BeforeBatch} / {@link AfterBatch}. */
+    /** Global group for reported runs. Interactive runs bypass {@link BeforeBatch} and {@link AfterBatch}. */
     String batch() default "";
 
-    /** If false, failure of this test does not fail the overall run (e.g. optional coverage). */
+    /** If false, failures and timeouts count as JUnit skips. Infrastructure errors still fail the run. */
     boolean required() default true;
 
     /**

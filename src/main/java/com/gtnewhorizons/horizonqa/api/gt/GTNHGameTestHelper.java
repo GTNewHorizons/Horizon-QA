@@ -39,14 +39,14 @@ import gregtech.api.util.GTUtility;
  * GT-specific test helper returned by {@link GameTestHelper#gtnh()}.
  *
  * <p>
- * All {@link TestPos} arguments use <em>test-local (relative)</em> coordinates — the same
- * convention as the int-coordinate overloads on {@link GameTestHelper}. Internally they are
- * converted to world-absolute coordinates via {@link GameTestHelper#absolute}.
+ * Use test-local positions from {@link GameTestHelper#pos(String)} for machines, hatches and buses.
+ * The watch list passed to {@link #fastForwardTicks(int, java.util.List)} requires world coordinates
+ * from {@link GameTestHelper#absolute(String)}.
  *
  * <p>
- * Time-warping ({@link #fastForwardTicks}/{@link #runUntilMachineIdle}) is fully synchronous:
- * GT tile entities in the test region are force-ticked without advancing global server time, so
- * recipe completion tests finish in milliseconds of wall-clock time.
+ * Time-warp ticks GregTech tiles synchronously without advancing global server time.
+ * {@link #runUntilMachineIdle(TestPos, int)} can return immediately for an idle machine.
+ * Use {@link Multiblock#runRecipe(int)} to require processing to start and finish, then check the output.
  */
 public class GTNHGameTestHelper {
 
@@ -569,9 +569,8 @@ public class GTNHGameTestHelper {
     }
 
     /**
-     * Controller at {@code relPos} (test-local coordinates). {@link Multiblock} reads hatch lists from the live tile
-     * each
-     * time.
+     * Access the controller at the test-local position {@code relPos}. {@link Multiblock} reads
+     * the live controller's hatch lists on each access.
      */
     public Multiblock multiblock(TestPos relPos) {
         TestPos abs = base.absolute(relPos.x(), relPos.y(), relPos.z());

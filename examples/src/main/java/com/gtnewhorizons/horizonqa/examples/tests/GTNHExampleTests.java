@@ -14,11 +14,17 @@ import gregtech.api.enums.Materials;
 import gregtech.api.enums.TierEU;
 import gregtech.api.util.GTRecipeBuilder;
 
+/** Exercises GregTech formation, maintenance, power and recipe output using exported machine fixtures. */
 @GameTestHolder(ExamplesMod.MODID)
 public class GTNHExampleTests {
 
     private GTNHExampleTests() {}
 
+    /**
+     * Runs the nickel aluminide recipe through the furnace's live bus and hatch lists.
+     *
+     * @param helper electric blast furnace fixture
+     */
     @GameTest(template = "ebf", timeoutTicks = 1500, batch = "gtnh")
     public static void testTitaniumSmelting(GameTestHelper helper) {
         GTNHGameTestHelper gtnh = helper.gtnh();
@@ -36,6 +42,11 @@ public class GTNHExampleTests {
         helper.succeed();
     }
 
+    /**
+     * Uses labeled positions to supply the nickel aluminide recipe and inspect its output directly.
+     *
+     * @param helper electric blast furnace fixture
+     */
     @GameTest(template = "ebf", timeoutTicks = 1500, batch = "gtnh")
     public static void testTitaniumSmeltingImperative(GameTestHelper helper) {
         GTNHGameTestHelper gtnh = helper.gtnh();
@@ -60,6 +71,11 @@ public class GTNHExampleTests {
         helper.succeed();
     }
 
+    /**
+     * Checks that all six maintenance faults remain after loading inputs and scheduling power.
+     *
+     * @param helper unrepaired furnace fixture
+     */
     @GameTest(template = "ebf", timeoutTicks = 20, batch = "gtnh")
     public static void maintenanceGatesRecipeEvenWithFullSupply(GameTestHelper helper) {
         GTNHGameTestHelper gtnh = helper.gtnh();
@@ -84,6 +100,11 @@ public class GTNHExampleTests {
         helper.succeed();
     }
 
+    /**
+     * Demonstrates checking a specific missing maintenance action on a formed machine.
+     *
+     * @param helper unrepaired furnace fixture
+     */
     @GameTest(template = "ebf", timeoutTicks = 20, batch = "gtnh", required = false)
     public static void testMaintenanceIssueDetection(GameTestHelper helper) {
         GTNHGameTestHelper gtnh = helper.gtnh();
@@ -95,6 +116,11 @@ public class GTNHExampleTests {
         helper.succeed();
     }
 
+    /**
+     * Advances simulated ticks to deliver virtual EU and checks the hatch's stored energy.
+     *
+     * @param helper furnace fixture with a labeled energy hatch
+     */
     @GameTest(template = "ebf", timeoutTicks = 20, batch = "gtnh")
     public static void testEnergyHatchAcceptsEU(GameTestHelper helper) {
         GTNHGameTestHelper gtnh = helper.gtnh();
@@ -107,6 +133,11 @@ public class GTNHExampleTests {
         helper.succeed();
     }
 
+    /**
+     * Checks a nitrogen fill and the error raised for an unknown fluid registry name.
+     *
+     * @param helper furnace fixture with a fluid input hatch
+     */
     @GameTest(template = "ebf", timeoutTicks = 20, batch = "gtnh")
     public static void testFluidHatchFillAndAssert(GameTestHelper helper) {
         Multiblock ebf = helper.gtnh()
@@ -125,6 +156,11 @@ public class GTNHExampleTests {
         helper.succeed();
     }
 
+    /**
+     * Runs a temporary lead-to-gold recipe through the furnace's normal recipe processing.
+     *
+     * @param helper electric blast furnace fixture
+     */
     @GameTest(template = "ebf", timeoutTicks = 1500, batch = "gtnh")
     public static void testSyntheticRecipe(GameTestHelper helper) {
         GTNHGameTestHelper gtnh = helper.gtnh();
@@ -150,6 +186,11 @@ public class GTNHExampleTests {
         helper.succeed();
     }
 
+    /**
+     * Supplies eight batches of a low-voltage recipe and checks for gold in the output buses.
+     *
+     * @param helper electric blast furnace fixture
+     */
     @GameTest(template = "ebf", timeoutTicks = 1500, batch = "gtnh")
     public static void testParallelHelper(GameTestHelper helper) {
         GTNHGameTestHelper gtnh = helper.gtnh();
@@ -175,6 +216,11 @@ public class GTNHExampleTests {
         helper.succeed();
     }
 
+    /**
+     * Checks that each of four gases reaches its designated output hatch.
+     *
+     * @param helper four-output distillation tower fixture
+     */
     @GameTest(template = "distillation_tower_4", timeoutTicks = 1500, batch = "gtnh")
     public static void testDistillationTowerOutputRouting(GameTestHelper helper) {
         GTNHGameTestHelper gtnh = helper.gtnh();
@@ -211,6 +257,11 @@ public class GTNHExampleTests {
         helper.succeed();
     }
 
+    /**
+     * Forces a structure check and watches for unexpected formation through the final allowed tick.
+     *
+     * @param helper furnace fixture with its coils removed
+     */
     @GameTest(template = "ebf_no_coils", timeoutTicks = 60)
     public static void doesNotFormWithoutCoils(GameTestHelper helper) {
         Multiblock ebf = helper.gtnh()
@@ -218,6 +269,11 @@ public class GTNHExampleTests {
         ebf.assertNeverForms("EBF formed without coils");
     }
 
+    /**
+     * Advances the cleanroom in simulated time and waits for efficiency to exceed 90 percent.
+     *
+     * @param helper cleanroom fixture
+     */
     @GameTest(template = "cleanroom", timeoutTicks = 4600)
     public static void cleanroomEfficiencyClimbs(GameTestHelper helper) {
         Multiblock cleanroom = helper.gtnh()
