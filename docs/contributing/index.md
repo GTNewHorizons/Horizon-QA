@@ -22,6 +22,8 @@ cd Horizon-QA
 ./gradlew :examples:runServer
 ```
 
+The [offline structure checker](../guide/structures.md#inspect-and-validate-offline) has a separate test suite. Run `python3 -m unittest tools.tests.test_hqa_fixture` from the repository root with Python 3.10 or newer. The suite shares fixtures with the Java loader tests and runs independently of Gradle.
+
 Documentation preview:
 
 ```bash

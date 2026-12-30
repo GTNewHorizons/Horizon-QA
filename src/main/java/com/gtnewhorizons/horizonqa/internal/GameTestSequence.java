@@ -11,6 +11,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.function.Supplier;
 
 import com.gtnewhorizons.horizonqa.HorizonQAProperties;
+import com.gtnewhorizons.horizonqa.api.MultiplayerScenario;
 import com.gtnewhorizons.horizonqa.api.event.SequenceStepFinished;
 import com.gtnewhorizons.horizonqa.api.event.SequenceStepStarted;
 import com.gtnewhorizons.horizonqa.report.StepResult;
@@ -31,6 +32,14 @@ public class GameTestSequence {
     }
 
     public GameTestSequence thenIdle(int ticks) {
+        return thenIdle(null, ticks);
+    }
+
+    /**
+     * Advances the schedule by a nonnegative tick count. A positive interval appears in reports under the supplied
+     * label.
+     */
+    public GameTestSequence thenIdle(String label, int ticks) {
         if (ticks < 0) throw new IllegalArgumentException("ticks must not be negative");
         currentScheduledTick += ticks;
         if (ticks > 0) {
@@ -40,7 +49,7 @@ public class GameTestSequence {
                 -1,
                 TestPhase.END,
                 StepKind.IDLE,
-                "idle " + ticks + " ticks",
+                label == null ? "idle " + ticks + " ticks" : normalizeLabel(label),
                 captureSource(),
                 () -> {},
                 false,
@@ -426,7 +435,7 @@ public class GameTestSequence {
                 try {
                     step.inFlight.join();
                 } catch (CompletionException e) {
-                    throwOriginal(e);
+                    GameTestSequence.<RuntimeException>rethrow(unwrapCompletion(e));
                 }
                 long delay = currentTick - step.scheduledTick;
                 step.complete(currentTick);
@@ -460,13 +469,13 @@ public class GameTestSequence {
         setFailureContext(step);
     }
 
-    private static void throwOriginal(Throwable error) {
+    static Throwable unwrapCompletion(Throwable error) {
         Throwable cause = error;
         while ((cause instanceof CompletionException || cause instanceof java.util.concurrent.ExecutionException)
             && cause.getCause() != null) {
             cause = cause.getCause();
         }
-        GameTestSequence.<RuntimeException>rethrow(cause);
+        return cause;
     }
 
     @SuppressWarnings("unchecked")
@@ -474,10 +483,14 @@ public class GameTestSequence {
         throw (T) error;
     }
 
-    /** Invalidate work owned by this sequence before any asynchronous teardown can delay cleanup */
-    public void onExecutionEnd(Runnable action) {
+    void requireExecuting() {
         if (instance.getStatus()
             .isDone()) throw new IllegalStateException("Test execution has ended");
+    }
+
+    /** Invalidate work owned by this sequence before any asynchronous teardown can delay cleanup */
+    public void onExecutionEnd(Runnable action) {
+        requireExecuting();
         endActions.add(java.util.Objects.requireNonNull(action, "action"));
     }
 
@@ -607,13 +620,11 @@ public class GameTestSequence {
         String sequenceClass = GameTestSequence.class.getName();
         String clientScenarioClass = "com.gtnewhorizons.horizonqa.api.client.ClientScenario";
         for (StackTraceElement frame : trace) {
-            if (!frame.getClassName()
-                .equals(sequenceClass)
-                && !frame.getClassName()
-                    .equals(clientScenarioClass)
-                && !frame.getClassName()
-                    .startsWith(clientScenarioClass + "$")) {
-                return new SourceLocation(frame.getClassName(), frame.getFileName(), frame.getLineNumber());
+            String owner = frame.getClassName();
+            if (!owner.equals(sequenceClass) && !owner.equals(clientScenarioClass)
+                && !owner.startsWith(clientScenarioClass + "$")
+                && !owner.equals(MultiplayerScenario.class.getName())) {
+                return new SourceLocation(owner, frame.getFileName(), frame.getLineNumber());
             }
         }
         return new SourceLocation("unknown", "Unknown Source", -1);

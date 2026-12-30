@@ -1,0 +1,760 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import org.gradle.api.tasks.options.Option
+import org.gradle.cli.CommandLineParser
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption
+import java.nio.file.LinkOption
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.FileVisitResult
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.BasicFileAttributes
+import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
+import java.nio.channels.OverlappingFileLockException
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+// A separate build keeps supervision independent of the target build's task and cache locks
+abstract class RunTests extends DefaultTask {
+    @Input @Option(option = 'tests', description = 'Required Horizon QA test selector')
+    abstract Property<String> getTests()
+    @Internal @Option(option = 'project-root', description = 'Target project directory')
+    abstract Property<String> getProjectRoot()
+    @Input abstract Property<String> getRuntimeTask()
+    @Input abstract Property<Boolean> getClient()
+    @Input @Option(option = 'accept-eula', description = 'Accept the Minecraft EULA for the isolated test server')
+    abstract Property<Boolean> getAcceptEula()
+    @Internal @Option(option = 'report-dir', description = 'New directory for this run')
+    abstract Property<String> getReportDir()
+    @Optional @Input @Option(option = 'retained-runs', description = 'Completed runs to retain per report parent, default 5')
+    abstract Property<String> getRetainedRuns()
+    @Optional @Input @Option(option = 'keep-runtime-files', description = 'Retain the full game directory and classpath to inspect a failure. Tests keep files with helper.artifact(...)')
+    abstract Property<Boolean> getKeepRuntimeFiles()
+    @Input @Option(option = 'timeout-seconds', description = 'Deadline including build preparation')
+    abstract Property<String> getTimeoutSeconds()
+    @Input @Option(option = 'shutdown-seconds', description = 'Grace period after requesting shutdown')
+    abstract Property<String> getShutdownSeconds()
+    @Optional @Input @Option(option = 'horizon-qa-jar', description = 'Horizon QA development JAR override')
+    abstract Property<String> getHorizonQaJar()
+    @Input @Option(option = 'runtime-mod', description = 'Additional production mod JAR for a pack runtime, repeatable')
+    abstract ListProperty<String> getRuntimeMods()
+    @Input @Option(option = 'gradle-argument', description = 'Additional target Gradle argument, repeatable')
+    abstract ListProperty<String> getGradleArguments()
+    @Input @Option(option = 'python', description = 'Python 3.9+ executable for report verification')
+    abstract Property<String> getPythonExecutable()
+    @Internal abstract Property<String> getIsolationScript()
+    @Internal abstract Property<String> getVerificationScript()
+    @Internal abstract Property<String> getJavaHome()
+
+    protected List<String> participants() { [] }
+    protected String participantTask() { null }
+    protected String participantPreparationTask() { null }
+
+    @TaskAction
+    void launch() {
+        if (!tests.get().trim()) throw new GradleException('A nonempty --tests selector is required')
+        if (!client.get() && !acceptEula.get())
+            throw new GradleException('Server tests require --accept-eula after accepting https://www.minecraft.net/eula')
+        List<String> players = participants()
+        String preparationTask = participantPreparationTask()
+        long timeout = positiveSeconds(timeoutSeconds.get())
+        long grace = positiveSeconds(shutdownSeconds.get())
+        double startedAt = System.currentTimeMillis() / 1000.0d
+        File root = new File(projectRoot.get()).canonicalFile
+        Properties storageDefaults = new Properties()
+        File consumerProperties = new File(root, 'gradle.properties')
+        if (consumerProperties.isFile()) consumerProperties.withInputStream { storageDefaults.load(it) }
+        int retained = Integer.parseInt(retainedRuns.getOrElse(storageDefaults.getProperty('horizonQaRetainedRuns', '5')))
+        if (retained < 1) throw new GradleException('retained-runs must be positive')
+        String keepDefault = storageDefaults.getProperty('horizonQaKeepRuntimeFiles', 'false')
+        if (!(keepDefault in ['true', 'false'])) throw new GradleException('horizonQaKeepRuntimeFiles must be true or false')
+        boolean preserveGame = keepRuntimeFiles.getOrElse(Boolean.parseBoolean(keepDefault))
+        String id = UUID.randomUUID().toString()
+        File report = new File(reportDir.getOrElse(new File(root, 'build/horizonqa/' + id).path)).canonicalFile
+        Files.createDirectories(report.parentFile.toPath())
+        Files.createDirectory(report.toPath())
+        File log = new File(report, 'launch.log')
+        File status = new File(report, 'horizonqa-result.json')
+        File preparedReport = preparationTask == null ? null : new File(report, 'prepared-client')
+        Map summary = [exitCode: 2, timedOut: false, forcedTermination: false,
+            reportDir: report.path, gameDir: new File(report, 'game').path, launchId: id,
+            statusFile: status.path, launchLog: log.path]
+        Map<Long, ProcessHandle> owned = [:]
+        Map<String, Process> clients = [:]
+        Map<String, File> clientReports = [:]
+        File coordination = null
+        Process worker = null
+        boolean stopped = false
+        FileChannel preparationChannel = null
+        FileLock preparationLock = null
+        Exception launchFailure = null
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeout)
+        try {
+            Map<String, String> multiplayer = [:]
+            if (!players.isEmpty()) {
+                coordination = Files.createDirectory(new File(report, 'multiplayer').toPath()).toFile()
+                multiplayer['--mcJvmArgs=-Dhorizonqa.multiplayer.dir'] = coordination.path
+                multiplayer['--mcJvmArgs=-Dhorizonqa.multiplayer.players'] = players.join(',')
+                multiplayer['--mcJvmArgs=-Dhorizonqa.multiplayer.client'] = ''
+                File participantReports = Files.createDirectory(new File(report, 'clients').toPath()).toFile()
+                players.each { name ->
+                    Files.createDirectory(new File(coordination, 'player-' + name).toPath())
+                    clientReports[name] = Files.createDirectory(new File(participantReports, 'player-' + name).toPath()).toFile()
+                }
+            }
+            Map<String, String> managedArguments = [
+                '--mcJvmArgs=-Dhorizonqa.mode': 'ci',
+                '--mcJvmArgs=-Dhorizonqa.client': client.get().toString(),
+                '--mcJvmArgs=-Dhorizonqa.world': client.get() ? 'normal' : 'void',
+                '--mcJvmArgs=-Dhorizonqa.autoRun': 'true',
+                '--mcJvmArgs=-Dhorizonqa.stopServer': 'true',
+                '--mcJvmArgs=-Dhorizonqa.tests': tests.get(),
+                '--mcJvmArgs=-Dhorizonqa.reportDir': report.path,
+                '--mcJvmArgs=-Dhorizonqa.reportFile': new File(report, 'TEST-horizonqa.xml').path,
+                '--mcJvmArgs=-Dhorizonqa.statusFile': status.path,
+                '--mcJvmArgs=-Dhorizonqa.launchId': id,
+                '-Dorg.gradle.daemon': 'false'
+            ]
+            managedArguments.putAll(multiplayer)
+            if (client.get() || !players.isEmpty()) managedArguments['--mcJvmArgs=-Dhorizonqa.turbo'] = '1'
+            if (!client.get()) managedArguments['-PhorizonQaAcceptEula'] = 'true'
+            if (horizonQaJar.isPresent()) managedArguments['-PhorizonQaJar'] = horizonQaJar.get()
+            File runtimeModsFile = new File(report, 'runtime-mods.json')
+            runtimeModsFile.setText(JsonOutput.toJson(runtimeMods.get()), 'UTF-8')
+            managedArguments['-PhorizonQaRuntimeModsFile'] = runtimeModsFile.path
+            rejectManagedArguments(gradleArguments.get(), managedArguments + ['-PrunDir': ''], !players.isEmpty())
+            File lockFile = new File(root, '.gradle/horizonqa-client-preparation.lock')
+            Files.createDirectories(lockFile.parentFile.toPath())
+            preparationChannel = FileChannel.open(lockFile.toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+            while (preparationLock == null && System.nanoTime() < deadline) {
+                try { preparationLock = preparationChannel.tryLock() }
+                catch (OverlappingFileLockException ignored) { /* Another task in this JVM owns preparation */ }
+                if (preparationLock == null) Thread.sleep(100)
+            }
+            if (preparationLock == null) {
+                summary.timedOut = true
+                throw new GradleException('Timed out waiting for client build preparation: ' + root)
+            }
+            worker = startRuntime(root, report, runtimeTask.get(), client.get(), managedArguments, null)
+            owned.put(worker.pid(), worker.toHandle())
+            File stop = coordination == null ? null : new File(coordination, 'stop')
+            def running = {
+                if (summary.clientFailure != null || summary.timedOut) return false
+                def disconnected = clients.keySet().find { RunTests.disconnectMarker(coordination, it).isFile() }
+                if (disconnected != null) {
+                    def reason = new JsonSlurper().parse(RunTests.disconnectMarker(coordination, disconnected), 'UTF-8')
+                    summary.clientFailure = disconnected + ' disconnected: ' + reason
+                    return false
+                }
+                if (stop?.isFile()) return false
+                def exited = clients.find { name, process -> !process.isAlive() }
+                if (exited != null) {
+                    summary.clientFailure = exited.key + ' exited before multiplayer shutdown'
+                    return false
+                }
+                return worker.isAlive() && System.nanoTime() < deadline
+            }
+            if (preparedReport != null && waitForSnapshot(report, owned, running)) {
+                Files.createDirectory(preparedReport.toPath())
+                Path descriptor = preparedReport.toPath().resolve('classpath/launch/client.json')
+                def preparationArguments = managedArguments.findAll { name, value -> !name.startsWith('--mcJvmArgs=') }
+                preparationArguments['-PhorizonQaClientLaunchFile'] = descriptor.toString()
+                Process preparation = startRuntime(root, preparedReport, preparationTask, true, preparationArguments, null)
+                owned.put(preparation.pid(), preparation.toHandle())
+                while (preparation.isAlive() && running()) {
+                    collectDescendants(owned)
+                    preparation.waitFor(100, TimeUnit.MILLISECONDS)
+                }
+                if (!preparation.isAlive() && running()) {
+                    if (preparation.exitValue() != 0) {
+                        summary.clientFailure = 'Shared client preparation failed; see ' + new File(preparedReport, 'launch.log')
+                    } else {
+                        preparationLock.release()
+                        preparationLock = null
+                        def plan = PreparedClientLaunch.read(preparedReport.toPath().resolve('game'), descriptor)
+                        Map<String, ProcessBuilder> launches = plan.prepareClients(clientReports, managedArguments, running)
+                        if (launches != null) {
+                            for (String name : players) {
+                                if (!running()) break
+                                Process participant = launches[name].start()
+                                clients[name] = participant
+                                owned.put(participant.pid(), participant.toHandle())
+                            }
+                        }
+                    }
+                }
+            } else if (coordination != null && preparedReport == null) {
+                File previousReport = report
+                for (String name : players) {
+                    if (!waitForSnapshot(previousReport, owned, running)) break
+                    File clientReport = clientReports[name]
+                    Process participant = startRuntime(root, clientReport, participantTask(), true,
+                        participantArguments(managedArguments, clientReport, name), name)
+                    clients[name] = participant
+                    owned.put(participant.pid(), participant.toHandle())
+                    previousReport = clientReport
+                }
+            }
+            while (running()) {
+                collectDescendants(owned)
+                File lastPreparation = players.isEmpty() ? report : clientReports[players.last()]
+                if (preparationLock != null && new File(lastPreparation, 'client-classpath-ready').isFile()) {
+                    preparationLock.release()
+                    preparationLock = null
+                }
+                worker.waitFor(100, TimeUnit.MILLISECONDS)
+            }
+            collectDescendants(owned)
+            if (!worker.isAlive()) summary.processExitCode = worker.exitValue()
+            summary.timedOut = summary.timedOut || (summary.clientFailure == null && !stop?.isFile() && worker.isAlive()
+                && System.nanoTime() >= deadline)
+            if (stop != null) stop.createNewFile()
+            if (summary.timedOut || owned.values().any { it.isAlive() }) {
+                long shutdownDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(grace)
+                if (summary.timedOut) {
+                    if (client.get()) new File(report, 'stop-client').createNewFile()
+                    dumpRuntimeThreads(owned, id, report, javaHome.get())
+                }
+                while (owned.values().any { it.isAlive() } && System.nanoTime() < shutdownDeadline) {
+                    collectDescendants(owned)
+                    Thread.sleep(100)
+                }
+                terminate(owned, summary, 'shutdown')
+            }
+            if (!summary.timedOut && !summary.forcedTermination && summary.clientFailure == null) {
+                Process verification = new ProcessBuilder(pythonExecutable.get(), verificationScript.get(),
+                    report.path, '--tests', tests.get(), '--launch-id', id, '--earliest', Double.toString(startedAt))
+                    .redirectErrorStream(true).redirectOutput(new File(report, 'verification.log')).start()
+                owned.put(verification.pid(), verification.toHandle())
+                if (!verification.waitFor(30, TimeUnit.SECONDS)) {
+                    throw new GradleException('Report verification exceeded 30 seconds: ' + report)
+                }
+                int verifiedExit = verification.exitValue()
+                if (verifiedExit in [0, 1, 2]) {
+                    summary.processExitCode = worker.exitValue()
+                    int expectedWorkerExit = verifiedExit == 0 ? 0 : 1
+                    def failedClient = clients.find { name, process -> process.exitValue() != 0 }
+                    if (failedClient != null) {
+                        summary.clientFailure = failedClient.key + ' exited with code ' + failedClient.value.exitValue()
+                    }
+                    summary.exitCode = summary.processExitCode == expectedWorkerExit && clients.size() == players.size()
+                        && failedClient == null ? verifiedExit : 2
+                }
+            }
+        } catch (Exception failure) {
+            launchFailure = failure
+            summary.exitCode = 2
+            summary.launchError = failure.toString()
+            throw failure
+        } finally {
+            try {
+                try {
+                    terminate(owned, summary, 'cleanup')
+                    stopped = true
+                    if (!preserveGame) {
+                        releaseRunData(report)
+                        clientReports.values().each { releaseRunData(it) }
+                        if (preparedReport != null && preparedReport.isDirectory()) releaseRunData(preparedReport)
+                    }
+                } catch (IOException storageFailure) {
+                    summary.exitCode = 2
+                    summary.storageError = storageFailure.toString()
+                    throw storageFailure
+                } finally {
+                    try {
+                        if (preparationLock != null) preparationLock.release()
+                        if (preparationChannel != null) preparationChannel.close()
+                    } finally {
+                        if (!clients.isEmpty()) {
+                            summary.clientExitCodes = clients.collectEntries { name, process ->
+                                [(name): process.isAlive() ? null : process.exitValue()]
+                            }
+                        }
+                        new File(report, 'launch-result.json').setText(JsonOutput.prettyPrint(JsonOutput.toJson(summary)) + '\n', 'UTF-8')
+                        logger.lifecycle('Test launch result: {}', JsonOutput.toJson(summary))
+                        if (stopped) {
+                            try { retainCompletedRuns(root, report, id, retained) }
+                            catch (IOException storageFailure) {
+                                summary.exitCode = 2
+                                summary.storageError = storageFailure.toString()
+                                new File(report, 'launch-result.json').setText(JsonOutput.prettyPrint(JsonOutput.toJson(summary)) + '\n', 'UTF-8')
+                                throw storageFailure
+                            }
+                        }
+                    }
+                }
+            } catch (Exception cleanupFailure) {
+                if (launchFailure == null) throw cleanupFailure
+                launchFailure.addSuppressed(cleanupFailure)
+            }
+        }
+        if (summary.exitCode != 0) throw new GradleException('Tests exited with ' + summary.exitCode + ', see ' + report)
+    }
+
+    private static boolean waitForSnapshot(File report, Map<Long, ProcessHandle> owned, Closure<Boolean> running) {
+        File ready = new File(report, 'client-classpath-ready')
+        while (running()) {
+            if (ready.isFile()) return true
+            collectDescendants(owned)
+            Thread.sleep(100)
+        }
+        return false
+    }
+
+    private static File disconnectMarker(File coordination, String player) {
+        new File(coordination, 'player-' + player + '/disconnected')
+    }
+
+    protected static Map<String, String> participantArguments(Map<String, String> managed, File report, String name) {
+        managed + [
+            '--mcJvmArgs=-Dhorizonqa.multiplayer.client': name,
+            '--mcJvmArgs=-Dhorizonqa.client': 'false',
+            '--mcJvmArgs=-Dhorizonqa.autoRun': 'false',
+            '--mcJvmArgs=-Dhorizonqa.stopServer': 'false',
+            '--mcJvmArgs=-Dhorizonqa.world': 'normal',
+            '--mcJvmArgs=-Dhorizonqa.reportDir': report.path,
+            '--mcJvmArgs=-Dhorizonqa.reportFile': new File(report, 'TEST-horizonqa.xml').path,
+            '--mcJvmArgs=-Dhorizonqa.statusFile': new File(report, 'horizonqa-result.json').path,
+            '--mcJvmArgs=-Dhorizonqa.launchId': UUID.randomUUID().toString()
+        ]
+    }
+
+    protected Process startRuntime(File root, File report, String task, boolean client, Map<String, String> arguments,
+            String username) {
+        String role = client ? 'Client' : 'Server'
+        List<String> command = [executable(javaHome.get(), 'java'), '-cp',
+            new File(root, 'gradle/wrapper/gradle-wrapper.jar').path,
+            'org.gradle.wrapper.GradleWrapperMain', task, '--no-daemon', '--console=plain',
+            '--init-script', isolationScript.get(),
+            "-PhorizonQa${role}Task=${task}".toString(),
+            "-PhorizonQa${role}ReportDir=${report.path}".toString(),
+            "-PrunDir=${new File(report, 'game').path}".toString()]
+        if (client) command.addAll(['--mcArgs=--width', '--mcArgs=1280', '--mcArgs=--height', '--mcArgs=720'])
+        if (username != null) command.add("--username=${username}".toString())
+        arguments.each { name, value -> command.add("${name}=${value}".toString()) }
+        command.addAll(gradleArguments.get())
+        return new ProcessBuilder(command).directory(root).redirectErrorStream(true)
+            .redirectOutput(new File(report, 'launch.log')).start()
+    }
+
+    protected void releaseRunData(File report) {
+        ['logs', 'crash-reports'].each { name ->
+            File source = new File(report, 'game/' + name)
+            if (Files.isDirectory(source.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                Path destination = new File(report, 'diagnostics/' + name).toPath()
+                Files.walkFileTree(source.toPath(), new SimpleFileVisitor<Path>() {
+                    @Override
+                    FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) {
+                        Files.createDirectories(destination.resolve(source.toPath().relativize(directory)))
+                        return FileVisitResult.CONTINUE
+                    }
+
+                    @Override
+                    FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                        if (attributes.isRegularFile()) Files.copy(file,
+                            destination.resolve(source.toPath().relativize(file)), StandardCopyOption.REPLACE_EXISTING)
+                        return FileVisitResult.CONTINUE
+                    }
+                })
+            }
+        }
+        deleteRunChild(report, new File(report, 'game'))
+        deleteRunChild(report, new File(report, 'classpath'))
+    }
+
+    protected void retainCompletedRuns(File root, File report, String id, int retained) {
+        File parent = report.parentFile.canonicalFile
+        File pending = new File(report, '.horizonqa-run.pending')
+        pending.setText(JsonOutput.toJson([version: 1, projectRoot: root.path, reportDir: report.path,
+            launchId: id, completedAt: System.currentTimeMillis()]), 'UTF-8')
+        Files.move(pending.toPath(), new File(report, '.horizonqa-run.json').toPath(), StandardCopyOption.ATOMIC_MOVE)
+        File lock = new File(parent, '.horizonqa-retention.lock')
+        FileChannel.open(lock.toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE).withCloseable { channel ->
+            FileLock acquired
+            try { acquired = channel.tryLock() }
+            catch (OverlappingFileLockException ignored) { return }
+            // A concurrent collector handles completed runs, otherwise the next invocation collects them
+            if (acquired == null) return
+            try {
+                List candidates = []
+                parent.listFiles().each { candidate ->
+                    if (!Files.isDirectory(candidate.toPath(), LinkOption.NOFOLLOW_LINKS)) return
+                    File marker = new File(candidate, '.horizonqa-run.json')
+                    File resultFile = new File(candidate, 'launch-result.json')
+                    if (!Files.isRegularFile(marker.toPath(), LinkOption.NOFOLLOW_LINKS) ||
+                        !Files.isRegularFile(resultFile.toPath(), LinkOption.NOFOLLOW_LINKS)) return
+                    def metadata
+                    def result
+                    try {
+                        metadata = new JsonSlurper().parse(marker, 'UTF-8')
+                        result = new JsonSlurper().parse(resultFile, 'UTF-8')
+                    } catch (Exception invalid) {
+                        logger.warn('Skipping unreadable run metadata: {}', candidate)
+                        return
+                    }
+                    if (metadata instanceof Map && result instanceof Map &&
+                        metadata.version == 1 && metadata.projectRoot == root.path &&
+                        metadata.reportDir == candidate.canonicalPath && metadata.launchId == result.launchId &&
+                        metadata.completedAt instanceof Number) candidates.add([directory: candidate, metadata: metadata])
+                }
+                candidates.sort { a, b -> b.metadata.completedAt <=> a.metadata.completedAt }
+                    .drop(retained).each { expired ->
+                        if (expired.directory.canonicalFile != report) {
+                            RunTests.deleteRunChild(parent, expired.directory)
+                            logger.lifecycle('Removed expired test run: {}', expired.directory)
+                        }
+                    }
+            } finally {
+                acquired.release()
+            }
+        }
+    }
+
+    private static void deleteRunChild(File parent, File child) {
+        Path path = child.toPath().toAbsolutePath().normalize()
+        if (path.parent != parent.toPath().toAbsolutePath().normalize())
+            throw new IOException('Refusing cleanup outside owned directory: ' + path)
+        if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return
+        // walkFileTree does not follow symbolic links, including a link at the root
+        Files.walkFileTree(path, new SimpleFileVisitor<Path>() {
+            @Override
+            FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                Files.delete(file)
+                return FileVisitResult.CONTINUE
+            }
+
+            @Override
+            FileVisitResult postVisitDirectory(Path directory, IOException error) {
+                if (error != null) throw error
+                Files.delete(directory)
+                return FileVisitResult.CONTINUE
+            }
+        })
+    }
+
+    private static void rejectManagedArguments(List<String> arguments, Map<String, String> managed, boolean multiplayer) {
+        CommandLineParser parser = new CommandLineParser().allowUnknownOptions().allowMixedSubcommandsAndOptions()
+        parser.option('mcJvmArgs').hasArguments()
+        parser.option('mcArgs').hasArguments()
+        parser.option('P', 'project-prop').hasArguments()
+        parser.option('D', 'system-prop').hasArguments()
+        parser.option('daemon')
+        parser.option('username').hasArgument()
+        def parsed = parser.parse(arguments)
+        if (parsed.hasOption('daemon')) throw new GradleException('The supervised build must use --no-daemon')
+        if (multiplayer && (parsed.hasOption('username')
+            || parsed.option('mcArgs').values.any { it.split('=', 2)[0] == '--username' })) {
+            throw new GradleException('The multiplayer launcher manages --username')
+        }
+        parsed.option('mcJvmArgs').values.each { argument ->
+            String name = '--mcJvmArgs=' + argument.split('=', 2)[0]
+            if (managed.containsKey(name)) throw new GradleException('The launcher manages ' + name)
+        }
+        parsed.option('P').values.each { argument ->
+            String name = '-P' + argument.split('=', 2)[0]
+            if (managed.containsKey(name) || name in ['-PhorizonQaClientTask', '-PhorizonQaClientReportDir',
+                '-PhorizonQaClientLaunchFile',
+                '-PhorizonQaServerTask', '-PhorizonQaServerReportDir', '-PhorizonQaAcceptEula'])
+                throw new GradleException('The launcher manages ' + name)
+        }
+        parsed.option('D').values.each { argument ->
+            String[] property = argument.split('=', 2)
+            String name = '-D' + property[0]
+            if (managed.containsKey('--mcJvmArgs=' + name))
+                throw new GradleException('The launcher manages ' + name)
+            if (managed.containsKey(name) && (property.length != 2 || property[1] != managed[name]))
+                throw new GradleException('The launcher manages ' + name)
+        }
+        // RFG derives gameDir from the isolation script's working directory
+        if (parsed.option('mcArgs').values.any { it.split('=', 2)[0] == '--gameDir' })
+            throw new GradleException('The launcher manages --gameDir')
+    }
+
+    private static long positiveSeconds(String value) {
+        long seconds = Long.parseLong(value)
+        if (seconds <= 0 || seconds > 86400) throw new GradleException('Timeout must be between 1 and 86400 seconds')
+        return seconds
+    }
+
+    private static String executable(String home, String name) {
+        return new File(home, 'bin/' + name + (System.getProperty('os.name').startsWith('Windows') ? '.exe' : '')).path
+    }
+
+    private static void collectDescendants(Map<Long, ProcessHandle> owned) {
+        // Windows can retain a child's parent PID after that PID has been reused
+        List<ProcessHandle> parents = new ArrayList<>(owned.values())
+        for (int i = 0; i < parents.size(); i++) {
+            ProcessHandle parent = parents[i]
+            def parentStart = parent.info().startInstant()
+            if (parentStart.isEmpty() || !parent.isAlive()) continue
+            List<ProcessHandle> children
+            parent.children().withCloseable { stream -> children = stream.toList() }
+            if (!parent.isAlive() || parent.info().startInstant() != parentStart) continue
+            for (ProcessHandle child : children) {
+                def info = child.info()
+                def childStart = info.startInstant()
+                if (childStart.isEmpty() || childStart.get().isBefore(parentStart.get()) || !child.isAlive()) continue
+                // A Windows console host is managed by the OS and may outlive the game JVM
+                if (System.getProperty('os.name').startsWith('Windows')
+                        && info.command().map { new File(it).name.equalsIgnoreCase('conhost.exe') }.orElse(false)) continue
+                if (!parent.equals(child.parent().orElse(null))) continue
+                if (!child.equals(owned.put(child.pid(), child))) parents.add(child)
+            }
+        }
+    }
+
+    private static void dumpRuntimeThreads(Map<Long, ProcessHandle> owned, String id, File report, String home) {
+        String marker = '-Dhorizonqa.launchId=' + id
+        def clients = owned.values().findAll { handle ->
+            handle.isAlive() && Arrays.asList(handle.info().arguments().orElse(new String[0])).contains(marker)
+        }
+        if (clients.size() != 1) {
+            new File(report, 'threads-error.txt').setText(
+                'Thread dump skipped: available JVM process metadata did not identify exactly one owned client.\n', 'UTF-8')
+            return
+        }
+        File jcmd = new File(executable(home, 'jcmd'))
+        if (!jcmd.isFile()) {
+            new File(report, 'threads-error.txt').setText('Thread dump skipped: host JDK has no jcmd executable.\n', 'UTF-8')
+            return
+        }
+        Process dump = null
+        try {
+            dump = new ProcessBuilder(jcmd.path, Long.toString(clients[0].pid()), 'Thread.print')
+                .redirectOutput(new File(report, 'threads.txt'))
+                .redirectError(new File(report, 'threads-error.txt')).start()
+            if (!dump.waitFor(5, TimeUnit.SECONDS)) dump.destroyForcibly()
+        } catch (IOException failure) {
+            new File(report, 'threads-error.txt').append(failure.toString() + '\n', 'UTF-8')
+        } finally {
+            if (dump != null && dump.isAlive()) {
+                dump.destroyForcibly()
+                dump.waitFor(5, TimeUnit.SECONDS)
+            }
+        }
+    }
+
+    private static void terminate(Map<Long, ProcessHandle> owned, Map summary, String phase) {
+        collectDescendants(owned)
+        def alive = owned.values().findAll { it.isAlive() }.reverse()
+        alive.each { handle ->
+            def info = handle.info()
+            def parent = handle.parent().map { it.pid() }.orElse(null)
+            if (info.startInstant().isPresent() && handle.isAlive() && handle.destroyForcibly()) {
+                summary.forcedTermination = true
+                summary.exitCode = 2
+                if (summary.forcedProcesses == null) summary.forcedProcesses = []
+                summary.forcedProcesses.add([pid: handle.pid(), parentPid: parent, phase: phase,
+                    executable: info.command().map { new File(it).name }.orElse(null),
+                    startedAt: info.startInstant().map { it.toString() }.orElse(null)])
+            }
+        }
+        alive.each { handle ->
+            try { handle.onExit().get(5, TimeUnit.SECONDS) }
+            catch (java.util.concurrent.TimeoutException ignored) {
+                summary.exitCode = 2
+                throw new GradleException('Owned process did not terminate: ' + handle.pid())
+            }
+        }
+    }
+}
+
+class PreparedClientLaunch {
+    private final Path game
+    private final String javaExecutable
+    private final List<String> jvmArguments
+    private final List<String> javaEntry
+    private final List<String> gameArguments
+
+    static PreparedClientLaunch read(Path game, Path descriptor) {
+        if (!Files.isRegularFile(descriptor))
+            throw new GradleException('Client preparation did not write ' + descriptor)
+        def plan = new JsonSlurper().parse(descriptor.toFile(), 'UTF-8')
+        if (!(plan instanceof Map) || !(plan.javaExecutable instanceof String) ||
+                !(plan.mainClass instanceof String) || !plan.mainClass ||
+                ![plan.classpath, plan.jvmArgs, plan.args].every { list ->
+                    list instanceof List && list.every { it instanceof String }
+                }) {
+            throw new GradleException('Invalid prepared client descriptor: ' + descriptor)
+        }
+        new PreparedClientLaunch(game, descriptor.parent, plan)
+    }
+
+    private PreparedClientLaunch(Path game, Path launchFiles, Map plan) {
+        this.game = game
+        javaExecutable = plan.javaExecutable
+        gameArguments = plan.args
+        Path java = Path.of(javaExecutable)
+        if (!java.isAbsolute() || !Files.isRegularFile(java))
+            throw new GradleException('Prepared client Java executable does not exist: ' + java)
+        if (!plan.classpath || !plan.classpath.every { Path.of(it).normalize().startsWith(launchFiles) })
+            throw new GradleException('Prepared client classpath must be inside ' + launchFiles)
+        if (replaceValue(gameArguments, '--accessToken', '0') != '0')
+            throw new GradleException('Prepared clients require offline Minecraft identities')
+        jvmArguments = plan.jvmArgs
+        javaEntry = ['-cp', plan.classpath.join(File.pathSeparator), plan.mainClass]
+    }
+
+    Map<String, ProcessBuilder> prepareClients(Map<String, File> reports, Map<String, String> managed, Closure<Boolean> running) {
+        def pool = Executors.newFixedThreadPool(reports.size())
+        try {
+            List<Callable<ProcessBuilder>> copies = reports.collect { name, report ->
+                { buildLaunch(report, name, RunTests.participantArguments(managed, report, name)) } as Callable<ProcessBuilder>
+            }
+            def results = copies.collect { pool.submit((Callable) it) }
+            while (results.any { !it.isDone() }) {
+                if (!running()) return null
+                Thread.sleep(100)
+            }
+            if (!running()) return null
+            Map<String, ProcessBuilder> launches = [:]
+            reports.keySet().eachWithIndex { name, index -> launches[name] = results[index].get() }
+            return launches
+        } catch (ExecutionException failure) {
+            throw new GradleException('Could not create isolated prepared clients', failure.cause)
+        } finally {
+            pool.shutdownNow()
+            // Finish any in-progress file copy before the supervisor removes the run directories
+            pool.awaitTermination(Long.MAX_VALUE, TimeUnit.NANOSECONDS)
+        }
+    }
+
+    private ProcessBuilder buildLaunch(File report, String name, Map<String, String> properties) {
+        Path instance = report.toPath().resolve('game')
+        copyGame(instance)
+        List<String> args = new ArrayList<>(gameArguments)
+        replaceValue(args, '--gameDir', instance.toString())
+        replaceValue(args, '--username', name)
+        replaceValue(args, '--uuid', UUID.nameUUIDFromBytes(('OfflinePlayer:' + name).getBytes('UTF-8')).toString())
+        String prefix = '--mcJvmArgs='
+        List<String> session = properties.findResults { key, value ->
+            key.startsWith(prefix) ? key.substring(prefix.length()) + '=' + value : null
+        }
+        Path argFile = report.toPath().resolve('client.args')
+        Files.write(argFile, (jvmArguments + session + javaEntry + args).collect { quoteJavaArgument(it) })
+        return new ProcessBuilder(javaExecutable, '@' + argFile)
+            .directory(instance.toFile()).redirectErrorStream(true)
+            .redirectOutput(new File(report, 'launch.log'))
+    }
+
+    private void copyGame(Path instance) {
+        Path source = game
+        Files.walkFileTree(source, new SimpleFileVisitor<Path>() {
+            @Override
+            FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) {
+                Files.createDirectory(instance.resolve(source.relativize(directory)))
+                return FileVisitResult.CONTINUE
+            }
+
+            @Override
+            FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                if (Thread.currentThread().isInterrupted()) return FileVisitResult.TERMINATE
+                if (!attributes.isRegularFile())
+                    throw new IOException('Prepared game contains a non-regular file: ' + file)
+                Files.copy(file, instance.resolve(source.relativize(file)))
+                return FileVisitResult.CONTINUE
+            }
+        })
+    }
+
+    private static String replaceValue(List<String> args, String key, String value) {
+        int index = args.indexOf(key)
+        if (index < 0 || index == args.size() - 1 || index != args.lastIndexOf(key))
+            throw new GradleException('Expected one ' + key + ' argument in the prepared client descriptor')
+        return args.set(index + 1, value)
+    }
+
+    private static String quoteJavaArgument(String value) {
+        '"' + value.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n')
+            .replace('\r', '\\r').replace('\t', '\\t').replace('\f', '\\f') + '"'
+    }
+}
+
+abstract class RunClientTests extends RunTests {
+    @Override
+    @Option(option = 'client-task', description = 'Target RFG client task')
+    abstract Property<String> getRuntimeTask()
+}
+
+abstract class RunServerTests extends RunTests {
+    @Override
+    @Option(option = 'server-task', description = 'Target RFG dedicated-server task')
+    abstract Property<String> getRuntimeTask()
+}
+
+abstract class RunMultiplayerTests extends RunTests {
+    @Override
+    @Option(option = 'server-task', description = 'Target RFG dedicated server task')
+    abstract Property<String> getRuntimeTask()
+    @Optional @Input @Option(option = 'client-task', description = 'Target RFG task for each participant')
+    abstract Property<String> getPlayerTask()
+    @Optional @Input @Option(option = 'prepare-client-task', description = 'Target task that exports a reusable client launch')
+    abstract Property<String> getPrepareClientTask()
+    @Input @Option(option = 'players', description = 'Comma-separated client usernames, default Alice,Bob')
+    abstract Property<String> getPlayerNames()
+
+    @Override
+    protected String participantTask() { playerTask.getOrElse(':examples:runClient') }
+
+    @Override
+    protected String participantPreparationTask() {
+        if (prepareClientTask.isPresent() && playerTask.isPresent())
+            throw new GradleException('Choose either --prepare-client-task or --client-task')
+        prepareClientTask.orNull
+    }
+
+    @Override
+    protected List<String> participants() {
+        List<String> names = playerNames.get().split(',', -1).collect { it.trim() }
+        if (names.any { !(it ==~ /[A-Za-z0-9_]{1,16}/) } ||
+            names.collect { it.toLowerCase(Locale.ROOT) }.toSet().size() != names.size()) {
+            throw new GradleException('Multiplayer requires distinct Minecraft usernames')
+        }
+        return names
+    }
+}
+
+tasks.withType(RunTests).configureEach {
+    group = 'verification'
+    description = 'Run an isolated Minecraft test runtime with a bounded process lifetime'
+    tests.convention(providers.gradleProperty('horizonQaTests'))
+    projectRoot.convention(providers.gradleProperty('horizonQaProjectRoot').orElse(layout.projectDirectory.dir('../..').asFile.absolutePath))
+    acceptEula.convention(false)
+    retainedRuns.convention(providers.gradleProperty('horizonQaRetainedRuns'))
+    keepRuntimeFiles.convention(providers.gradleProperty('horizonQaKeepRuntimeFiles').map {
+        if (!(it in ['true', 'false'])) throw new GradleException('horizonQaKeepRuntimeFiles must be true or false')
+        Boolean.parseBoolean(it)
+    })
+    timeoutSeconds.convention(providers.gradleProperty('horizonQaTimeoutSeconds').orElse('600'))
+    shutdownSeconds.convention(providers.gradleProperty('horizonQaShutdownSeconds').orElse('20'))
+    horizonQaJar.convention(providers.gradleProperty('horizonQaJar'))
+    gradleArguments.convention([])
+    runtimeMods.convention([])
+    pythonExecutable.convention(providers.gradleProperty('horizonQaPython')
+        .orElse(System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'))
+    isolationScript.set(layout.projectDirectory.file('../client-test-isolation.init.gradle').asFile.absolutePath)
+    verificationScript.set(layout.projectDirectory.file('../../tools/verify-client-reports.py').asFile.absolutePath)
+    javaHome.set(System.getProperty('java.home'))
+}
+
+tasks.register('runClientTests', RunClientTests) {
+    client.set(true)
+    runtimeTask.convention(providers.gradleProperty('horizonQaClientTask').orElse(':examples:runClient'))
+    reportDir.convention(providers.gradleProperty('horizonQaClientReportDir'))
+}
+
+tasks.register('runServerTests', RunServerTests) {
+    client.set(false)
+    runtimeTask.convention(providers.gradleProperty('horizonQaServerTask').orElse(':examples:runServer'))
+    reportDir.convention(providers.gradleProperty('horizonQaServerReportDir'))
+}
+
+tasks.register('runMultiplayerTests', RunMultiplayerTests) {
+    client.set(false)
+    runtimeTask.convention(':examples:runServer')
+    playerNames.convention('Alice,Bob')
+}

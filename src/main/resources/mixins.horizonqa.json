@@ -5,6 +5,6 @@
   "refmap": "mixins.horizonqa.refmap.json",
   "compatibilityLevel": "JAVA_8",
   "mixins": ["MixinFMLCommonHandler", "MixinItemStack", "MixinMinecraftServer"],
-  "server": ["MixinDedicatedServer", "MixinNetHandlerPlayServer"],
-  "client": ["MixinMinecraft", "MixinEntityRenderer", "MixinGameSettings"]
+  "server": ["MixinDedicatedServer", "NetworkSystemAccessor", "MixinNetHandlerPlayServer"],
+  "client": ["MixinMinecraft", "MixinEntityRenderer", "MixinGameSettings", "GuiDisconnectedAccessor"]
 }

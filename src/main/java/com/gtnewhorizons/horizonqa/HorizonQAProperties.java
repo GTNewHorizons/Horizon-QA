@@ -8,11 +8,13 @@ import java.util.List;
 import java.util.Properties;
 
 import com.github.bsideup.jabel.Desugar;
+import com.gtnewhorizons.horizonqa.internal.MultiplayerFiles;
 
 public final class HorizonQAProperties {
 
     public static final String MODE_PROPERTY = "horizonqa.mode";
     public static final String CLIENT_PROPERTY = "horizonqa.client";
+    public static final String MANUAL_SESSION_PROPERTY = "horizonqa.manualSession";
     public static final String CLIENT_SOUND_PROPERTY = "horizonqa.client.sound";
     public static final String WORLD_PROPERTY = "horizonqa.world";
     public static final String AUTO_RUN_PROPERTY = "horizonqa.autoRun";
@@ -37,13 +39,30 @@ public final class HorizonQAProperties {
     public static final int MAX_TURBO_MULTIPLIER = 100;
     private static final GridOrigin DEFAULT_GRID_ORIGIN = new GridOrigin(0, 64, 0);
 
+    /** Identifies reports from the same supervised game process, or null for a direct launch */
+    public static final String LAUNCH_ID = System.getProperty("horizonqa.launchId");
+
     private static final ParsedProperties PARSED = parse();
 
     private HorizonQAProperties() {}
 
-    /** Explicit opt-in for automated tests in an isolated integrated client */
+    /** Enables an isolated integrated client for automated tests or a selected manual laboratory. */
     public static boolean clientTestsEnabled() {
-        return PARSED.clientTests();
+        return PARSED.clientTests() || !manualSessionId().isEmpty();
+    }
+
+    /** Enables automated input isolation and cursor control in test clients. */
+    public static boolean clientAutomationEnabled() {
+        return MultiplayerFiles.client() || clientTestsEnabled() && manualSessionId().isEmpty();
+    }
+
+    /** Explicit laboratory selector, using the same namespace:Holder.method identity as test discovery. */
+    public static String manualSessionId() {
+        return manualSessionId(System.getProperty(MANUAL_SESSION_PROPERTY));
+    }
+
+    private static String manualSessionId(String raw) {
+        return raw == null ? "" : raw.trim();
     }
 
     /** Enables configured sound levels in otherwise silent automated client sessions without changing saved options */
@@ -229,6 +248,18 @@ public final class HorizonQAProperties {
         return resolveReportFile(parsed, workingDirectory, parsed.reportFile(), DEFAULT_JUNIT_REPORT);
     }
 
+    /** Directory for files written by one test, next to the JUnit report */
+    public static File artifactDirectory(String testId) {
+        return artifactDirectory(junitReportFile(), testId);
+    }
+
+    static File artifactDirectory(File junitReport, String testId) {
+        return new File(
+            junitReport.getAbsoluteFile()
+                .getParentFile(),
+            "artifacts/" + testId.replaceAll("[^a-zA-Z0-9._-]", "_"));
+    }
+
     public static File statusReportFile() {
         return statusReportFile(PARSED, new File(System.getProperty("user.dir", ".")));
     }
@@ -324,7 +355,9 @@ public final class HorizonQAProperties {
         }
 
         String rawWorld = properties.getProperty(WORLD_PROPERTY);
-        WorldPolicy defaultWorld = mode.mode() == Mode.CI && !client.value() ? WorldPolicy.VOID : WorldPolicy.NORMAL;
+        boolean integrated = client.value()
+            || !manualSessionId(properties.getProperty(MANUAL_SESSION_PROPERTY)).isEmpty();
+        WorldPolicy defaultWorld = mode.mode() == Mode.CI && !integrated ? WorldPolicy.VOID : WorldPolicy.NORMAL;
         WorldPolicyParseResult world = parseWorldPolicy(rawWorld, defaultWorld);
         if (world.issue() != null) {
             issues.add(world.issue());

@@ -1,5 +1,6 @@
 package com.gtnewhorizons.horizonqa.structure;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -88,6 +89,66 @@ public class HybridStructureLoaderTest {
         assertTrue(
             error.getMessage()
                 .contains("unreadable_tiles.nbt"));
+    }
+
+    @Test
+    public void exportedSnbtKeepsBareKeysAndEscapedQuotes() throws Exception {
+        NBTTagCompound tag = HybridStructureLoader.load("horizonqatest:exported_keys")
+            .getTileEntity(0, 0, 0)
+            .getCompoundTag("tag");
+        assertEquals("empty key", tag.getString(""));
+        assertEquals(7, tag.getInteger("\"a\\\"b\""));
+        assertEquals(42, tag.getInteger("\"slot [0]\""));
+        assertEquals(10, tag.getInteger("\u00a0HorizonQAItemId"));
+        assertEquals(1, tag.getByte("Silk Touch"));
+        assertEquals("path\\\" end", tag.getString("Text"));
+        assertArrayEquals(new int[] { 1, 2, -3 }, tag.getIntArray("Values"));
+    }
+
+    @Test
+    public void snbtRejectsUnbalancedKeyQuotesAndNonBreakingSpaceBeforeEntities() {
+        TemplateException unbalanced = assertThrows(
+            TemplateException.class,
+            () -> HybridStructureLoader.load("horizonqatest:unbalanced_snbt_key"));
+        assertTrue(
+            unbalanced.getMessage()
+                .contains("Unbalanced quotation"));
+        TemplateException space = assertThrows(
+            TemplateException.class,
+            () -> HybridStructureLoader.load("horizonqatest:nbsp_entities"));
+        assertTrue(
+            space.getMessage()
+                .contains("'entities' must be a list"));
+    }
+
+    @Test
+    public void whitespaceAfterTrailingCompoundCommaFailsToLoad() {
+        TemplateException error = assertThrows(
+            TemplateException.class,
+            () -> HybridStructureLoader.load("horizonqatest:trailing_comma"));
+        assertTrue(
+            error.getMessage()
+                .contains("Unable to locate name/value separator"));
+    }
+
+    @Test
+    public void colonInQuotedSnbtListElementFailsToLoad() {
+        TemplateException error = assertThrows(
+            TemplateException.class,
+            () -> HybridStructureLoader.load("horizonqatest:colon_in_list"));
+        assertTrue(
+            error.getMessage()
+                .contains("Unbalanced quotation"));
+    }
+
+    @Test
+    public void quotedSnbtKeysDoNotSupplyTileCoordinates() {
+        TemplateException error = assertThrows(
+            TemplateException.class,
+            () -> HybridStructureLoader.load("horizonqatest:quoted_coordinates"));
+        assertTrue(
+            error.getMessage()
+                .contains("must contain x, y, and z"));
     }
 
     @Test

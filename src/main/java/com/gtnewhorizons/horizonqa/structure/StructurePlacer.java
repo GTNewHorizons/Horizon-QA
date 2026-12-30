@@ -16,6 +16,8 @@ import net.minecraftforge.common.util.ForgeDirection;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.gtnewhorizons.horizonqa.internal.FixtureEntities;
+
 public final class StructurePlacer {
 
     private static final Logger LOG = LogManager.getLogger("GameTest");
@@ -296,7 +298,7 @@ public final class StructurePlacer {
             entity.dimension = world.provider.dimensionId;
 
             try {
-                if (!world.spawnEntityInWorld(entity)) {
+                if (!FixtureEntities.spawn(world, entity)) {
                     handleTemplateError(
                         strict,
                         "World refused to spawn entity '" + entityId

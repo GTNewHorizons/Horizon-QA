@@ -1,5 +1,7 @@
 package com.gtnewhorizons.horizonqa.api.gt.adapter;
 
+import java.util.function.Consumer;
+
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.world.chunk.Chunk;
 
@@ -9,6 +11,8 @@ import com.gtnewhorizons.horizonqa.api.event.state.RecipeStateSnapshot;
 
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.util.shutdown.ShutDownReason;
+import gregtech.api.util.shutdown.ShutDownReasonRegistry;
 
 /** GT-version-specific operations used by GTNH gametest helpers. */
 @SuppressWarnings("unused")
@@ -59,6 +63,41 @@ public interface GTAdapter {
 
     /** Total number of recipes completed since the machine was placed. */
     long getRecipesDone(IMetaTileEntity mte);
+
+    /**
+     * Shutdown reason for a failed recipe or startup, or {@code null} if there was no failure.
+     * Pass the completion count from the last active observation, or from before startup. Drillers can stop with
+     * {@code NONE} on the same tick they complete their last cycle.
+     */
+    default ShutDownReason getRecipeShutdownReason(IMetaTileEntity mte, long previousRecipesDone) {
+        IGregTechTileEntity tile = mte.getBaseMetaTileEntity();
+        if (!tile.wasShutdown()) return null;
+        var reason = tile.getLastShutDownReason();
+        if (reason == ShutDownReasonRegistry.NONE && getRecipesDone(mte) > previousRecipesDone) return null;
+        return reason;
+    }
+
+    /**
+     * Visits the controllers whose recipes this tile can advance. Called immediately before and after the
+     * tile update so a plant can report its current set of linked units.
+     */
+    default void forEachRecipeController(IGregTechTileEntity tile, Consumer<IMetaTileEntity> observer) {
+        IMetaTileEntity controller = tile.getMetaTileEntity();
+        if (controller != null) observer.accept(controller);
+    }
+
+    /**
+     * Whether the next update is due to complete this cycle. Check immediately before the update that
+     * advances the controller. A linked unit follows its plant's progress, which can differ from its own.
+     */
+    default boolean isFinalRecipeTick(IMetaTileEntity controller) {
+        return isActive(controller) && getProgressTime(controller) >= getMaxProgressTime(controller) - 1;
+    }
+
+    /** Check for a counted completion or the final update of an uncounted cycle after ruling out shutdown. */
+    default boolean reachedRecipeEnd(IMetaTileEntity mte, long previousRecipesDone, boolean finalUpdate) {
+        return finalUpdate || getRecipesDone(mte) > previousRecipesDone;
+    }
 
     /**
      * The parallel count used during the last recipe check. Returns 0 when no recipe has been processed yet.

@@ -1,0 +1,13 @@
+{
+  "size": [5, 2, 3],
+  "format_version": 1,
+  "palette": {
+    "S": {"name": "minecraft:stone", "meta": 0},
+    "C": {"name": "minecraft:chest", "meta": 2}
+  },
+  "layers": [
+    ["SSSSS", "SSSSS", "SSSSS"],
+    [".....", "..C..", "....."]
+  ],
+  "annotations": {"labels": {"chest": [2, 1, 1]}}
+}

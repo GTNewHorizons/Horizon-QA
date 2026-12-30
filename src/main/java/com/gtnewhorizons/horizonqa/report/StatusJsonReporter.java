@@ -2,22 +2,26 @@ package com.gtnewhorizons.horizonqa.report;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Locale;
 
 import org.apache.commons.lang3.text.translate.JavaUnicodeEscaper;
 
+import com.google.common.io.Resources;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.gtnewhorizons.horizonqa.HorizonQAProperties;
+import com.gtnewhorizons.horizonqa.api.FailureDiagnostic;
+import com.gtnewhorizons.horizonqa.api.TestPos;
 
 public final class StatusJsonReporter {
 
-    private static final int SCHEMA_VERSION = 5;
+    private static final int SCHEMA_VERSION = readSchemaVersion();
     private static final Gson GSON = new GsonBuilder().serializeNulls()
         .disableHtmlEscaping()
         .setPrettyPrinting()
@@ -25,6 +29,19 @@ public final class StatusJsonReporter {
     private static final JavaUnicodeEscaper ASCII = JavaUnicodeEscaper.outsideOf(0, 0x7e);
 
     private StatusJsonReporter() {}
+
+    private static int readSchemaVersion() {
+        try {
+            return Integer.parseInt(
+                Resources
+                    .toString(
+                        Resources.getResource(StatusJsonReporter.class, "/META-INF/horizonqa/status-schema"),
+                        StandardCharsets.UTF_8)
+                    .trim());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
 
     public static void write(RunResult result, File outputFile) throws IOException {
         AtomicReportWriter.write(
@@ -35,6 +52,7 @@ public final class StatusJsonReporter {
     static String toJson(RunResult result, File outputFile) {
         JsonObject out = new JsonObject();
         out.addProperty("schemaVersion", SCHEMA_VERSION);
+        if (HorizonQAProperties.LAUNCH_ID != null) out.addProperty("launchId", HorizonQAProperties.LAUNCH_ID);
         out.addProperty("status", result.status());
         out.addProperty("exitCode", result.exitCode());
         out.add("configuration", configuration(result));
@@ -198,6 +216,49 @@ public final class StatusJsonReporter {
         out.addProperty("message", resultCase.failureMessage());
         out.addProperty("type", resultCase.failureType());
         addText(out, "stackTrace", resultCase.failureTrace());
+        if (resultCase.diagnostic() != null) out.add("diagnostic", diagnostic(resultCase));
+        return out;
+    }
+
+    private static JsonObject diagnostic(CaseResult resultCase) {
+        FailureDiagnostic diagnostic = resultCase.diagnostic();
+        FailureDiagnostic.Details details = diagnostic.details();
+        JsonObject out = new JsonObject();
+        out.addProperty("code", details.code());
+        TestPos pos = diagnostic.position();
+        JsonObject position = new JsonObject();
+        position.addProperty("x", pos.x());
+        position.addProperty("y", pos.y());
+        position.addProperty("z", pos.z());
+        out.add("position", position);
+        if (details instanceof FailureDiagnostic.ItemCountMismatch count) {
+            addText(out, "target", count.target());
+            addText(out, "item", count.item());
+            out.addProperty("metadata", count.metadata());
+            out.addProperty("expected", count.expected());
+            out.addProperty("actual", count.actual());
+        } else if (details instanceof FailureDiagnostic.MachineTimeout timeout) {
+            out.addProperty("started", timeout.started());
+            out.addProperty("elapsedTicks", timeout.elapsedTicks());
+            if (timeout.progressTicks() != null) out.addProperty("progressTicks", timeout.progressTicks());
+            if (timeout.durationTicks() != null) out.addProperty("durationTicks", timeout.durationTicks());
+        }
+        if (resultCase.failed() || resultCase.timedOut()) {
+            for (StepResult step : resultCase.steps()) {
+                if ("FAILED".equals(step.status())) {
+                    out.addProperty("stepIndex", step.index());
+                    break;
+                }
+            }
+        }
+        JsonArray events = new JsonArray();
+        for (FailureDiagnostic.Event event : diagnostic.recentEvents()) {
+            JsonObject entry = new JsonObject();
+            entry.addProperty("type", event.type());
+            entry.addProperty("tick", event.tick());
+            events.add(entry);
+        }
+        if (events.size() > 0) out.add("recentEvents", events);
         return out;
     }
 

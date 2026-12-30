@@ -50,16 +50,19 @@ public final class ClientSession {
     private Throwable cleanupError;
     private Error fatalCleanupError;
 
-    public ClientSession(GameTestHelper helper, Consumer<List<String>> windowDiagnostics) {
+    public ClientSession(File artifacts, Consumer<List<String>> windowDiagnostics) {
         this.windowDiagnostics = windowDiagnostics;
-        frames = new FrameCapture(
-            new File(
-                HorizonQAProperties.junitReportFile()
-                    .getAbsoluteFile()
-                    .getParentFile(),
-                "artifacts/" + helper.getTestId()
-                    .replaceAll("[^a-zA-Z0-9._-]", "_")),
-            file -> diagnostics.add("artifact=" + file.getAbsolutePath()));
+        frames = new FrameCapture(artifacts, file -> diagnostics.add("artifact=" + file.getAbsolutePath()));
+    }
+
+    public static File artifacts(GameTestHelper helper) {
+        return HorizonQAProperties.artifactDirectory(helper.getTestId());
+    }
+
+    public static synchronized void activate(ClientSession session) {
+        if (active != null) throw new IllegalStateException("Another client test still owns the screen");
+        session.clientThread = Thread.currentThread();
+        active = session;
     }
 
     /**
@@ -67,7 +70,8 @@ public final class ClientSession {
      * frame on failure, releases input, runs client cleanup, and closes the screen before server cleanup
      */
     public static synchronized void attach(GameTestHelper helper, ClientSession session) {
-        if (!HorizonQAProperties.clientTestsEnabled()) throw new IllegalStateException("Client test mode is disabled");
+        if (!HorizonQAProperties.clientAutomationEnabled())
+            throw new IllegalStateException("Automated client test mode is disabled");
         if (active != null) throw new IllegalStateException("Another client test still owns the screen");
         helper.afterTestAsync(100, () -> session.close(helper.hasFailed()));
         helper.afterTest(() -> session.diagnostics.forEach(helper::recordDiagnostic));
@@ -101,6 +105,13 @@ public final class ClientSession {
     public static CompletableFuture<Void> closeActive() {
         ClientSession session = active;
         return session == null ? CompletableFuture.completedFuture(null) : session.close(false);
+    }
+
+    static CompletableFuture<Void> closeParticipant(boolean failed, List<String> diagnostics) {
+        ClientSession session = active;
+        if (session == null) return CompletableFuture.completedFuture(null);
+        return session.close(failed)
+            .whenComplete((unused, failure) -> diagnostics.addAll(session.diagnostics));
     }
 
     /** Internal shutdown entry, ending teardown on the client thread without awaiting frames or capture completion */
@@ -269,6 +280,7 @@ public final class ClientSession {
         List<Runnable> teardownActions = new ArrayList<>();
         teardownActions.add(LwjglInput::end);
         teardownActions.addAll(cleanup);
+        teardownActions.add(() -> ClientTestRuntime.setSoundEnabled(HorizonQAProperties.clientSoundEnabled()));
         teardownActions.add(
             () -> Minecraft.getMinecraft()
                 .displayGuiScreen(null));
