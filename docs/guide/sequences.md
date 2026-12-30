@@ -26,12 +26,6 @@ public static void deliversDiamond(GameTestHelper helper) {
 
 The source receives the item once. Only the destination assertion is retried. Moving the insertion inside the wait could insert another diamond each tick.
 
-### Upgrading older test mods
-
-Tests compiled when `startSequence()` returned `com.gtnewhorizons.horizonqa.internal.GameTestSequence` can still use their existing fluent chains in Minecraft. HQA adds the old method signature at game launch and forwards those steps to the current scheduler. You can update HQA before rebuilding those mods. Both entry points share the same sequence limit, timing and diagnostics.
-
-When recompiling, use `com.gtnewhorizons.horizonqa.api.GameTestSequence` for explicitly typed variables and method parameters. Calls that chain directly from `helper.startSequence()` need no import change. The bridge covers the fluent test API. It does not restore internal runner types or add the old signature to a plain JVM without Mixins.
-
 ## Fluent client scenarios
 
 For a client test, `ClientTest.scenario(helper)` creates the test’s single sequence. Use [client and server steps](client-tests.md#server-and-client-operations) to coordinate both threads. See [scoped acceleration](client-tests.md#accelerating-server-state-waits) for long server operations.

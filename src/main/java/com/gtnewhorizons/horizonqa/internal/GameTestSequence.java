@@ -3,12 +3,6 @@ package com.gtnewhorizons.horizonqa.internal;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Supplier;
 
-/**
- * Binary adapter for tests compiled when the fluent sequence API returned this concrete class.
- * Keep the old return types on every step, including overloads now provided by interface defaults.
- *
- * @deprecated New tests should use {@link com.gtnewhorizons.horizonqa.api.GameTestSequence}.
- */
 @Deprecated
 public final class GameTestSequence {
 

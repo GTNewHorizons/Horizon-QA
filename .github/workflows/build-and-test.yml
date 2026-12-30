@@ -56,7 +56,7 @@ jobs:
             ./gradlew -p build/unpacked/scripts/client-tests "$1" --project-root "$PWD" \
               --report-dir "$PWD/build/portable/$2" --tests "$3" "${@:4}"
           }
-          launch runServerTests server horizonqaexamples:BasicTests.simpleFail,horizonqaexamples:ParameterizedTests,horizonqaexamples:SequencePhaseTests.legacySequenceBridge \
+          launch runServerTests server horizonqaexamples:BasicTests.simpleFail,horizonqaexamples:ParameterizedTests \
             --server-task :examples:runServer --accept-eula &
           server=$!
           status=0
