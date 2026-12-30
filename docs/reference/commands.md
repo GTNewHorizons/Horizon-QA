@@ -54,6 +54,8 @@ plus status JSON after it completes. Both reports record `manual` as the selecti
 
 In normal interactive mode, those commands launch the selected tests directly for inspection. Interactive launches do not order tests by `GameTest.batch()` and do not invoke `@BeforeBatch` or `@AfterBatch`.
 
+The in-world label and log mark failures and timeouts from `required = false` tests as `(optional)`. They remain visible and can be rerun with `/qa runfailed`. The [examples mod](../contributing/examples-mod.md#run-a-server-example) includes seven deliberate optional failures and timeouts.
+
 `runfailed` is mode-sensitive:
 
 - Interactive mode reruns tests that are still marked failed in the current interactive session. A successful rerun removes a test from that set.

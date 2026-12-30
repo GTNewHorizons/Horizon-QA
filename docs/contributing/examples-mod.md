@@ -23,7 +23,9 @@ Replace the selector with `horizonqaexamples:Holder.method`, including `[row]` f
 
 !!! warning "The entire namespace includes deliberate failures"
 
-    `BasicTests.simpleFail` and `BasicTests.timeoutTest` are optional. `ReportedRunLifecycleTests` deliberately throws from a before-hook and causes a reported run to exit with code 2. Use a focused selector to check your setup.
+    In the examples mod, `/qa runall` shows six deliberate failures (`BasicTests.simpleFail`, `HelperApiTests.testGhostBlockDiff` and the four `FailureDiagnosticTests`) and one deliberate timeout (`BasicTests.timeoutTest`). All seven are optional. Use a focused selector to check your setup.
+
+    Interactive commands skip the two batch-hook checks in `ReportedRunLifecycleTests` because they bypass batch hooks. In a reported run, the example deliberately throws from a before-hook and causes the run to exit with code 2.
 
 | Server holder | What to look for |
 |---|---|

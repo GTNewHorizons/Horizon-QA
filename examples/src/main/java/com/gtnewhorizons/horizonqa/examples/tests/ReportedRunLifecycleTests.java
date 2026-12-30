@@ -11,6 +11,7 @@ import com.gtnewhorizons.horizonqa.api.annotation.BeforeBatch;
 import com.gtnewhorizons.horizonqa.api.annotation.GameTest;
 import com.gtnewhorizons.horizonqa.api.annotation.GameTestHolder;
 import com.gtnewhorizons.horizonqa.examples.ExamplesMod;
+import com.gtnewhorizons.horizonqa.internal.GameTestRunner;
 
 /**
  * Setup fails deliberately after mutating shared state. The next batch checks that cleanup
@@ -40,11 +41,13 @@ public class ReportedRunLifecycleTests {
 
     @GameTest(batch = "lifecycle_cleanup")
     public static void blockedByBeforeFailure(GameTestHelper helper) {
+        helper.assumeTrue(GameTestRunner.isBatchActive(), "Requires a reported run with batch hooks");
         helper.fail("A failed before-hook must block this test");
     }
 
     @GameTest(batch = "lifecycle_verify")
     public static void cleanupWasRestored(GameTestHelper helper) {
+        helper.assumeTrue(GameTestRunner.isBatchActive(), "Requires a reported run with batch hooks");
         helper.assertFalse(batchMutation, "The prior batch's after-hook must restore its global mutation");
         helper.succeed();
     }

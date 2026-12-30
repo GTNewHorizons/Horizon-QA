@@ -11,6 +11,7 @@ import com.gtnewhorizons.horizonqa.api.GameTestHelper;
 import com.gtnewhorizons.horizonqa.api.GameTestInfrastructureException;
 import com.gtnewhorizons.horizonqa.internal.GameTestDefinition;
 import com.gtnewhorizons.horizonqa.internal.GameTestInstance;
+import com.gtnewhorizons.horizonqa.internal.GameTestStatus;
 import com.gtnewhorizons.horizonqa.report.CaseResult;
 
 public class GameTestOverlayRendererTest {
@@ -68,7 +69,26 @@ public class GameTestOverlayRendererTest {
         assertTrue(rendered.contains("runtime capability unavailable"));
     }
 
+    @Test
+    public void onlyOptionalFailuresAndTimeoutsGetAnOptionalLabel() throws Exception {
+        GameTestInstance optional = instance("templateFailure", false);
+        GameTestInstance required = instance("templateFailure", true);
+        for (GameTestStatus status : GameTestStatus.values()) {
+            String label = GameTestOverlayRenderer.buildLines("test", status, optional)[1];
+            if (status == GameTestStatus.FAILED || status == GameTestStatus.TIMED_OUT) {
+                assertTrue(label.contains("(optional)"));
+            } else {
+                assertFalse(label.contains("(optional)"));
+            }
+            assertFalse(GameTestOverlayRenderer.buildLines("test", status, required)[1].contains("(optional)"));
+        }
+    }
+
     private static GameTestInstance instance(String methodName) throws Exception {
+        return instance(methodName, true);
+    }
+
+    private static GameTestInstance instance(String methodName, boolean required) throws Exception {
         Method method = TestDefinitions.class.getMethod(methodName, GameTestHelper.class);
         GameTestDefinition definition = new GameTestDefinition(
             "horizonqatest:Overlay." + methodName,
@@ -76,7 +96,7 @@ public class GameTestOverlayRendererTest {
             "",
             20,
             "default",
-            true,
+            required,
             0);
         return new GameTestInstance(definition, 0, 64, 0);
     }

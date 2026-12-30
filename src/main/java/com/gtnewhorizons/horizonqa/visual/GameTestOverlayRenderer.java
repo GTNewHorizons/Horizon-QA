@@ -204,6 +204,10 @@ public final class GameTestOverlayRenderer {
             default -> "\u00a77\u2014\u00a7r";
         };
         if (inst == null) return base;
+        if ((s == GameTestStatus.FAILED || s == GameTestStatus.TIMED_OUT) && !inst.getDefinition()
+            .isRequired()) {
+            base += " \u00a77(optional)\u00a7r";
+        }
         if (s == GameTestStatus.RUNNING) {
             int t = inst.getTickCount();
             int lim = inst.getDefinition()
