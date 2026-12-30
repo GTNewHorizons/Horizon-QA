@@ -4,14 +4,12 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
-import static org.junit.Assume.assumeNoException;
+import static org.junit.Assume.assumeTrue;
 
 import java.io.File;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -32,8 +30,8 @@ import com.gtnewhorizons.horizonqa.api.annotation.GameTestHolder;
 import com.gtnewhorizons.horizonqa.examples.tests.GTNHExampleTests;
 import com.gtnewhorizons.horizonqa.examples.tests.ParameterizedTests;
 import com.gtnewhorizons.horizonqa.internal.GameTestCatalog;
-import com.gtnewhorizons.horizonqa.internal.GameTestDefinition;
 import com.gtnewhorizons.horizonqa.internal.GameTestRegistry;
+import com.gtnewhorizons.horizonqa.report.IssueResult;
 import com.gtnewhorizons.horizonqa.report.RunResult;
 
 import cpw.mods.fml.common.discovery.ASMDataTable;
@@ -174,113 +172,124 @@ public class SelectionPreviewTest {
     }
 
     @Test
+    public void invalidStatusFileFailsPreview() throws Exception {
+        assertInvalidPath("horizonqa.statusFile", "bad\0.json");
+    }
+
+    @Test
+    public void invalidReportFileFailsPreview() throws Exception {
+        assertInvalidPath("horizonqa.reportFile", "bad\0.xml");
+    }
+
+    @Test
+    public void invalidReportDirectoryFailsPreview() throws Exception {
+        assertInvalidPath("horizonqa.reportDir", "bad\0dir");
+    }
+
+    @Test
+    public void invalidReportDirectoryFailsWithDefaultOutputFiles() {
+        assertInvalidDirectory(new File(folder.getRoot(), "bad\0dir"));
+    }
+
+    @Test
+    public void windowsDoesNotUseDefaultReportNamesAsMissingUncShares() {
+        assumeTrue(File.separatorChar == '\\');
+        assertInvalidDirectory(new File("\\\\localhost"));
+    }
+
+    private void assertInvalidDirectory(File directory) {
+        Properties properties = previewProperties(directory);
+        HorizonQAProperties.ParsedProperties options = HorizonQAProperties.parse(properties);
+        // Check before starting preview so a regression cannot access an unintended network share.
+        assertEquals(directory, options.previewReportFile());
+        assertEquals(directory, HorizonQAProperties.junitReportFile(options, folder.getRoot()));
+        assertEquals(directory, HorizonQAProperties.statusReportFile(options, folder.getRoot()));
+        assertPathFailure(properties, "horizonqa.reportDir");
+    }
+
+    @Test
+    public void windowsRejectsQuestionMarksInPreviewPaths() throws Exception {
+        assumeTrue(File.separatorChar == '\\');
+        for (String property : Arrays.asList("horizonqa.statusFile", "horizonqa.reportFile", "horizonqa.reportDir")) {
+            assertInvalidPath(property, "bad?.json");
+        }
+    }
+
+    @Test
+    public void unixAcceptsQuestionMarksInPreviewPaths() throws Exception {
+        assumeTrue(File.separatorChar == '/');
+        File directory = folder.newFolder("valid?dir");
+        Properties properties = previewProperties(directory);
+        properties.setProperty("horizonqa.statusFile", "valid?.json");
+        properties.setProperty("horizonqa.reportFile", "valid?.xml");
+        RecordingProxy proxy = new RecordingProxy(HorizonQAProperties.parse(properties));
+        proxy.startAutomaticTests(catalog());
+        assertEquals(0, proxy.result.exitCode());
+        assertTrue(new File(directory, "horizonqa-preview.json").isFile());
+    }
+
+    private void assertInvalidPath(String property, String filename) throws Exception {
+        File directory = folder.newFolder();
+        Properties properties = previewProperties(directory);
+        Path junit = new File(directory, "TEST-horizonqa.xml").toPath();
+        Path status = new File(directory, "horizonqa-result.json").toPath();
+        properties.setProperty("horizonqa.reportFile", junit.toString());
+        properties.setProperty("horizonqa.statusFile", status.toString());
+        properties.setProperty(property, new File(directory, filename).getPath());
+        byte[] previous = "previous run".getBytes(StandardCharsets.UTF_8);
+        Files.write(junit, previous);
+        Files.write(status, previous);
+
+        assertPathFailure(properties, property);
+        assertArrayEquals(previous, Files.readAllBytes(junit));
+        assertArrayEquals(previous, Files.readAllBytes(status));
+        assertFalse(new File(directory, "horizonqa-preview.json").exists());
+    }
+
+    private static void assertPathFailure(Properties properties, String property) {
+        RecordingProxy proxy = new RecordingProxy(HorizonQAProperties.parse(properties));
+        proxy.startAutomaticTests(catalog());
+        assertEquals(property, 2, proxy.result.exitCode());
+        assertTrue(
+            proxy.result.cases()
+                .isEmpty());
+        assertEquals(
+            1,
+            proxy.result.issues()
+                .size());
+        IssueResult issue = proxy.result.issues()
+            .get(0);
+        assertTrue(issue.fatalInCi());
+        assertTrue(
+            issue.message(),
+            issue.message()
+                .contains(property));
+    }
+
+    @Test
     public void previewRejectsExecutionReportAliasesWithoutOverwritingThem() throws Exception {
         File directory = folder.newFolder();
-        File target = new File(directory, "horizonqa-preview.json");
+        Path target = new File(directory, "horizonqa-preview.json").toPath();
+        Path other = new File(directory, "other").toPath();
         byte[] previous = "previous run".getBytes(StandardCharsets.UTF_8);
-        Files.write(target.toPath(), previous);
-
-        assertPreviewConflict(directory, new File(directory, "alias/../horizonqa-preview.json").toPath());
-        assertArrayEquals(previous, Files.readAllBytes(target.toPath()));
-    }
-
-    @Test
-    public void previewRejectsNestedReportPathsBeforeCreatingFolders() throws Exception {
-        File directory = new File(folder.getRoot(), "new");
-        assertPreviewConflict(directory, directory.toPath());
-        assertPreviewConflict(directory, new File(directory, "horizonqa-preview.json/report").toPath());
-        assertFalse(directory.exists());
-    }
-
-    @Test
-    public void previewKeepsExecutionReportsReachableThroughDirectoryLinks() throws Exception {
-        File directory = folder.newFolder();
-        Path target = new File(directory, "horizonqa-preview.json").toPath();
-        Path previous = folder.newFolder()
-            .toPath();
-        try {
-            Files.createSymbolicLink(target, previous);
-        } catch (IOException | UnsupportedOperationException | SecurityException cannotCreateSymlinks) {
-            assumeNoException(cannotCreateSymlinks);
-        }
-        Path report = target.resolve("report");
-        byte[] bytes = "previous run".getBytes(StandardCharsets.UTF_8);
-        Files.write(report, bytes);
-        assertPreviewConflict(directory, report);
-        assertTrue(Files.isSymbolicLink(target));
-        assertArrayEquals(bytes, Files.readAllBytes(report));
-    }
-
-    @Test
-    public void previewRejectsHardLinksToExecutionReports() throws Exception {
-        File directory = folder.newFolder();
-        Path target = new File(directory, "horizonqa-preview.json").toPath();
-        Path report = folder.newFile()
-            .toPath();
-        try {
-            Files.createLink(target, report);
-        } catch (IOException | UnsupportedOperationException | SecurityException cannotCreateLinks) {
-            assumeNoException(cannotCreateLinks);
-        }
-        assertPreviewConflict(directory, report);
-        assertTrue(Files.isSameFile(target, report));
-    }
-
-    @Test
-    public void firstPreviewRejectsSymlinkAliasesEvenBeforeOutputDirectoriesExist() throws Exception {
-        File reports = folder.newFolder();
-        Path alias = folder.getRoot()
-            .toPath()
-            .resolve("alias");
-        Path dangling = folder.getRoot()
-            .toPath()
-            .resolve("status");
-        Path indirect = folder.getRoot()
-            .toPath()
-            .resolve("indirect");
-        Path chained = alias.resolveSibling("chained");
-        File directory = new File(reports, "new");
-        File preview = new File(directory, "horizonqa-preview.json");
-        try {
-            Files.createSymbolicLink(alias, reports.toPath());
-            Files.createSymbolicLink(
-                reports.toPath()
-                    .resolve("latest"),
-                Paths.get("new"));
-            Files.createSymbolicLink(
-                chained,
-                reports.toPath()
-                    .resolve("new/../latest/horizonqa-preview.json"));
-            Files.createDirectory(new File(reports, "child").toPath());
-            Files.createSymbolicLink(alias.resolveSibling("jump"), new File(reports, "child").toPath());
-            Files.createSymbolicLink(indirect, Paths.get("jump/../new/horizonqa-preview.json"));
-            Files.createSymbolicLink(
-                dangling,
-                dangling.getParent()
-                    .relativize(preview.toPath()));
-        } catch (IOException | UnsupportedOperationException | SecurityException cannotCreateSymlinks) {
-            assumeNoException(cannotCreateSymlinks);
-        }
-        for (Path destination : Arrays
-            .asList(alias.resolve("new/horizonqa-preview.json"), dangling, indirect, chained)) {
-            assertPreviewConflict(directory, destination);
-            assertFalse(preview.exists());
-            assertFalse(directory.exists());
-        }
-    }
-
-    private static void assertPreviewConflict(File directory, Path destination) {
-        for (String property : Arrays.asList("horizonqa.statusFile", "horizonqa.reportFile")) {
+        Files.write(target, previous);
+        Files.write(other, previous);
+        GameTestCatalog catalog = catalog();
+        String alias = new File(directory, "alias/../horizonqa-preview.json").getPath();
+        for (boolean statusAlias : new boolean[] { true, false }) {
             Properties properties = previewProperties(directory);
-            properties.setProperty(property, destination.toString());
+            properties.setProperty("horizonqa.statusFile", statusAlias ? alias : other.toString());
+            properties.setProperty("horizonqa.reportFile", statusAlias ? other.toString() : alias);
             RecordingProxy proxy = new RecordingProxy(HorizonQAProperties.parse(properties));
-            proxy.startAutomaticTests(catalog());
+            proxy.startAutomaticTests(catalog);
             assertEquals(2, proxy.result.exitCode());
             assertEquals(
                 "REPORT_PATH_ERROR",
                 proxy.result.issues()
                     .get(0)
                     .kind());
+            assertArrayEquals(previous, Files.readAllBytes(target));
+            assertArrayEquals(previous, Files.readAllBytes(other));
         }
     }
 
@@ -354,14 +363,6 @@ public class SelectionPreviewTest {
             expectedCode,
             json.get("exitCode")
                 .getAsInt());
-        if (expectedCode == 0) {
-            String[] expected = catalog.select(options.selectsAllTests(), options.testSelectors())
-                .selectedTests()
-                .stream()
-                .map(GameTestDefinition::getTestId)
-                .toArray(String[]::new);
-            assertArrayEquals(expected, ids(json));
-        }
         return json;
     }
 

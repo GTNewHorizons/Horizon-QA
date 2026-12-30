@@ -166,8 +166,10 @@ configuration error with the rejected input and records `invalid` as the selecti
 With automatic startup enabled, `true` lists the runtime catalog or previews the current selectors. The usual
 `stopServer` policy applies. The console prints text and `horizonqa-preview.json` goes to `horizonqa.reportDir`
 or the game working directory. Preview leaves the JUnit and status reports untouched, including on startup
-and shutdown failures. Preview fails with code `2` if its destination is a directory, aliases `reportFile` or
-`statusFile`, or uses one report file as a directory for another. Check the process exit code and the console before using an existing
+and shutdown failures. If Java cannot parse a path in `horizonqa.reportDir`, `horizonqa.reportFile` or
+`horizonqa.statusFile` on the current platform, preview names the first offending property and fails with code `2`.
+Preview also fails with code `2` if its destination is a directory, aliases an execution report, or uses one
+report file as a directory for another. Check the process exit code and the console before using an existing
 preview file, since a path or write error can prevent a new preview from being published.
 See [the runnable examples](../guide/ci.md#preview-a-selection).
 

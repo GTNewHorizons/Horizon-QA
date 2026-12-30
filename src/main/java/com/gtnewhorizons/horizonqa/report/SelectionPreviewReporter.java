@@ -4,6 +4,8 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.List;
 
 import org.apache.logging.log4j.LogManager;
@@ -14,6 +16,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.gtnewhorizons.horizonqa.HorizonQAProperties;
 import com.gtnewhorizons.horizonqa.internal.DiscoveryIssue;
 import com.gtnewhorizons.horizonqa.internal.GameTestCatalog;
 import com.gtnewhorizons.horizonqa.internal.GameTestCatalog.HolderRequirements;
@@ -85,7 +88,11 @@ public final class SelectionPreviewReporter {
         }
         out.add("issues", errors);
         try {
-            IssueResult conflict = ReportPathPreflight.checkPreview(target.toPath(), junit.toPath(), status.toPath());
+            // The target depends only on reportDir, so any later failure comes from that file's own property.
+            IssueResult conflict = ReportPathPreflight.checkPreview(
+                toPath(target, HorizonQAProperties.REPORT_DIR_PROPERTY),
+                toPath(junit, HorizonQAProperties.REPORT_FILE_PROPERTY),
+                toPath(status, HorizonQAProperties.STATUS_FILE_PROPERTY));
             if (conflict != null) {
                 LOG.error(conflict.message());
                 return result.withAdditionalIssue(conflict);
@@ -102,6 +109,16 @@ public final class SelectionPreviewReporter {
         } catch (IOException | RuntimeException e) {
             LOG.error("Failed to write selection preview to {}", target, e);
             return result.withAdditionalIssue(IssueResult.reporting("preview", target.getPath(), e));
+        }
+    }
+
+    private static Path toPath(File file, String property) {
+        try {
+            return file.toPath();
+        } catch (InvalidPathException e) {
+            throw new IllegalArgumentException(
+                "Invalid -D" + property + " (expected a file system path): " + e.getMessage(),
+                e);
         }
     }
 

@@ -293,6 +293,11 @@ Older automatic schema-5 reports without the field used prefix matching.
 When verifying an exact run, reject duplicate or extra case IDs and require every requested ID for exit `0` or `1`.
 Compare sets because batch order may differ from catalog order.
 
+To check preview against real execution, run `python3 examples/src/test/python/check_selection_preview.py` from
+the repository root with the examples server configured and stopped. This optional test launches the server
+twice per selection and compares the preview IDs with the cases in the status report. Logs and reports
+stay under `build/selection-*`.
+
 ## Optional tests
 
 `@GameTest(required = false)` marks a test as optional. Optional tests still run, appear in JUnit XML, and appear in `tests[]` in the status JSON with `required: false`.

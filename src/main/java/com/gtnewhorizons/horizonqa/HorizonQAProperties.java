@@ -1,6 +1,7 @@
 package com.gtnewhorizons.horizonqa;
 
 import java.io.File;
+import java.nio.file.InvalidPathException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -225,15 +226,7 @@ public final class HorizonQAProperties {
     }
 
     static File junitReportFile(ParsedProperties parsed, File workingDirectory) {
-        if (parsed.reportFile() != null) {
-            return resolveServerFile(workingDirectory, parsed.reportFile());
-        }
-        if (parsed.reportDir() != null) {
-            return new File(resolveServerFile(workingDirectory, parsed.reportDir()), DEFAULT_JUNIT_REPORT).toPath()
-                .normalize()
-                .toFile();
-        }
-        return resolveServerFile(workingDirectory, DEFAULT_JUNIT_REPORT);
+        return resolveReportFile(parsed, workingDirectory, parsed.reportFile(), DEFAULT_JUNIT_REPORT);
     }
 
     public static File statusReportFile() {
@@ -241,15 +234,14 @@ public final class HorizonQAProperties {
     }
 
     static File statusReportFile(ParsedProperties parsed, File workingDirectory) {
-        if (parsed.statusFile() != null) {
-            return resolveServerFile(workingDirectory, parsed.statusFile());
-        }
-        if (parsed.reportDir() != null) {
-            return new File(resolveServerFile(workingDirectory, parsed.reportDir()), DEFAULT_STATUS_REPORT).toPath()
-                .normalize()
-                .toFile();
-        }
-        return resolveServerFile(workingDirectory, DEFAULT_STATUS_REPORT);
+        return resolveReportFile(parsed, workingDirectory, parsed.statusFile(), DEFAULT_STATUS_REPORT);
+    }
+
+    private static File resolveReportFile(ParsedProperties parsed, File workingDirectory, String explicitFile,
+        String defaultName) {
+        if (explicitFile != null) return resolveServerFile(workingDirectory, explicitFile);
+        if (parsed.reportDir() == null) return resolveServerFile(workingDirectory, defaultName);
+        return resolveServerFile(workingDirectory, parsed.reportDir(), defaultName);
     }
 
     public static boolean eventsEnabled() {
@@ -696,19 +688,28 @@ public final class HorizonQAProperties {
     }
 
     static File resolveServerFile(File workingDirectory, String path) {
+        return resolveServerFile(workingDirectory, path, "");
+    }
+
+    /**
+     * Keeps a path the platform rejects as configured, so reporting fails on it instead of startup. The child is
+     * appended only after parsing because it can turn an incomplete UNC path like {@code \\server} into a valid one.
+     */
+    private static File resolveServerFile(File workingDirectory, String path, String child) {
         File file = new File(path);
         if (!file.isAbsolute()) {
             File base = workingDirectory == null ? new File(System.getProperty("user.dir", ".")) : workingDirectory;
             file = new File(base, path);
         }
-        return file.toPath()
-            .toAbsolutePath()
-            .normalize()
-            .toFile();
-    }
-
-    private static File resolveServerFile(String path) {
-        return resolveServerFile(new File(System.getProperty("user.dir", ".")), path);
+        try {
+            return file.toPath()
+                .toAbsolutePath()
+                .resolve(child)
+                .normalize()
+                .toFile();
+        } catch (InvalidPathException e) {
+            return file;
+        }
     }
 
     private static EventsParseResult parseEvents(String raw) {
@@ -784,7 +785,7 @@ public final class HorizonQAProperties {
         String statusFile, String rawEvents, boolean eventsEnabled, List<PropertyIssue> issues) {
 
         File previewReportFile() {
-            return resolveServerFile(new File(reportDir, "horizonqa-preview.json").getPath());
+            return resolveReportFile(this, null, null, "horizonqa-preview.json");
         }
 
         List<PropertyIssue> automaticIssues() {
