@@ -5,10 +5,10 @@ import java.util.function.Predicate;
 import net.minecraft.item.ItemStack;
 
 /**
- * Selects a slot for {@link Bus#assertContains(ItemMatcher)} or {@link BusGroup#assertContains(ItemMatcher)}.
- * {@link #of(ItemStack)} ignores the template's stack size. Use {@link #count(int)} for a minimum in one
- * slot or {@link com.gtnewhorizons.horizonqa.api.GameTestHelper#assertInventoryCount(String, ItemStack, long)
- * assertInventoryCount} for an exact inventory total.
+ * {@link #count(int)} sets a minimum for a single slot, even across a {@link BusGroup}.
+ * For an exact total across slots, use
+ * {@link com.gtnewhorizons.horizonqa.api.GameTestHelper#assertInventoryCount(String, ItemStack, long)
+ * assertInventoryCount}.
  */
 public final class ItemMatcher {
 
@@ -21,7 +21,7 @@ public final class ItemMatcher {
         this.description = description;
     }
 
-    /** Same item, damage, and NBT as {@code template}; stack size ignored unless {@link #count(int)} is used. */
+    /** Matches the template's item, damage and NBT. The template's stack size is ignored. */
     public static ItemMatcher of(ItemStack template) {
         if (template == null) throw new IllegalArgumentException("template must not be null");
         return new ItemMatcher(

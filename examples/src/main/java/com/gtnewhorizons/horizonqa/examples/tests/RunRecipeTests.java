@@ -43,10 +43,6 @@ import gregtech.common.tileentities.machines.multi.MTELargeTurbine;
 import gregtech.common.tileentities.machines.multi.purification.MTEPurificationPlant;
 import gregtech.common.tileentities.machines.multi.purification.MTEPurificationUnitFlocculation;
 
-/**
- * Exercises GregTech recipe deadlines, interruptions and completion events during synchronous time-warp.
- * Cases that provoke a recipe failure catch it and verify the reported cause.
- */
 @GameTestHolder(ExamplesMod.MODID)
 public class RunRecipeTests {
 
@@ -54,11 +50,6 @@ public class RunRecipeTests {
 
     private RunRecipeTests() {}
 
-    /**
-     * Checks that a furnace with no input reports a startup timeout with no progress measurement.
-     *
-     * @param helper test context for the electric blast furnace
-     */
     @GameTest(template = "ebf", batch = "run_recipe")
     public static void failsWhenNothingStarts(GameTestHelper helper) {
         Multiblock ebf = furnace(helper, 0, 300);
@@ -71,11 +62,6 @@ public class RunRecipeTests {
         helper.succeed();
     }
 
-    /**
-     * Checks that a startup timeout on an unrepaired furnace includes the {@code no_repair} reason.
-     *
-     * @param helper test context for the electric blast furnace
-     */
     @GameTest(template = "ebf", batch = "run_recipe")
     public static void reportsMissingMaintenanceAtStartup(GameTestHelper helper) {
         Multiblock ebf = formedFurnace(helper);
@@ -86,11 +72,6 @@ public class RunRecipeTests {
         helper.succeed();
     }
 
-    /**
-     * Checks that a deadline reached during processing reports the controller position and current progress.
-     *
-     * @param helper test context for the electric blast furnace
-     */
     @GameTest(template = "ebf", batch = "run_recipe")
     public static void failsWhileStillProcessing(GameTestHelper helper) {
         Multiblock ebf = furnace(helper, 1, 300);
@@ -108,11 +89,6 @@ public class RunRecipeTests {
         helper.succeed();
     }
 
-    /**
-     * Allows exactly the remaining recipe duration and checks for gold when the furnace becomes idle.
-     *
-     * @param helper test context for the electric blast furnace
-     */
     @GameTest(template = "ebf", batch = "run_recipe")
     public static void completesOnLastTick(GameTestHelper helper) {
         Multiblock ebf = furnace(helper, 1, 300);
@@ -125,11 +101,6 @@ public class RunRecipeTests {
         helper.succeed();
     }
 
-    /**
-     * Stops one tick short of completion, checks the timeout, then finishes the active recipe in one tick.
-     *
-     * @param helper test context for the electric blast furnace
-     */
     @GameTest(template = "ebf", batch = "run_recipe")
     public static void failsOneTickShort(GameTestHelper helper) {
         Multiblock ebf = furnace(helper, 1, 300);
@@ -143,11 +114,6 @@ public class RunRecipeTests {
         helper.succeed();
     }
 
-    /**
-     * Checks that one recipe run waits through an immediate restart and produces two ingots.
-     *
-     * @param helper test context for the electric blast furnace
-     */
     @GameTest(template = "ebf", batch = "run_recipe")
     public static void waitsForBackToBackRecipes(GameTestHelper helper) {
         Multiblock ebf = furnace(helper, 2, 500);
@@ -163,11 +129,6 @@ public class RunRecipeTests {
         helper.succeed();
     }
 
-    /**
-     * Expects the controller watch list to reject the absolute position of an energy hatch.
-     *
-     * @param helper test context for the electric blast furnace
-     */
     @GameTest(template = "ebf", batch = "run_recipe")
     public static void rejectsWatchedHatch(GameTestHelper helper) {
         formedFurnace(helper);
@@ -179,11 +140,6 @@ public class RunRecipeTests {
         helper.succeed();
     }
 
-    /**
-     * Watches the same controller twice and checks for a single finish event per completed recipe.
-     *
-     * @param helper test context for the electric blast furnace
-     */
     @GameTest(template = "ebf", batch = "run_recipe")
     public static void duplicateWatchReportsEachFinishOnce(GameTestHelper helper) {
         Multiblock ebf = furnace(helper, 2, 500);
@@ -201,11 +157,6 @@ public class RunRecipeTests {
         helper.succeed();
     }
 
-    /**
-     * Checks that an immediate restart at the deadline reports the new recipe at zero progress.
-     *
-     * @param helper test context for the electric blast furnace
-     */
     @GameTest(template = "ebf", batch = "run_recipe")
     public static void secondRecipeDoesNotExtendBudget(GameTestHelper helper) {
         Multiblock ebf = furnace(helper, 2, 500);
@@ -235,11 +186,6 @@ public class RunRecipeTests {
             diagnostic.details());
     }
 
-    /**
-     * Exhausts the EU supply mid-recipe and checks for a power-loss abort with empty outputs.
-     *
-     * @param helper test context for the electric blast furnace
-     */
     @GameTest(template = "ebf", batch = "run_recipe")
     public static void failsOnPowerLoss(GameTestHelper helper) {
         Multiblock ebf = furnace(helper, 1, 10);
@@ -249,11 +195,6 @@ public class RunRecipeTests {
         helper.succeed();
     }
 
-    /**
-     * Drains the energy hatch just before completion and checks that the final tick reports power loss.
-     *
-     * @param helper test context for the electric blast furnace
-     */
     @GameTest(template = "ebf", batch = "run_recipe")
     public static void failsOnLastTickPowerLoss(GameTestHelper helper) {
         Multiblock ebf = unpoweredOnLastTick(helper);
@@ -275,21 +216,11 @@ public class RunRecipeTests {
         return ebf;
     }
 
-    /**
-     * Checks that a later tile clearing the shutdown flag cannot hide the recorded power loss.
-     *
-     * @param helper test context for the furnace and its neighboring trigger positions
-     */
     @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void reenableAfterPowerLoss(GameTestHelper helper) {
         assertReenabledAfterPowerLoss(helper, furnace(helper, 1, 10), 300);
     }
 
-    /**
-     * Re-enables the controller on the final tick and checks that the power-loss abort remains visible.
-     *
-     * @param helper test context for the furnace and its neighboring trigger positions
-     */
     @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void reenableAfterLastTickPowerLoss(GameTestHelper helper) {
         assertReenabledAfterPowerLoss(helper, unpoweredOnLastTick(helper), 1);
@@ -318,81 +249,42 @@ public class RunRecipeTests {
         helper.succeed();
     }
 
-    /**
-     * Stops and re-enables the furnace in one tick and checks the progress recorded at interruption.
-     *
-     * @param helper test context for the furnace and its neighboring trigger positions
-     */
     @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void stopAndReenableBetweenObservations(GameTestHelper helper) {
         interruptBeforeCompletion(helper, DURATION, DURATION / 4, 0);
     }
 
-    /**
-     * Interrupts the furnace with one tick remaining and checks that no output was produced.
-     *
-     * @param helper test context for the furnace and its neighboring trigger positions
-     */
     @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void stopBeforeFinalTick(GameTestHelper helper) {
         interruptBeforeCompletion(helper, DURATION, DURATION - 1, 0);
     }
 
-    /**
-     * Interrupts the second cycle just before completion and checks that the first cycle's output remains.
-     *
-     * @param helper test context for the furnace and its neighboring trigger positions
-     */
     @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void stopBeforeSecondFinalTick(GameTestHelper helper) {
         interruptBeforeCompletion(helper, DURATION, DURATION - 1, 1);
     }
 
-    /**
-     * Interrupts a one-tick recipe at zero progress and checks that the abort is detected.
-     *
-     * @param helper test context for the furnace and its neighboring trigger positions
-     */
     @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void interruptOneTickRecipe(GameTestHelper helper) {
         interruptBeforeCompletion(helper, 1, 0, 0);
     }
 
-    /**
-     * Checks that interrupting the second one-tick cycle preserves the first ingot.
-     *
-     * @param helper test context for the furnace and its neighboring trigger positions
-     */
     @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void interruptSecondOneTickRecipe(GameTestHelper helper) {
         interruptBeforeCompletion(helper, 1, 0, 1);
     }
 
-    /**
-     * Stops the furnace from a tile that ticks before the controller on the expected completion tick.
-     *
-     * @param helper test context for the furnace and its neighboring trigger positions
-     */
     @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void earlierTileInterruptsBeforeFinalTick(GameTestHelper helper) {
         interruptBeforeCompletion(helper, DURATION, DURATION - 1, 0, helper.pos("before_controller"), false);
     }
 
-    /**
-     * Checks that restarting at zero progress in the same tick preserves the previous interruption.
-     *
-     * @param helper test context for the furnace and its neighboring trigger positions
-     */
     @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void restartDoesNotHideEarlierInterruption(GameTestHelper helper) {
         interruptBeforeCompletion(helper, DURATION, DURATION / 4, 0, helper.pos("before_controller"), true);
     }
 
-    /**
-     * Checks for two ingots and one observable finish when consecutive one-tick recipes return to idle.
-     *
-     * @param helper test context for the electric blast furnace
-     */
+    /** Two cycles produce two ingots, but the trace sees only one transition back to idle. */
     @GameTest(template = "ebf", batch = "run_recipe")
     public static void completesTwoOneTickRecipes(GameTestHelper helper) {
         Multiblock ebf = furnace(helper, 1, 10, 1);
@@ -409,11 +301,6 @@ public class RunRecipeTests {
         helper.succeed();
     }
 
-    /**
-     * Checks that the recorded durations distinguish a one-tick cycle from the longer cycle that follows.
-     *
-     * @param helper test context for the electric blast furnace
-     */
     @GameTest(template = "ebf", batch = "run_recipe")
     public static void oneTickThenLongRecipe(GameTestHelper helper) {
         Multiblock ebf = furnace(helper, 1, 300, 1);
@@ -509,11 +396,6 @@ public class RunRecipeTests {
         helper.succeed();
     }
 
-    /**
-     * Exhausts power in the second cycle and checks that its abort follows the first finish.
-     *
-     * @param helper test context for the electric blast furnace
-     */
     @GameTest(template = "ebf", batch = "run_recipe")
     public static void firstCompletionDoesNotHideSecondAbort(GameTestHelper helper) {
         Multiblock ebf = furnace(helper, 2, DURATION + 10);
@@ -558,11 +440,6 @@ public class RunRecipeTests {
         return aborted;
     }
 
-    /**
-     * Checks that the backfiller's normal shutdown after two completed operations counts as success.
-     *
-     * @param helper test context with labeled positions for the backfiller and its hatches
-     */
     @GameTest(template = "backfiller", batch = "run_recipe")
     public static void backfillerShutsDownAfterCompletingJob(GameTestHelper helper) {
         IGregTechTileEntity tile = placeMachine(
@@ -614,11 +491,6 @@ public class RunRecipeTests {
         return tile;
     }
 
-    /**
-     * Checks that a continuously restarting plant emits a finish but times out waiting for idle.
-     *
-     * @param helper test context for the standalone purification plant
-     */
     @GameTest(template = "purification_plant", batch = "run_recipe")
     public static void plantRestartsWithoutCountingRecipes(GameTestHelper helper) {
         IGregTechTileEntity tile = placeMachine(
@@ -649,51 +521,27 @@ public class RunRecipeTests {
         helper.succeed();
     }
 
-    /**
-     * Checks distilled water output when the plant ticks first and restarts as the linked unit finishes.
-     *
-     * @param helper test context for the purification unit and its linked plant
-     */
     @GameTest(template = "linked_purification", batch = "linked_purification")
     public static void plantTicksBeforeUnit(GameTestHelper helper) {
         runLinkedUnit(helper, ForgeDirection.NORTH, 1);
     }
 
-    /**
-     * Rotates the fixture so the unit ticks first and checks that its completion is still detected.
-     *
-     * @param helper test context for the purification unit and its linked plant
-     */
+    /** Rotating the fixture reverses the order in which the plant and unit tick during a warp. */
     @GameTest(template = "linked_purification", batch = "linked_purification", rotation = 2)
     public static void unitTicksBeforePlant(GameTestHelper helper) {
         runLinkedUnit(helper, ForgeDirection.SOUTH, 1);
     }
 
-    /**
-     * Checks two cycles of distilled water output when the plant ticks before the unit.
-     *
-     * @param helper test context for the purification unit and its linked plant
-     */
     @GameTest(template = "linked_purification", batch = "linked_purification")
     public static void chainedPlantTicksBeforeUnit(GameTestHelper helper) {
         runLinkedUnit(helper, ForgeDirection.NORTH, 2);
     }
 
-    /**
-     * Checks both finishes and the total output when the unit ticks before the plant for two cycles.
-     *
-     * @param helper test context for the purification unit and its linked plant
-     */
     @GameTest(template = "linked_purification", batch = "linked_purification", rotation = 2)
     public static void chainedUnitTicksBeforePlant(GameTestHelper helper) {
         runLinkedUnit(helper, ForgeDirection.SOUTH, 2);
     }
 
-    /**
-     * Checks that the watch list preserves first-request order and ignores a repeated unit position.
-     *
-     * @param helper test context for the purification unit and its linked plant
-     */
     @GameTest(template = "linked_purification", batch = "linked_purification")
     public static void watchPlantAndUnitInRequestOrder(GameTestHelper helper) {
         Multiblock unit = linkedUnit(helper, ForgeDirection.NORTH, 2);
@@ -723,61 +571,31 @@ public class RunRecipeTests {
         helper.assertEquals(expected, finished);
     }
 
-    /**
-     * Switches the unit to another plant just before both plants tick and checks the final output.
-     *
-     * @param helper test context for the purification unit and its linked plant
-     */
     @GameTest(template = "linked_purification", batch = "linked_purification")
     public static void relinkOnLastTick(GameTestHelper helper) {
         relinkUnit(helper, RelinkTiming.BEFORE_BOTH, 1, false);
     }
 
-    /**
-     * Watches a unit and both plants across a last-tick relink and checks event order for two cycles.
-     *
-     * @param helper test context for the purification unit and its linked plant
-     */
     @GameTest(template = "linked_purification", batch = "linked_purification")
     public static void watchChainedRelinkOnLastTick(GameTestHelper helper) {
         relinkUnit(helper, RelinkTiming.BEFORE_BOTH, 2, true);
     }
 
-    /**
-     * Checks that the unit follows the new plant's earlier completion when their clocks differ by one tick.
-     *
-     * @param helper test context for the purification unit and its linked plant
-     */
     @GameTest(template = "linked_purification", batch = "linked_purification")
     public static void relinkToPlantOneTickAhead(GameTestHelper helper) {
         relinkUnit(helper, RelinkTiming.ONE_TICK_AHEAD, 1, false);
     }
 
-    /**
-     * Relinks an idle unit between plant updates and checks that its completed cycle is counted once.
-     *
-     * @param helper test context for the purification unit and its linked plant
-     */
     @GameTest(template = "linked_purification", batch = "linked_purification")
     public static void relinkBetweenPlantUpdates(GameTestHelper helper) {
         relinkUnit(helper, RelinkTiming.BETWEEN_UPDATES, 1, false);
     }
 
-    /**
-     * Relinks between plant updates so both can finish a unit cycle in the same simulated tick.
-     *
-     * @param helper test context for the purification unit and its linked plant
-     */
     @GameTest(template = "linked_purification", batch = "linked_purification")
     public static void twoPlantsFinishInOneTick(GameTestHelper helper) {
         relinkUnit(helper, RelinkTiming.BETWEEN_UPDATES, 2, false);
     }
 
-    /**
-     * Checks that a third cycle starting at zero progress after a relink runs to completion.
-     *
-     * @param helper test context for the purification unit and its linked plant
-     */
     @GameTest(template = "linked_purification", batch = "linked_purification")
     public static void relinkStartsThirdCycleAtZero(GameTestHelper helper) {
         relinkUnit(helper, RelinkTiming.BETWEEN_UPDATES, 3, false);
@@ -919,11 +737,6 @@ public class RunRecipeTests {
         return target;
     }
 
-    /**
-     * Checks for one observable finish as a steam turbine leaves a series of one-tick cycles.
-     *
-     * @param helper test context with labeled positions for the turbine and its hatches
-     */
     @GameTest(template = "steam_turbine", batch = "run_recipe")
     public static void turbineReportsOneFinishWhenIdle(GameTestHelper helper) {
         var tile = placeMachine(helper, "controller", ItemList.LargeSteamTurbine, ForgeDirection.NORTH);
@@ -955,11 +768,6 @@ public class RunRecipeTests {
         helper.succeed();
     }
 
-    /**
-     * Destroys the running controller and checks that the failure identifies the missing controller.
-     *
-     * @param helper test context for the furnace and its neighboring trigger positions
-     */
     @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void removeControllerDuringWarp(GameTestHelper helper) {
         Multiblock ebf = furnace(helper, 1, 300);
@@ -968,11 +776,6 @@ public class RunRecipeTests {
         helper.succeed();
     }
 
-    /**
-     * Replaces the controller with a bus at the same position and checks that the runner detects the loss.
-     *
-     * @param helper test context for the furnace and its neighboring trigger positions
-     */
     @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void replaceControllerDuringWarp(GameTestHelper helper) {
         Multiblock ebf = furnace(helper, 1, 300);
@@ -989,31 +792,16 @@ public class RunRecipeTests {
         helper.succeed();
     }
 
-    /**
-     * Checks that a shutdown with reason {@code NONE} after the second cycle starts still counts as an abort.
-     *
-     * @param helper test context for the furnace and its neighboring trigger positions
-     */
     @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void shutdownWithoutReasonDuringSecondCycleIsAnAbort(GameTestHelper helper) {
         interruptSecondCycle(helper, 1, ShutDownReasonRegistry.NONE);
     }
 
-    /**
-     * Stops the second recipe at zero progress and checks that the first completion remains recorded.
-     *
-     * @param helper test context for the furnace and its neighboring trigger positions
-     */
     @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void abortAsSecondRecipeStarts(GameTestHelper helper) {
         interruptSecondCycle(helper, 0, ShutDownReasonRegistry.NONE);
     }
 
-    /**
-     * Checks the power-loss reason and zero progress when the second cycle aborts on startup.
-     *
-     * @param helper test context for the furnace and its neighboring trigger positions
-     */
     @GameTest(template = "ebf_with_triggers", batch = "run_recipe")
     public static void powerLossAsSecondRecipeStarts(GameTestHelper helper) {
         interruptSecondCycle(helper, 0, ShutDownReasonRegistry.POWER_LOSS);

@@ -11,21 +11,14 @@ import com.gtnewhorizons.horizonqa.api.annotation.GameTest;
 import com.gtnewhorizons.horizonqa.api.annotation.GameTestHolder;
 import com.gtnewhorizons.horizonqa.examples.ExamplesMod;
 
-/** Exercises the ordering of sequence steps, per-tick callbacks and timeout evaluation. */
 @GameTestHolder(ExamplesMod.MODID)
 public class SequencePhaseTests {
 
     private SequencePhaseTests() {}
 
-    /** Registers an empty setup hook alongside other holders in the default batch. */
     @BeforeBatch("")
     public static void setup() {}
 
-    /**
-     * Checks that START precedes END on each of two successive server ticks.
-     *
-     * @param helper test context that schedules and observes server ticks
-     */
     @GameTest(timeoutTicks = 20)
     public static void phaseOrder(GameTestHelper helper) {
         List<String> events = new ArrayList<>();
@@ -41,11 +34,6 @@ public class SequencePhaseTests {
             .thenSucceed();
     }
 
-    /**
-     * Checks that an unqualified execution step follows the START action in the same tick.
-     *
-     * @param helper test context that schedules and observes server ticks
-     */
     @GameTest(timeoutTicks = 20)
     public static void defaultExecuteRunsAtEnd(GameTestHelper helper) {
         List<String> events = new ArrayList<>();
@@ -58,11 +46,6 @@ public class SequencePhaseTests {
             .thenSucceed();
     }
 
-    /**
-     * Expects sequence construction to reject a START step scheduled after END on the same tick.
-     *
-     * @param helper test context that schedules and observes server ticks
-     */
     @GameTest(timeoutTicks = 20, required = false)
     public static void invalidOrderingThrows(GameTestHelper helper) {
         try {
@@ -75,11 +58,6 @@ public class SequencePhaseTests {
         }
     }
 
-    /**
-     * Uses a one-tick idle interval to schedule START actions on successive ticks.
-     *
-     * @param helper test context that schedules and observes server ticks
-     */
     @GameTest(timeoutTicks = 20)
     public static void idleCreatesRealBoundary(GameTestHelper helper) {
         List<String> events = new ArrayList<>();
@@ -91,11 +69,6 @@ public class SequencePhaseTests {
             .thenSucceed();
     }
 
-    /**
-     * Schedules success at the final allowed END phase, before the runner checks the deadline.
-     *
-     * @param helper test context that schedules and observes server ticks
-     */
     @GameTest(timeoutTicks = 5)
     public static void boundarySequenceRunsBeforeTimeout(GameTestHelper helper) {
         helper.startSequence()
@@ -103,11 +76,6 @@ public class SequencePhaseTests {
             .thenSucceed();
     }
 
-    /**
-     * Checks that the per-tick observer sees all five ticks before success at the deadline.
-     *
-     * @param helper test context that schedules and observes server ticks
-     */
     @GameTest(timeoutTicks = 5)
     public static void succeedAtTimeoutObservesFinalTick(GameTestHelper helper) {
         final int[] observedTicks = { 0 };
@@ -118,11 +86,6 @@ public class SequencePhaseTests {
         helper.succeedAtTimeout();
     }
 
-    /**
-     * Checks when enabling and disabling take effect and verifies that removal is permanent.
-     *
-     * @param helper test context that schedules and observes server ticks
-     */
     @GameTest(timeoutTicks = 10)
     public static void scopedEachTickCallback(GameTestHelper helper) {
         final int[] observedTicks = { 0 };

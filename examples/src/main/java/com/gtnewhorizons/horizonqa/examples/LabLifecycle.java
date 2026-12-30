@@ -47,11 +47,6 @@ public final class LabLifecycle {
     private volatile boolean restored;
     private Thread serverThread;
 
-    /**
-     * Exercises lab ownership, failed setup and cleanup, then checks that an ordinary save is unaffected.
-     *
-     * @param event server tick, processed at END
-     */
     @SubscribeEvent
     public void server(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
@@ -152,12 +147,6 @@ public final class LabLifecycle {
         }
     }
 
-    /**
-     * Checks pause and audio settings across lab shutdown and a subsequent ordinary world.
-     *
-     * @param event client tick, processed at END
-     * @throws Exception if the saved client options cannot be read
-     */
     @SubscribeEvent
     public void client(TickEvent.ClientTickEvent event) throws Exception {
         if (event.phase != TickEvent.Phase.END) return;

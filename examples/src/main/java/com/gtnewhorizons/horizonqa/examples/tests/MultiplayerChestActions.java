@@ -18,12 +18,10 @@ import net.minecraft.util.Vec3;
 
 import com.gtnewhorizons.horizonqa.api.client.MultiplayerClient;
 
-/** Client handlers for the two-player chest synchronization and cleanup scenarios. */
 public final class MultiplayerChestActions {
 
     private MultiplayerChestActions() {}
 
-    /** Registers chest interactions, observations and a deliberately pending action during client initialization. */
     public static void register() {
         MultiplayerClient.registerSync(CHEST_IN_REACH, (client, argument) -> {
             Minecraft mc = Minecraft.getMinecraft();

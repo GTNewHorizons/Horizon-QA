@@ -29,13 +29,9 @@ import gregtech.common.tileentities.machines.MTEHatchCraftingInputME;
 import gregtech.common.tileentities.machines.MTEHatchInputME;
 
 /**
- * Facade for a multiblock controller at a fixed world position. Hatch and bus handles are read from the live controller
- * on each call (not cached), so they stay valid across structure rescans.
- *
- * <p>
- * Create with {@link GTNHGameTestHelper#multiblock(TestPos)}. Mod-specific controllers that keep hatches off the
- * standard
- * {@link MTEMultiBlockBase} lists are not covered.
+ * {@link GTNHGameTestHelper#multiblock(TestPos)} binds a controller by position. Each lookup reads
+ * the controller's current hatch and bus lists, so look up handles again after a structure rescan.
+ * Steam buses and other hatches kept outside the standard {@link MTEMultiBlockBase} lists are excluded.
  */
 public final class Multiblock {
 
@@ -52,20 +48,13 @@ public final class Multiblock {
     }
 
     /**
-     * Asserts the controller is fully formed. Runs
-     * {@link MTEMultiBlockBase#checkStructure(boolean, IGregTechTileEntity)} with
-     * {@code forceReset = true} once if the structure is not yet valid, then fails if still unformed.
+     * Forces one structure check only if the controller reports unformed. On success, sets
+     * {@code mStartUpCheck = -1} to prevent a periodic recheck from invalidating later assertions.
+     * Use {@link #forceStructureCheck()} after changing an already formed structure.
      *
      * <p>
-     * Sets {@code mStartUpCheck = -1} on success, disabling the controller's periodic structure-re-check loop for
-     * the remainder of the test. This is intentional: a mid-test re-check could silently un-form the structure and
-     * invalidate subsequent assertions.
-     *
-     * @apiNote On TecTech multiblocks the {@code checkStructure(true)} fallback triggers the standard GT
-     *          structure-check path, which does <em>not</em> call {@code clearHatches_EM()} (TecTech's method
-     *          is not an {@code @Override}). This may leave stale TecTech-specific hatch state if the structure
-     *          was previously formed. Acceptable for v0.1; prefer not to call this on TecTech multis that have
-     *          already been formed once.
+     * On a previously formed TecTech controller, the standard GT check can leave stale hatches
+     * because it skips {@code clearHatches_EM()}.
      */
     public void assertFormed() {
         MTEMultiBlockBase multi = resolveController();
@@ -133,23 +122,14 @@ public final class Multiblock {
     }
 
     /**
-     * Negative invariant helper for invalid templates. Asserts unformed immediately, then on every game-test tick,
-     * and marks the test successful at timeout.
-     *
-     * <p>
-     * Pair this with a finite {@code @GameTest(timeoutTicks = ...)}.
+     * Checks immediately and every tick. The test passes at the deadline if the structure never forms,
+     * so set a finite {@code timeoutTicks}.
      */
     public void assertNeverForms() {
         assertNeverForms("Multiblock at " + absPos + " unexpectedly formed");
     }
 
-    /**
-     * Negative invariant helper for invalid templates. Asserts unformed immediately, then on every game-test tick,
-     * and marks the test successful at timeout.
-     *
-     * <p>
-     * Pair this with a finite {@code @GameTest(timeoutTicks = ...)}.
-     */
+    /** Like {@link #assertNeverForms()}, with a custom failure message. */
     public void assertNeverForms(String message) {
         assertNotFormed(message);
         helper.base()
@@ -189,8 +169,6 @@ public final class Multiblock {
      * @throws IndexOutOfBoundsException if {@code index} is not in range
      * @throws GameTestAssertException   if the resolved hatch is an {@link MTEHatchCraftingInputME} (ME crafting
      *                                   buffer); use {@link #inputs()} to iterate non-ME input buses instead
-     * @apiNote Steam multiblocks ({@code MTESteamMultiBlockBase}) do not populate {@code mInputBusses}; this
-     *          method will throw {@link IndexOutOfBoundsException} on them. Steam multis are not supported in v0.1.
      */
     public Bus inputBus(int index) {
         MTEMultiBlockBase multi = resolveController();
@@ -213,8 +191,6 @@ public final class Multiblock {
      * Output bus by index in {@link MTEMultiBlockBase#mOutputBusses}.
      *
      * @throws IndexOutOfBoundsException if {@code index} is not in range
-     * @apiNote Steam multiblocks ({@code MTESteamMultiBlockBase}) do not populate {@code mOutputBusses}; this
-     *          method will throw {@link IndexOutOfBoundsException} on them. Steam multis are not supported in v0.1.
      */
     public Bus outputBus(int index) {
         MTEMultiBlockBase multi = resolveController();
@@ -227,11 +203,8 @@ public final class Multiblock {
     }
 
     /**
-     * All input buses from {@link MTEMultiBlockBase#mInputBusses}, skipping invalid tiles and
-     * {@link MTEHatchCraftingInputME}.
-     *
-     * @apiNote Does not include {@code mDualInputHatches} (ME crafting buffers) or steam input buses
-     *          ({@code mSteamInputs}). ME buffers and steam multis are not supported in v0.1.
+     * Valid buses in {@link MTEMultiBlockBase#mInputBusses}, excluding {@link MTEHatchCraftingInputME}.
+     * ME crafting buffers in {@code mDualInputHatches} are outside this list.
      */
     public BusGroup inputs() {
         MTEMultiBlockBase multi = resolveController();
@@ -244,11 +217,7 @@ public final class Multiblock {
         return group;
     }
 
-    /**
-     * All output buses from {@link MTEMultiBlockBase#mOutputBusses} that are valid.
-     *
-     * @apiNote Does not include steam output buses ({@code mSteamOutputs}). Steam multis are not supported in v0.1.
-     */
+    /** Valid buses in {@link MTEMultiBlockBase#mOutputBusses}. */
     public BusGroup outputs() {
         MTEMultiBlockBase multi = resolveController();
         BusGroup group = new BusGroup("outputs() at " + absPos, absPos);
@@ -260,14 +229,10 @@ public final class Multiblock {
     }
 
     /**
-     * Energy hatch by index in {@link MTEMultiBlockBase#mEnergyHatches}. Controllers that route power only through
-     * other hatch lists need {@link GTNHGameTestHelper#supplyEU} at known coordinates instead.
+     * Indexes only {@link MTEMultiBlockBase#mEnergyHatches}. For TecTech, GT++ or exotic hatches
+     * kept in separate lists, use {@link GTNHGameTestHelper#supplyEU} at the hatch's test-local position.
      *
      * @throws IndexOutOfBoundsException if {@code index} is not in range
-     * @apiNote Indexes {@code mEnergyHatches} only (standard GT energy). TecTech multis route power through
-     *          {@code eEnergyMulti}, GT++ through {@code mAllEnergyHatches}, and exotic/dynamo hatches go into
-     *          {@code mExoticEnergyHatches} — none of those are covered here. For exotic-energy multiblocks use
-     *          {@link GTNHGameTestHelper#supplyEU} at a known coordinate instead.
      */
     public Hatch energyHatch(int index) {
         MTEMultiBlockBase multi = resolveController();
@@ -284,9 +249,8 @@ public final class Multiblock {
      * {@link gregtech.api.metatileentity.implementations.MTEHatchMultiInput} (multi-slot hatches).
      *
      * @throws IndexOutOfBoundsException if {@code index} is not in range
-     * @throws GameTestAssertException   if the resolved hatch is an {@link MTEHatchInputME} (virtual ME fluid
-     *                                   hatch) or {@link MTEHatchInputDebug}; neither is fillable in the normal
-     *                                   sense. ME fluid hatches are not supported in v0.1.
+     * @throws GameTestAssertException   if the hatch is an {@link MTEHatchInputME} or {@link MTEHatchInputDebug},
+     *                                   which cannot be filled directly
      */
     public Hatch inputHatch(int index) {
         MTEMultiBlockBase multi = resolveController();
