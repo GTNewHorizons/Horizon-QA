@@ -110,6 +110,10 @@ public class GameTestHelper {
      * Create and attach a new {@link GameTestSequence} to this test. Must be called at most once per
      * test method. Returns the sequence so the caller can chain step methods.
      *
+     * <p>
+     * In Minecraft, the legacy binary signature also delegates here for mods compiled before
+     * {@code GameTestSequence} moved to the public API. Both signatures share the same one-sequence limit.
+     *
      * @throws IllegalStateException if the test already has a sequence, including one created by a scenario
      */
     public final GameTestSequence startSequence() {

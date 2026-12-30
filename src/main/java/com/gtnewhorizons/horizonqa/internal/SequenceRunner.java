@@ -577,6 +577,7 @@ public final class SequenceRunner implements GameTestSequence {
         for (StackTraceElement frame : trace) {
             String owner = frame.getClassName();
             if (!owner.equals(SequenceRunner.class.getName()) && !owner.equals(GameTestSequence.class.getName())
+                && !owner.equals(com.gtnewhorizons.horizonqa.internal.GameTestSequence.class.getName())
                 && !owner.equals(clientScenarioClass)
                 && !owner.startsWith(clientScenarioClass + "$")
                 && !owner.equals(MultiplayerScenario.class.getName())) {

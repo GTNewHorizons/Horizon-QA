@@ -1,5 +1,7 @@
 package com.gtnewhorizons.horizonqa.examples.tests;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -22,6 +24,28 @@ public class SequencePhaseTests {
 
     @BeforeBatch("")
     public static void setup() {}
+
+    /** Request the exact JVM descriptor used by mods compiled before the sequence API moved. */
+    @GameTest(timeoutTicks = 10)
+    @SuppressWarnings("deprecation")
+    public static void legacySequenceBridge(GameTestHelper helper) throws Throwable {
+        var start = MethodHandles.publicLookup()
+            .findVirtual(
+                GameTestHelper.class,
+                "startSequence",
+                MethodType.methodType(com.gtnewhorizons.horizonqa.internal.GameTestSequence.class));
+        var sequence = (com.gtnewhorizons.horizonqa.internal.GameTestSequence) start.invokeExact(helper);
+        helper.assertThrows(IllegalStateException.class, helper::startSequence);
+        List<String> events = new ArrayList<>();
+        sequence.thenExecuteAtStart(() -> events.add("start"))
+            .thenExecute(() -> events.add("end"))
+            .thenIdle(1)
+            .thenWaitUntil(
+                "check phase order",
+                3,
+                () -> helper.assertIterableEquals(Arrays.asList("start", "end"), events))
+            .thenSucceed();
+    }
 
     @GameTest(timeoutTicks = 20)
     public static void phaseOrder(GameTestHelper helper) {

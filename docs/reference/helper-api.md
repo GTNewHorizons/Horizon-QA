@@ -32,7 +32,7 @@ Use `pos("label")` when a position must be stored or passed to another API. Use 
 | `assumeFalse(boolean, String)` | Skip immediately when a runtime precondition is true |
 | `TickCallbackHandle onEachTick(String, Runnable)` | Register a named, initially enabled invariant or observer |
 | `TickCallbackHandle onEachTickDisabled(String, Runnable)` | Register a named callback for a later sequence window |
-| `startSequence()` | Build one ordered sequence of START/END actions and waits |
+| `startSequence()` | Build one ordered sequence of START/END actions and waits. [Older compiled chains](../guide/sequences.md#upgrading-older-test-mods) use the same scheduler |
 | `afterTest(Runnable)` | Register cleanup that runs on pass, skip, failure, timeout, or error, in reverse registration order |
 | `afterTestAsync(int, Supplier<? extends CompletionStage<?>>)` | Register bounded asynchronous teardown before ordinary cleanup |
 | `hasFailed()` | Check on the server thread if execution or a previous cleanup has failed or timed out |

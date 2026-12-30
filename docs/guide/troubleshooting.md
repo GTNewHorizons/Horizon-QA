@@ -92,6 +92,8 @@ A `NoSuchMethodError` or `NoClassDefFoundError` means that the test was compiled
 2. For a test in your mod, rebuild against the version on the runtime classpath.
 3. For a test bundled in a dependency, update that dependency to a build made for your HQA version. To leave its tests out of your run, [select your own namespace](ci.md#selectors).
 
+If the missing method is `GameTestHelper.startSequence()` returning `internal.GameTestSequence`, check that the runtime loads a version of HQA with the [sequence compatibility bridge](sequences.md#upgrading-older-test-mods) and applies its common Mixins. With the bridge in place, older test JARs can keep their fluent calls while you migrate them.
+
 ## Reports are missing
 
 Check whether `horizonqa.preview=true` was set. Preview writes `horizonqa-preview.json` and leaves any older execution files alone. Only an actual reported run writes JUnit and status JSON.
