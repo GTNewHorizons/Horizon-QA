@@ -12,51 +12,22 @@ Horizon-QA has one test-instance model and two orchestration paths. Understandin
 | Path | Best for | Orchestration | Output |
 |---|---|---|---|
 | Interactive commands | Local authoring and visual inspection | Launch the selected tests directly | Cells, logs, and client overlays |
-| Automatic execution | CI or unattended server runs | Select, group, and run a Reported Run after startup | JUnit XML, status JSON, console summary, optional process exit |
-| Manually reported commands | Local or controlled reported runs | Start a Reported Run without startup autorun | The same reports, while the server normally remains available |
+| Automatic execution | CI or unattended server runs | Select, group, and run a reported run after startup | JUnit XML, status JSON, console summary, optional process exit |
+| Manually reported commands | Local or controlled reported runs | Start a reported run without startup autorun | The same reports, while the server normally remains available |
 
-The `interactive`, `ci`, and `off` mode values are presets:
-
-| Mode | Default behavior |
-|---|---|
-| `interactive` | Discovery and commands enabled, normal world policy, no startup autorun |
-| `ci` | Discovery, startup autorun, void world policy, reports, and process exit |
-| `off` | Commands, discovery, runners, and test visuals inactive |
-
-Properties such as `horizonqa.autoRun`, `horizonqa.stopServer`, `horizonqa.world`, and `horizonqa.gridOrigin` override individual preset choices. See [JVM properties](../reference/jvm-flags.md).
-
-The selection source chooses the orchestration path. Interactive commands launch cells directly, while automatic and
-manually reported invocations converge on the same Reported Run lifecycle and report formats.
-
-```mermaid
-flowchart LR
-    accTitle: Interactive and reported orchestration
-    accDescr: Interactive commands launch cells directly while automatic and manually reported selections use ordered batches and reports.
-    Commands["Interactive command selection"] --> Direct["Launch selected cells directly"]
-    Property["Automatic horizonqa.tests selection"] --> Batch["Reported batches: order, hooks, and co-ticked tests"]
-    ReportedCommand["Command in reported mode"] --> Batch
-    Direct --> Visuals["Cells, logs, and overlays"]
-    Batch --> Reports["JUnit XML, status JSON, and console summary"]
-```
-
-*Interactive and reported execution share test instances, but only the reported path applies batch ordering and hooks.*
+The [mode defaults and overrides](../reference/jvm-flags.md#horizonqamode) determine which paths are available. For example, `ci` with `autoRun=false` waits for a command but still uses reported execution. A startup run under `interactive` with `autoRun=true` also uses the reported path.
 
 ## Batches and concurrency
 
 The `batch` attribute applies only to automatic and manually reported execution.
 
-The reported run:
+The reported runner groups cases by batch name and processes the names in lexicographic order. The empty default batch comes first. Within a batch, it sorts by base test ID and then by parameter row order.
 
-1. Groups selected tests by batch name.
-2. Executes batch names one after another.
-3. Runs every matching `@BeforeBatch` hook.
-4. Prepares the tests in that batch.
-5. Starts those test instances together and ticks them concurrently.
-6. Runs every matching `@AfterBatch` hook after all tests finish or the batch aborts.
+1. Run matching `@BeforeBatch` hooks until setup completes or the first hook fails.
+2. Reserve space for the batch. On an ordinary dedicated server, prepare the fixtures and start the cases together. They take turns on the same server thread. Integrated client and multiplayer runs prepare and execute one case at a time, waiting for cleanup before the next fixture.
+3. Attempt every matching `@AfterBatch` hook once after the batch finishes or aborts, provided setup began. This includes failed setup and reported-run shutdown.
 
-A failed before-hook blocks the tests in that batch, but any matching after-hooks are still owed once batch setup has
-begun. After-hooks run once, best effort, on ordinary completion, setup failure, infrastructure failure, and reported-run
-shutdown. A failed after-hook becomes an infrastructure issue without preventing later after-hooks from running.
+A failed before-hook blocks the batch. A failed after-hook produces an infrastructure issue and the runner still attempts later after-hooks.
 
 Batch names are global across all discovered holders. Prefer a mod-prefixed value such as `mymod_assembler` when collisions are possible.
 
@@ -68,7 +39,7 @@ Use `-Dhorizonqa.mode=ci -Dhorizonqa.autoRun=false` and a command-started report
 
 ## Shared state during concurrent tests
 
-Tests in one reported batch tick concurrently on the same server thread. Different cells separate their fixtures in space, but they do not separate world-wide or process-wide state.
+Ordinary dedicated-server tests in one reported batch tick concurrently on the same server thread. Different cells separate their fixtures in space, but they do not separate world-wide or process-wide state.
 
 The rules for shared mutations, batch separation, and cleanup are detailed in [Fixtures, coordinates, and isolation](fixtures-and-isolation.md#spatial-separation-and-global-state).
 
@@ -85,7 +56,7 @@ A normal test tick has two framework phases around Minecraft world logic:
 The test body itself runs before the first counted tick. Timeout is evaluated after the END phase of the final allowed tick, so END actions scheduled at `timeoutTicks` still run before timeout is reported.
 
 In `ci` mode, `horizonqa.turbo` may increase how many complete server ticks run per normal wall-clock tick slot while a
-Reported Run is active. It does not change the phase ordering or omit tick bodies. The normal cadence resumes when the
+reported run is active. It does not change the phase ordering or omit tick bodies. The normal cadence resumes when the
 run finishes. See [JVM properties](../reference/jvm-flags.md#runtime-behavior-overrides) for its range and wall-clock
 caveat.
 
@@ -112,6 +83,10 @@ It does not:
 The sequence scheduler and time-warp therefore use different loops. A long warp can advance event timestamps by hundreds of logical ticks while the outer test remains on the same server tick.
 
 Use [GTNH multiblock API](../guide/gtnh-api.md) for `runRecipe`, `runUntilMachineIdle`, watched controllers, virtual EU supply, and warp-range limits.
+
+## Reading the clocks
+
+A recipe can finish after 451 simulated warp ticks while the case reports `ticks: 0`. The warp ran inside the initial method, before the next server tick. The [event log](../reference/events.md#line-format-and-clock) includes the warp, the case tick count tracks the outer scheduler, and [wall time](../reference/reports.md#wall-time-measurement-and-progress) measures elapsed real time.
 
 ## Choosing the path
 

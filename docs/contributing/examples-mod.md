@@ -1,79 +1,58 @@
 ---
-title: Examples mod
-description: The examples/ Gradle subproject, a runnable reference and regression coverage for the framework.
+title: Runnable examples
+description: Find the source, fixture, runtime and expected result for the bundled examples, including intentional failures.
 ---
 
-# Examples mod
+# Runnable examples
 
-The `examples/` Gradle subproject demonstrates end-to-end usage against GT5-Unofficial and the usual GTNH runtime dependencies. It serves three purposes:
+The `examples` subproject is a development mod that loads the current checkout of HQA alongside GT5-Unofficial. Start with [one passing test](../getting-started/index.md). Each link below opens the relevant source. Fixtures are in the [examples assets](https://github.com/GTNewHorizons/Horizon-QA/tree/master/examples/src/main/resources/assets/horizonqaexamples/horizonqastructures).
 
-- **Runnable reference** for test authors.
-- **Regression coverage** for the framework itself.
-- **Source for documentation snippets**: the code on these pages is real.
+## Run a server example
 
-It is **not** a template to copy wholesale into a gameplay mod. See [Package layout](../reference/package-layout.md).
-
-## Layout
-
-```text
-examples/
-  build.gradle.kts
-  dependencies.gradle          # GT5-Unofficial, CoreMod, AE2, etc.
-  src/main/java/.../examples/tests/
-    BasicTests.java
-    FailureDiagnosticTests.java
-    HelperApiTests.java
-    MissingModGatedTests.java
-    ParameterizedTests.java
-    SequencePhaseTests.java
-    StructureTests.java
-    GTNHExampleTests.java
-    RunRecipeTests.java
-  src/main/resources/assets/horizonqaexamples/horizonqastructures/
-```
-
-Holder namespace: `horizonqaexamples` (`@GameTestHolder("horizonqaexamples")`).
-
-## Running
+From the repository root, run the missing-coils example shown on the homepage. It should pass after 60 ticks.
 
 ```bash
-./gradlew :examples:runServer
+./gradlew :examples:runServer \
+  --mcJvmArgs=-Dhorizonqa.mode=ci \
+  --mcJvmArgs=-Dhorizonqa.selectionMode=exact \
+  --mcJvmArgs=-Dhorizonqa.tests=horizonqaexamples:GTNHExampleTests.doesNotFormWithoutCoils \
+  --mcJvmArgs="-Dhorizonqa.reportDir=$PWD/build/horizonqa/coils"
 ```
 
-Interactive mode is the default, so no JVM flag is required for local example runs.
+Replace the selector with `horizonqaexamples:Holder.method`, including `[row]` for parameterized tests. To list available IDs without running them, [preview the selection](../guide/ci.md#preview-a-selection). For visual inspection, start `./gradlew :examples:runServer` and use `/qa run horizonqaexamples:StructureTests.singleStonePresent`.
 
-Start with one passing smoke test:
+!!! warning "The entire namespace includes deliberate failures"
 
-```text
-/horizonqa run horizonqaexamples:BasicTests.immediatePass
-```
+    `BasicTests.simpleFail` and `BasicTests.timeoutTest` are optional. `ReportedRunLifecycleTests` deliberately throws from a before-hook and causes a reported run to exit with code 2. Use a focused selector to check your setup.
 
-`/horizonqa runall horizonqaexamples` also runs optional examples that fail or time out intentionally to exercise reporting and visual diagnostics. Those cases are expected and do not make the overall run fail by themselves.
+| Server holder | What to look for |
+|---|---|
+| [`StructureTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/StructureTests.java) | `singleStonePresent` loads a labeled fixture. Other methods check placement and export. |
+| [`BasicTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/BasicTests.java) | Immediate success, delayed success, runtime skip and optional failures |
+| [`HelperApiTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/HelperApiTests.java) | Blocks, inventories, NBT, entities, redstone, world controls and fake players |
+| [`ParameterizedTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/ParameterizedTests.java) | `voltageTierHasPositiveEu[lv]` selects a single named row |
+| [`SequencePhaseTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/SequencePhaseTests.java) | START and END ordering, scoped callbacks and the final allowed tick |
+| [`GTNHExampleTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/GTNHExampleTests.java) | Formation, EU, fluid hatches, maintenance and temporary recipes |
+| [`RunRecipeTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/RunRecipeTests.java) | Startup, chained cycles, controller loss and shutdown near a deadline |
+| [`FailureDiagnosticTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/FailureDiagnosticTests.java) | [Structured failure data](../reference/reports.md#failure-diagnostics) and four optional failures |
+| [`MissingModGatedTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/MissingModGatedTests.java) | Skips when a dependency is absent, including an unresolved parameter family |
+| [`ReportedRunLifecycleTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/ReportedRunLifecycleTests.java) | Cleanup after a failed batch setup and a blocked test |
 
-## What each test class covers
+## Run an example with a client
 
-| Class                | Focus                                                              |
-|----------------------|--------------------------------------------------------------------|
-| `BasicTests`         | Pass / fail / timeout, runtime assumptions, optional `required = false`, batch hooks |
-| `FailureDiagnosticTests` | [Inventory and machine failure diagnostics](../guide/ci.md#failure-diagnostics), with required checks and intentional optional failures |
-| `HelperApiTests`     | Blocks, inventories, NBT, entities, redstone, world controls, fake players |
-| `MissingModGatedTests` | Discovery-time `requiredMods` skip without loading or executing the holder |
-| `ParameterizedTests`  | Named parameterized-test rows and argument injection                 |
-| `SequencePhaseTests` | START/END tick phases, ordering rules, timeout-boundary behavior   |
-| `StructureTests`     | Template loading and block-level assertions                        |
-| `GTNHExampleTests`   | EBF recipes, fluid hatches, maintenance flags, EU supply, temporary recipes, negative formation |
-| `RunRecipeTests`     | Startup and completion deadlines, chained recipes, controller loss, power loss and normal shutdown |
+These examples need a graphics context. Use the launch instructions for the indicated runtime.
 
-## Adding an example
+| Source | What to try |
+|---|---|
+| [`InventoryClientTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/InventoryClientTests.java) | [Open, capture and close a creative inventory](../guide/client-tests.md#run-the-scenario) |
+| [`ClientClickTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/ClientClickTests.java) | [Target a live control](../guide/client-input.md#targets-that-follow-the-live-gui) during input or resizing |
+| [`ClientInputTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/ClientInputTests.java) | Keyboard, scrolling, dragging and frame-sensitive input |
+| [`ClientMobTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/ClientMobTests.java) | Mob admission, fixture lifetime and cleanup between scenarios |
+| [`ChickenLab`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/ChickenLab.java) | [Prepare a world for manual inspection](../guide/manual-labs.md) with `ChickenLab.prepare` |
+| [`MultiplayerChestTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/MultiplayerChestTests.java) | [Check a chest from two clients](../guide/multiplayer.md) |
+| [`MultiplayerChestActions`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/MultiplayerChestActions.java) | Client handlers for the chest scenario |
+| [`MultiplayerCleanupTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/MultiplayerCleanupTests.java) | Player reuse and cleanup after intentional failures and timeouts |
 
-When introducing a new **author-facing** feature:
+## Add an example
 
-1. Add a focused test method with a clear, behavior-describing name.
-2. Add or extend a structure template if needed.
-3. Link the new method from the relevant page under `docs/guide/`.
-
-Keep examples minimal: one concept per test method where you can.
-
-## Dependency on the root project
-
-`examples` uses `devOnlyNonPublishable(project(":"))`, which puts the in-development Horizon-QA jar on the classpath without publishing it to Maven from the examples build alone. That keeps the framework iteration loop fast: edit, recompile, run.
+Use one focused method for a new author-facing behavior. Include its fixture when needed, run the exact case, and link it from the relevant guide. The [examples build](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/dependencies.gradle) uses `devOnlyNonPublishable(project(":"))`. In a separate mod, [depend on a release](../getting-started/mod-setup.md) and follow its [test package layout](../reference/package-layout.md).

@@ -5,96 +5,64 @@ description: Diagnose missing commands, undiscovered tests, template and label e
 
 # Setup troubleshooting
 
-Use this page when Horizon-QA is not reaching the point where a normal test failure can be debugged. For a test that ran and failed, use [Debugging failed tests](debugging.md).
+Find the earliest step that failed. For an assertion failure after startup, use [Debugging failed tests](debugging.md).
 
-```mermaid
-flowchart TD
-    accTitle: Setup troubleshooting decision tree
-    accDescr: Check command availability, discovery, templates, reports, and overlays to route to the relevant diagnosis.
-    Start["What is missing?"] --> Command{"/horizonqa available?"}
-    Command -- No --> Runtime["Check runtime classpath, mode, permission, and startup log"]
-    Command -- Yes --> Discovery{"Expected test discovered?"}
-    Discovery -- No --> Signature["Check holder annotation, method annotation, and exact signature"]
-    Discovery -- Yes --> Fixture{"Template and labels load?"}
-    Fixture -- No --> Assets["Check namespace, case, JSON shape, sidecars, and labels"]
-    Fixture -- Yes --> Reports{"Expected reports present?"}
-    Reports -- No --> Batch["Use a reported batch and an absolute writable report path"]
-    Reports -- Yes --> Debug["Continue with the debugging guide"]
-```
+| Symptom | First check |
+|---|---|
+| No `/qa` command | [Runtime classpath, mode and permission](#horizonqa-is-not-available) |
+| The server ignores a property | [Which JVM received it](#the-property-appears-to-be-ignored) |
+| Preview omits the test | [Discovery](#no-tests-are-discovered) and [selector syntax](#a-selector-matches-no-tests) |
+| `TEMPLATE_ERROR` or `LABEL_ERROR` | [Packaged files](#a-template-cannot-be-loaded) and [labels](#a-label-is-missing) |
+| No fresh result files | [Run mode, preview and report paths](#reports-are-missing) |
+| Client window opens but a step stalls | [Rendering and input readiness](client-input.md#targets-that-follow-the-live-gui) |
 
 ## `/horizonqa` is not available
 
-Check:
-
-1. Horizon-QA is present on the server runtime classpath, not only the compile classpath.
-2. `horizonqa.mode` is unset or set to `interactive` or `ci`.
-3. The command sender has permission level 2.
-4. The server log contains the Horizon-QA version and resolved runtime behavior.
-
-`-Dhorizonqa.mode=off` intentionally leaves commands and discovery inactive.
+1. Check that the [development dependency](../getting-started/mod-setup.md#3-check-the-build) appears on the server runtime classpath.
+2. Find the HQA version and resolved mode in the server log. The default is `interactive`. Setting `horizonqa.mode=off` disables discovery and commands.
+3. Check that the command sender has permission level 2.
 
 ## The property appears to be ignored
 
-Pass properties to the Minecraft server JVM through RetroFuturaGradle:
+Pass properties to the Minecraft server JVM through RetroFuturaGradle. For example, use a preview to check the resolved selection without running the tests.
 
 ```bash
-./gradlew runServer --mcJvmArgs="-Dhorizonqa.mode=ci"
+./gradlew runServer --mcJvmArgs=-Dhorizonqa.mode=ci \
+  --mcJvmArgs=-Dhorizonqa.preview=true
 ```
 
-This does not work:
-
-```bash
-./gradlew -Dhorizonqa.mode=ci runServer
-```
-
-The second form configures the Gradle daemon, not Minecraft.
+A bare `-Dhorizonqa.mode=ci` on the Gradle command line sets the value in the Gradle JVM. Repeat `--mcJvmArgs` for each game property.
 
 ## No tests are discovered
 
-Confirm that:
+Check the server log for invalid definitions. Start with the [complete holder example](../getting-started/first-test.md#2-add-a-test-holder) and compare the following details.
 
-- the holder class is on the server runtime classpath,
-- the class has `@GameTestHolder("mymod")`,
-- the method has `@GameTest`,
-- a basic method is exactly `public static void name(GameTestHelper helper)` (or follows the
-  [`@MethodSource` shape](parameterized-tests.md#test-and-source-shape)),
-- `timeoutTicks` is positive and `rotation` is between `0` and `3`,
-- the holder namespace and batch names follow the validation rules.
-
-Discovery logs every invalid definition with its reason. See [Annotations](../reference/annotations.md) for the accepted values.
+- The holder appears on the game classpath and has `@GameTestHolder`.
+- The method has `@GameTest` and the signature `public static void name(GameTestHelper helper)`. Extra arguments require a [parameter source](parameterized-tests.md#test-and-source-shape).
+- The timeout is positive and rotation is between `0` and `3`.
+- The holder namespace and batch names follow the [annotation rules](../reference/annotations.md).
 
 ## A selector matches no tests
 
-`horizonqa.tests` accepts namespaces, holder class names, and test-ID prefixes:
+First [preview discovery](ci.md#preview-a-selection) on the same runtime. Check `unavailable` and `discoveryIssues` for side filters and invalid definitions. If a holder is client-only, switch to a [client launch](client-tests.md#run-the-scenario).
 
-```text
--Dhorizonqa.tests=mymod
--Dhorizonqa.tests=SmokeTests
--Dhorizonqa.tests=mymod:SmokeTests
--Dhorizonqa.tests=mymod:SmokeTests.emptyCell
--Dhorizonqa.tests=mymod:SmokeTests.emptyCellPasses
-```
+In [prefix mode](../reference/jvm-flags.md#horizonqatests), try the namespace alone, then the holder, then the method prefix. For instance, narrow `mymod` to `mymod:StructureTests` and then `mymod:StructureTests.singleStone`. Wildcards are unsupported.
 
-By default, unqualified selectors match a namespace or the simple or fully qualified name of a holder class. Selectors containing `:` are test-ID prefixes. Wildcards are unsupported. For `horizonqa.selectionMode=exact`, copy a full registered ID from a [selection preview](ci.md#preview-a-selection), including any row suffix. An unmatched selector remains an infrastructure issue even with `horizonqa.allowNoTests=true`.
+For `horizonqa.selectionMode=exact`, copy a complete registered ID including any row suffix. An unmatched selector remains an infrastructure issue even with `horizonqa.allowNoTests=true`.
 
 ## A template cannot be loaded
 
-For `@GameTestHolder("mymod")` and `@GameTest(template = "machines/ebf")`, verify this classpath resource:
+For `@GameTestHolder("mymod")` and `@GameTest(template = "machines/ebf")`, verify that this resource is present on the game classpath.
 
 ```text
 assets/mymod/horizonqastructures/machines/ebf.json
 ```
 
-Also check:
+1. Check path spelling and case, including the namespace in a qualified reference like `othermod:path`.
+2. [Validate the layout and data files offline](structures.md#inspect-and-validate-offline). Check `format_version`, dimensions, symbols and layer widths.
+3. Check which sidecar the loader selected. A stale `.snbt` takes precedence over a fresh `.nbt`. The legacy `_tiles.nbt` and `_entities.nbt` files come last.
 
-- the JSON path and letter case,
-- `format_version`, `size`, palette symbols, and layer dimensions,
-- the optional `.snbt` or `.nbt` file beside the JSON; lookup order is `.snbt`, combined `.nbt`, then legacy `_tiles.nbt` and `_entities.nbt` sidecars,
-- whether a fully qualified reference uses `othermod:path` correctly.
-
-A template load failure prevents the affected test from starting. Reported execution records a `TEMPLATE_ERROR`; an interactive run shows the same kind and message on its pink error marker. Inspect the server log for the complete error before debugging the test body.
-
-Use [Structure templates](structures.md) for the export and packaging layout.
+A load failure prevents the test body from starting. Find `TEMPLATE_ERROR` in the report or on the pink marker in the interactive cell. The server log contains the full error.
 
 ## A template reports a numeric or missing ItemStack ID
 
@@ -113,11 +81,11 @@ The property trusts the current numeric mapping only for interactive `/horizonqa
 
 `helper.pos("controller")` requires an `annotations.labels.controller` entry in the loaded template.
 
-Reload the fixture with `/horizonqa load`, restore or rename the label with the Horizon Wand, export again, and move the updated JSON back into the mod resources. A missing label is an infrastructure error because the Java test and fixture disagree.
+Reload the fixture with `/horizonqa load`, restore or rename the label with the Horizon Wand, export again, and move the updated JSON and any sidecar back into the mod resources together. A missing label is an infrastructure error because the Java test and fixture disagree.
 
 ## Reports are missing
 
-Reports are written only by automatic or manually reported batches.
+Check whether `horizonqa.preview=true` was set. Preview writes `horizonqa-preview.json` and leaves any older execution files alone. Only an actual reported run writes JUnit and status JSON.
 
 - For startup execution, use `-Dhorizonqa.mode=ci`.
 - For a command-started reported batch, add `-Dhorizonqa.autoRun=false`, then use `run`, `runall`, or `runfailed`.
@@ -158,4 +126,4 @@ Visual overlays require:
 - a connected development client with Horizon-QA loaded,
 - a test cell created by an interactive run.
 
-A dedicated server process alone can run tests and log results, but it cannot display client rendering.
+A dedicated server logs results. Join it with a matching client to see the overlays.

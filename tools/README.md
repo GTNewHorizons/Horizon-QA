@@ -1,11 +1,16 @@
 # Horizon-QA test tools
 
-This archive contains the shared Gradle client/server supervisor and the schema-5 JSON/JUnit verifier used by Horizon-QA CI.
-It requires a Gradle consumer project with Horizon-QA installed, JDK 17+ for supervision, and Python 3.9+ for verification.
+Use this archive to run one integrated client, a dedicated server or a multiplayer session from a GTNH mod project. It includes the Gradle supervisor and the schema 5 JSON/JUnit verifier. See the [portable tools guide](https://www.gtnewhorizons.com/Horizon-QA/guide/client-tools/) for all options.
+
+## Requirements
+
+Use a Gradle project with Horizon-QA installed, JDK 17+ for supervision and Python 3.9+ for verification.
 Minecraft uses the Java version selected by the consumer's RFG task.
 
 Unpack the versioned Maven artifact `com.github.GTNewHorizons:Horizon-QA:<version>:tools@zip` outside the consumer's source tree.
-From the consumer directory, run:
+Run commands from the consumer root. Replace the unpacked path, task names and test IDs with the ones in your project.
+
+## Run an integrated client
 
 ```sh
 ./gradlew -p /path/to/unpacked/scripts/client-tests runClientTests \
@@ -17,11 +22,30 @@ Launchers and the standalone verifier default to prefix matching. Pass `--select
 `--tests` to require complete test IDs, including row suffixes, and reject extra cases.
 If the consumer pins a different Horizon-QA version, add `--horizon-qa-jar /absolute/path/to/horizonqa-dev.jar` to replace direct Horizon-QA Maven dependencies for this build only.
 Use the matching production JAR via `--runtime-mod` for production tasks. A missing, duplicate or incompatible reporter stops the launch before Minecraft starts. Check `launch.log` for details.
-For an isolated dedicated server, select `runServerTests --server-task :runServer` instead and explicitly pass `--accept-eula` after accepting the Minecraft EULA at https://www.minecraft.net/eula.
-Server mode uses CI void-world behavior without client window/audio settings or interactive RFG setup prompts.
-In both modes, relative `--runtime-mod` paths start at `--project-root`. For dedicated servers, forward a turbo setting with `--gradle-argument=--mcJvmArgs=-Dhorizonqa.turbo=10`. Clients always use turbo 1.
 
-Both modes default to new directories under the consumer's `build/horizonqa/` and share the storage policy below.
+## Run a server or multiple players
+
+Both commands create a fresh dedicated server. Use `--accept-eula` only if you accept the [Minecraft EULA](https://www.minecraft.net/eula). Multiplayer also requires a graphics context for each client.
+
+```sh
+./gradlew -p /path/to/unpacked/scripts/client-tests runServerTests \
+    --project-root "$PWD" --server-task :runServer --accept-eula \
+    --selection-mode exact --tests mymod:StructureTests.singleStonePresent
+```
+
+```sh
+./gradlew -p /path/to/unpacked/scripts/client-tests runMultiplayerTests \
+    --project-root "$PWD" --server-task :runServer --client-task :runClient \
+    --accept-eula --players Alice,Bob --tests mymod:MultiplayerTests
+```
+
+The server writes the case reports. For multiplayer, check `clientExitCodes` and `clientFailure` in `launch-result.json` as well. A client shutdown failure can invalidate a passing server verdict.
+
+Relative `--runtime-mod` paths start at `--project-root`. For dedicated servers, forward a turbo setting with `--gradle-argument=--mcJvmArgs=-Dhorizonqa.turbo=10`. Integrated clients require global turbo 1.
+
+## Storage and deadlines
+
+All three tasks default to new directories under the consumer's `build/horizonqa/` and share the storage policy below.
 Direct RFG `runServer`/`runClient` tasks keep their caller-managed working directories.
 The supervisor isolates game directories and classpath snapshots, bounds process ownership and supports cancellation.
 Each report directory must be new.
@@ -36,25 +60,26 @@ Consumer root `gradle.properties` can set `horizonQaRetainedRuns=5` and `horizon
 Launcher options and launcher `-P` properties override those defaults. `--no-keep-runtime-files` disables a configured debug instance.
 Active and unmarked directories are excluded from retention. Existing runs without ownership metadata require manual cleanup.
 
+## Verify reports
+
 Python defaults to `python` on Windows and `python3` on other platforms.
 Select a particular interpreter with `--python /path/to/python` or `-PhorizonQaPython=/path/to/python`.
 No interpreter fallback is attempted.
 Verifier output is retained in the run's `verification.log`.
 
-To verify an already completed run:
+To verify an existing run, set `launch_started_at` to the Unix timestamp recorded in seconds before that launch. On Windows, use `python`.
 
 ```sh
-python /path/to/unpacked/tools/verify-client-reports.py /path/to/reports \
+python3 /path/to/unpacked/tools/verify-client-reports.py /path/to/reports \
     --tests mymod:ScreenTests --earliest "$launch_started_at"
 ```
 
-`launch_started_at` must contain the Unix timestamp recorded before launch.
-Pass `--launch-id <id>` to bind both reports to a particular supervised launch. The verifier checks the reported exit code against the case outcomes and fatal issues. The supervisor separately enforces clean process termination.
+For an exact run, also pass `--selection-mode exact` and the original full IDs to the verifier.
+Pass `--launch-id <id>` to bind both reports to a particular supervised launch. The supervisor separately checks process termination.
 
 The verifier checks current schema-5 JSON and JUnit, selected IDs including parameter rows, class and method names, counts, paths and freshness. It rejects exit codes inconsistent with the cases or fatal issues.
 Optional failures remain exit 0, required failures exit 1, and invalid or incomplete evidence exits 2.
 The supervisor also checks process completion and retains `launch-result.json` with the precise result code.
 Gradle itself returns a generic failed task for either nonzero result.
 
-The ZIP does not contain Minecraft, mods, caches, a consumer wrapper or another process launcher.
-Install Horizon-QA and test classes through the consumer's ordinary runtime configuration.
+The consumer project supplies Minecraft, its mods, the Gradle wrapper and the runtime configuration that loads HQA and your tests.

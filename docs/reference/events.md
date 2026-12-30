@@ -13,7 +13,7 @@ Interactive failures are logged immediately, but they do not print the same 20-l
 
 Set `-Dhorizonqa.events=off` on the server JVM to disable recording. Event suppliers are not evaluated while recording is disabled, so payload work is skipped.
 
-[Structured failure diagnostics](../guide/ci.md#failure-diagnostics) include up to eight recent event types and ticks at the assertion. Disabling recording omits this list and leaves the assertion facts and sequence step information available.
+[Structured failure diagnostics](reports.md#failure-diagnostics) include up to eight recent event types and ticks at the assertion. Disabling recording omits this list and leaves the assertion facts and sequence step information available.
 
 ## Line format and clock
 
@@ -33,23 +33,22 @@ The sequence scheduler and time-warp use different loops, even though both contr
 
 ## Representative trace
 
+These lines come from a run of `horizonqaexamples:GTNHExampleTests.testTitaniumSmelting`. The excerpt omits intermediate events. The controller's world position depends on the selected cases.
+
 ```text
-[t=    0] [lifecycle  ] Placed template 'mymod:ebf' at TestPos{x=256, y=64, z=256} (5×4×5)
-[t=    0] [lifecycle  ] Test mymod:EbfTests.smelt started at TestPos{x=256, y=64, z=256}
-[t=    0] [structure  ] MTEElectricBlastFurnace formed at TestPos{x=258, y=64, z=258} (OBSERVED_ON_FIRST_POLL, 2ib/1ob/1eh)
-[t=    0] [resource   ] Inserted 1× Nickel Dust into TestPos{x=257, y=64, z=258}
-[t=    0] [energy     ] EU supply job: 1920 EU/t × 1 A for 900t into TestPos{x=259, y=64, z=258}
+[t=    0] [structure  ] checkStructure(forceReset=true) at TestPos{x=41, y=64, z=0} → formed
+[t=    0] [energy     ] EU supply job: 2048 EU/t × 1 A for 900t into TestPos{x=40, y=64, z=0}
 [t=    0] [lifecycle  ] Time-warp started (maxTicks=1500, watching 1 controller(s))
-[t=    2] [recipe     ] Recipe started at TestPos{x=258, y=64, z=258} (1920 EU/t × 200t, 1p)
-[t=  201] [recipe     ] Recipe finished at TestPos{x=258, y=64, z=258} (took 200t)
-[t=  201] [lifecycle  ] Time-warp finished after 201 simulated tick(s) (predicate)
+[t=    2] [recipe     ] Recipe started at TestPos{x=41, y=64, z=0} (-1920 EU/t × 450t, 1p)
+[t=  451] [recipe     ] Recipe finished at TestPos{x=41, y=64, z=0} (took 450t)
+[t=  451] [lifecycle  ] Time-warp finished after 451 simulated tick(s) (predicate)
 ```
 
-Read the trace in order from fixture setup and supply through processing and the result. A controller can be active at zero progress before `RecipeStarted` appears. For example, a one-tick warp can end with `started=true` and `last progress=0/200`.
+The controller completed a 450-tick recipe inside a synchronous warp. The case itself finished before the first normal tick, so its status JSON recorded `ticks: 0`. A controller can also be active at zero progress before `RecipeStarted` appears.
 
 ## Event sources
 
-Events come from three places:
+Four parts of HQA emit events.
 
 1. **Author-facing helpers** record successful setup or assertion-related actions such as bus insertion, fluid filling, EU job registration, maintenance repair, and temporary recipe changes.
 2. **The warp differ** snapshots watched controllers and emits formation, recipe, maintenance, and explosion transitions.
@@ -184,24 +183,15 @@ If a controller disappears or is replaced before the tick ends, the trace omits 
 
 ## Programmatic access
 
-Use the typed log when an assertion is naturally about history:
+To check how many cycles finished, insert this assertion **after** `ebf.runRecipe()` and before `helper.succeed()` in the [complete recipe test](../guide/gtnh-api.md#a-complete-multiblock-scenario). Import `com.gtnewhorizons.horizonqa.api.event.RecipeFinished` and keep event recording enabled.
 
 ```java
-@GameTest(template = "ebf")
-public static void exactlyOneRecipeFinished(GameTestHelper helper) {
-    helper.gtnh()
-        .multiblock(helper.pos("controller"))
-        .runRecipe();
-
-    long finished = helper.getRecorder()
-        .snapshot()
-        .stream()
-        .filter(RecipeFinished.class::isInstance)
-        .count();
-
-    helper.assertEquals(1L, finished);
-    helper.succeed();
-}
+long finished = helper.getRecorder()
+    .snapshot()
+    .stream()
+    .filter(RecipeFinished.class::isInstance)
+    .count();
+helper.assertEquals(1L, finished, "Expected one completed furnace cycle");
 ```
 
 `snapshot()` returns an unmodifiable list in emission order. Pattern-match or cast to a concrete record type to read its payload.

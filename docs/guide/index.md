@@ -1,44 +1,36 @@
 ---
 title: Guides
-description: Task-oriented documentation for authoring and maintaining Horizon-QA tests.
+description: Find a how-to guide for a server test, fixture, client, multiplayer session, CI job or failed run.
 ---
 
 # Guides
 
-Use these guides when you are building, running, or investigating Horizon-QA tests. Each page focuses on a specific task and can be read independently.
+If you have never run a test, start with the [one-block tutorial](../getting-started/index.md). If you are adapting an existing suite, choose a task below.
 
-## Author tests
+## Author a server test
 
-[Writing tests](writing-tests.md)
-: Define holder classes, test IDs, batches, cleanup, rotations, and required tests.
+| Task | Guide |
+|---|---|
+| Choose a success condition, handle optional mods and restore state | [Write a test](writing-tests.md) |
+| Repeat the same check for several inputs | [Parameterize a test](parameterized-tests.md) |
+| Build, label, export or validate a fixture | [Structure templates](structures.md) |
+| Form a multiblock, supply EU and check output | [GregTech multiblocks](gtnh-api.md) |
+| Catch a bad state that lasts a single tick | [Negative assertions](negative-tests.md) |
+| Deliver input before a world tick or wait for a change | [Sequences and timing](sequences.md) |
+| Give a coding assistant the relevant constraints and evidence | [AI assistant guide](ai-assistants.md) |
 
-[Structure templates](structures.md)
-: Export fixtures, understand the template format, place structures, and work safely with rotations.
+## Work with clients
 
-[GTNH multiblock API](gtnh-api.md)
-: Drive GregTech multiblocks with typed controllers, time-warp, EU supply, maintenance controls, and temporary recipes.
-
-[Negative assertions](negative-tests.md)
-: Observe a condition over time and prove that an invalid state never occurs.
-
-[Sequences and timing](sequences.md)
-: Coordinate ordered steps, delays, tick phases, polling, and bounded waits with `GameTestSequence`.
-
-[Client tests](client-tests.md)
-: Build real-client scenarios with live GUI targets, input gestures and cleanup.
+- [Write a client test](client-tests.md) for a screen or client-side effect.
+- [Find a control, send input and capture a frame](client-input.md).
+- [Prepare a manual laboratory](manual-labs.md) for a player to explore.
+- [Verify a change across multiple clients](multiplayer.md).
 
 ## Run and diagnose
 
-[CI and JUnit reports](ci.md)
-: Run selected tests in automation and publish JUnit XML, status JSON, and event traces.
+- [Select tests and publish CI reports](ci.md).
+- [Launch isolated games and verify the reports](client-tools.md).
+- [Fix missing tests, commands, fixtures or reports](troubleshooting.md).
+- [Trace a failure and reproduce it in the world](debugging.md).
 
-[Portable client tools](client-tools.md)
-: Launch isolated clients and verify their JSON/JUnit evidence from a versioned tools archive.
-
-[Setup troubleshooting](troubleshooting.md)
-: Resolve missing commands or tests, template and label errors, absent reports, and unsupported controllers.
-
-[Debugging failed tests](debugging.md)
-: Read reports and event traces, reproduce failures in-game, and inspect the affected test cell.
-
-Lookup-style material (annotations, commands, JVM flags, event catalog) lives under [Reference](../reference/index.md).
+See the [reference](../reference/index.md) for method signatures, flags and result fields.

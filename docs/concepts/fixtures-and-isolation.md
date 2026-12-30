@@ -34,23 +34,21 @@ Each test receives a grid cell with clearance around it. Before placement, Horiz
 
 Grid cells keep fixtures from occupying the same physical space. They are not separate dimensions, worlds, registries, or server processes.
 
-The spatial boundary is nested inside a world whose process-wide state remains shared:
+The grid separates blocks and entities in space. Time, weather, registries, recipe maps and caches remain shared.
 
 ```mermaid
 flowchart TB
     accTitle: Spatial isolation boundary
     accDescr: Nested view of a fixture, its test cell, the cleared margin, and the shared world and process state around them.
     subgraph World["Shared server world"]
-        Global["Shared state: time, weather, registries, recipe maps, and caches"]
-        subgraph Margin["Cleared cell space and protected outer margin"]
+        Global["Shared state<br/>Time, weather, registries,<br/>recipe maps and caches"]
+        subgraph Margin["Cleared margin"]
             subgraph Cell["Allocated test cell"]
-                Fixture["Template footprint: blocks, tile entities, entities, and labels"]
+                Fixture["Fixture<br/>Blocks, tile entities,<br/>entities and labels"]
             end
         end
     end
 ```
-
-*Cells prevent fixtures from overlapping in space; they do not isolate world-wide or process-wide state.*
 
 See [Structure templates](../guide/structures.md) for export, file formats, labels, rotation, and placement.
 
@@ -76,6 +74,8 @@ Most Horizon-QA APIs use **test-local** coordinates. The framework adds the test
 
     Methods such as `assertBlockPresent`, `insertItem`, and the GTNH facade expect test-local positions. Passing `helper.absolute(...)` back into one of those methods adds the origin twice.
 
+For example, if the origin is `(40,64,0)` and the unrotated controller label is `(1,0,0)`, `helper.absolute("controller")` yields `(41,64,0)`. Passing that back to a local helper would target `(81,128,0)`.
+
 Named labels are safer than repeated raw coordinates. The exported template stores the meaning of the position, and label resolution applies the test's configured rotation.
 
 ## Spatial separation and global state
@@ -97,7 +97,7 @@ In reported execution, place tests that mutate the same global surface in differ
 
 Framework-owned helpers register cleanup for the resources they create. For example, temporary recipe injection registers recipe removal through `afterTest`.
 
-Your test still owns manual mutations outside those helpers. Register `helper.afterTest(...)` for registry changes, global flags, external caches, or other resources that must be restored on pass, failure, timeout, and error.
+Before a manual mutation, save the original state and register `helper.afterTest(...)` to restore it. This includes registries, global flags, external caches and player data. Cleanup also runs after a failed assumption.
 
 World-control helpers such as fixed time and weather also restore the original state through cleanup. Cleanup failures become infrastructure errors because leaving shared state behind can invalidate later tests.
 

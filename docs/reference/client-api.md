@@ -9,11 +9,11 @@ Client types live in `com.gtnewhorizons.horizonqa.api.client`. Use the [client t
 
 ## Sessions and target observations
 
-These sessions require automated client mode. For physical keyboard and mouse control, use the separate [manual laboratory API](../guide/client-tests.md#manual-laboratories).
+These sessions require automated client mode. For physical keyboard and mouse control, use the separate [manual laboratory API](../guide/manual-labs.md).
 
 | Entry point | Contract |
 | --- | --- |
-| `ClientTest.scenario(helper)` | Create one fluent scenario backed by one existing sequence and one client session |
+| `ClientTest.scenario(helper)` | Start the test’s single sequence and attach one client session |
 | `ClientTarget.of(description, resolver)` | Store a stable description and lazy `Function<ClientWindow, ClickTarget>` observation |
 | `ClientTarget.point(description, location, ready)` | Resolve a single screen coordinate and check readiness after its rendered frame |
 | `ClickTarget(identity, visibleBounds, ready)` | Describe a live widget/domain identity, its clipped GUI rectangle and actual hit-test readiness |
@@ -21,7 +21,7 @@ These sessions require automated client mode. For physical keyboard and mouse co
 
 Create one scenario per test. It owns the session passed to callbacks and schedules all steps on the same sequence. Register client restoration through the scenario or inside a client setup callback. Other asynchronous teardown may coexist with the session. Ordinary `helper.afterTest` callbacks run on the server thread after all asynchronous teardown.
 
-A `ClientTarget` resolver receives the window currently being observed and runs on the client thread. Return `null` while unavailable and throw for ambiguous or invalid lookup. Resolvers and readiness predicates only observe state. Targets can be reused across steps as the main GUI changes. See [live-target rules](../guide/client-tests.md#targets-that-follow-the-live-gui).
+A `ClientTarget` resolver receives the window currently being observed and runs on the client thread. Return `null` while unavailable and throw for ambiguous or invalid lookup. Resolvers and readiness predicates only observe state. Targets can be reused across steps as the main GUI changes. See [live-target rules](../guide/client-input.md#targets-that-follow-the-live-gui).
 
 ## Scenario methods
 
@@ -70,7 +70,7 @@ Scenario target gestures operate on the session's main window. `client` actions 
 | `capture(checkpoint)` | Save a completed frame of this window and await the PNG write |
 | `isOpen()` | Observe whether the original bound window still exists |
 
-Named-target click, Shift-click, scroll and drag conveniences accept a `ClientTarget` and resolve it against the bound `ClientWindow`. Queue an assertion with that window after input to verify its effect. The [input and rendering guide](../guide/client-tests.md#input-and-rendering) defines native resize and capture behavior.
+Named-target click, Shift-click, scroll and drag conveniences accept a `ClientTarget` and resolve it against the bound `ClientWindow`. Queue an assertion with that window after input to verify its effect. The [input and rendering guide](../guide/client-input.md) defines native resize and capture behavior.
 
 ## Low-level main-window operations
 
@@ -90,6 +90,8 @@ Use `ClientTest` for the session and `client.mainWindow()` for gestures. Return 
 Return asynchronous operations from the callback so that the scenario waits for them before the next step.
 
 ## Dedicated server multiplayer
+
+Import `MultiplayerTest` and `MultiplayerScenario` from `com.gtnewhorizons.horizonqa.api`. Register `com.gtnewhorizons.horizonqa.api.client.MultiplayerClient` handlers on the client only. See the [two-player walkthrough](../guide/multiplayer.md).
 
 Use `MultiplayerTest.scenario(helper)` to build one server-owned sequence. Select clients by launcher username or by position in `--players` (starting at zero). In this example the launcher supplies Alice and Bob, and the fixture has already placed them where they can see one another:
 

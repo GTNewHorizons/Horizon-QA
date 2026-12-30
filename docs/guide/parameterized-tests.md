@@ -5,15 +5,14 @@ description: Execute one game test across named voltage, fluid, item-tier, or ot
 
 # Parameterized tests
 
-Use `@MethodSource` when the setup and assertions are identical across several inputs. The source enumerates the rows
-to execute; Horizon-QA does not calculate a Cartesian product. Discovery expands every row into a normal test case with
-its own placement, timeout, result, and report entry.
+Use `@MethodSource` to run the same check with several inputs. Supply one row per combination you want to test. Discovery expands each row into a case with its own placement, timeout and report entry.
+
+To reproduce the [voltage example](../contributing/examples-mod.md), add these methods to a `@GameTestHolder("mymod")` class named `MachineTests`. Import `java.util.Arrays`, `java.util.List`, `com.gtnewhorizons.horizonqa.api.GameTestArguments` and `com.gtnewhorizons.horizonqa.api.annotation.MethodSource` in addition to the [basic imports](../getting-started/first-test.md).
 
 ```java
-@GameTest(timeoutTicks = 200)
+@GameTest(timeoutTicks = 20)
 @MethodSource("voltageTiers")
 public static void acceptsVoltage(GameTestHelper helper, int voltage, String tier) {
-    // Configure the real machine with voltage and assert its observable behavior.
     helper.assertTrue(voltage > 0, tier + " voltage must be positive");
     helper.succeed();
 }
@@ -26,7 +25,7 @@ public static List<GameTestArguments> voltageTiers() {
 }
 ```
 
-This produces:
+This example demonstrates row injection. It only checks the provided values. To verify a machine, supply each voltage to a real fixture and check how it responds. The three IDs are shown below.
 
 ```text
 mymod:MachineTests.acceptsVoltage[lv]
@@ -34,7 +33,7 @@ mymod:MachineTests.acceptsVoltage[mv]
 mymod:MachineTests.acceptsVoltage[hv]
 ```
 
-Select one row by its full id, or use `runall` with the base id to run every row:
+Select one row by its full ID, or use `runall` with the base ID to run every row.
 
 ```text
 /horizonqa run mymod:MachineTests.acceptsVoltage[lv]
@@ -43,8 +42,7 @@ Select one row by its full id, or use `runall` with the base id to run every row
 
 ## Test and source shape
 
-The test remains `public static void`. Its first parameter must be `GameTestHelper`; source-supplied parameters follow
-it:
+The test remains `public static void`. Put `GameTestHelper` first, followed by the parameters from the source.
 
 ```java
 public static void transfersFluid(GameTestHelper helper, String fluidName, int amount)
@@ -54,13 +52,14 @@ The method named by `@MethodSource` must be a public static no-argument method i
 `Stream`, `Iterable`, `Iterator`, or array. Every element must be a `GameTestArguments` row. The explicit row wrapper
 keeps one array-valued argument distinguishable from a row containing several arguments.
 
-`@MethodSource` without a value uses the test method name, so an overloaded no-argument provider is valid:
+`@MethodSource` without a value uses the test method name. This overload checks a fluid in `net.minecraftforge.fluids.FluidRegistry`.
 
 ```java
 @GameTest
 @MethodSource
 public static void fluidExists(GameTestHelper helper, String fluidName) {
-    // ...
+    helper.assertTrue(FluidRegistry.isFluidRegistered(fluidName), "Missing " + fluidName);
+    helper.succeed();
 }
 
 public static GameTestArguments[] fluidExists() {
@@ -71,14 +70,9 @@ public static GameTestArguments[] fluidExists() {
 }
 ```
 
-Source methods run once during discovery, before any test cell is placed. Keep them deterministic and free of world or
-global-registry mutations. Source encounter order controls case placement and report order; rows in the same batch
-still run concurrently. A missing source, thrown exception, empty source, duplicate case name, wrong row width,
-incompatible argument type, or source with more than 256 rows is a discovery error and excludes the whole
-parameterized method.
+Sources run during discovery, including previews. Keep them deterministic and free of world or global registry mutations. Encounter order controls placement and report order. Cases in an ordinary dedicated-server batch can overlap. Integrated client and multiplayer runs execute rows serially.
 
-Base test ids are checked for duplicates before any source is invoked. Overloaded `@GameTest` methods therefore cannot
-share a base id, even when their sources would use disjoint case names; every colliding definition is excluded.
+HQA rejects the whole method if the source is missing, throws, yields zero or more than 256 rows, repeats a name or supplies incompatible arguments. Discovery checks for duplicate base IDs before invoking sources. Overloading two `@GameTest` methods with the same base ID excludes both, even if they would produce different rows.
 
 ## Stable case names
 
@@ -108,7 +102,7 @@ JUnit XML includes the supplied values in `system-out`, and status JSON includes
 ## Batches, templates, and optional mods
 
 Every row inherits the same `@GameTest` attributes, including `template`, `timeoutTicks`, `batch`, `required`, and
-`rotation`. Rows run and report independently, while batch hooks still run once for the containing batch.
+`rotation`. Rows run and report independently, while reported runs invoke hooks for the containing batch.
 
 When a holder is skipped by `@GameTestHolder(requiredMods = ...)`, Horizon-QA deliberately does not load the holder or
 invoke its source. It reports one skipped base test placeholder because the row names cannot be known safely without

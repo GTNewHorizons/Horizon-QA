@@ -1,0 +1,50 @@
+# Horizon-QA
+
+> Horizon-QA (HQA) runs Java GameTests in Minecraft Forge 1.7.10 for GT New Horizons. It supports dedicated servers, integrated clients and supervised multiplayer.
+
+These Markdown sources track master. For a pinned dependency, use the matching Git tag. A reported run identifies each case by namespace:Holder.method with an optional [row] suffix. Inspect the case outcome in JSON and JUnit before claiming a pass.
+
+## Start here
+
+- [AI assistant workflow](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/guide/ai-assistants.md): Choose a runtime, implement a check and verify it.
+- [Getting started](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/getting-started/index.md): Run the bundled stone fixture.
+- [Gradle setup](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/getting-started/mod-setup.md): Add the development dependency to a mod.
+- [First test](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/getting-started/first-test.md): Complete Java holder and matching JSON fixture.
+- [Runnable examples](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/contributing/examples-mod.md): Find source classes and intentional failures.
+
+## Understand and author tests
+
+- [Runtime lifecycle](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/concepts/runtime-lifecycle.md): Discovery, placement, execution and cleanup.
+- [Execution model](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/concepts/execution-model.md): Batches, hooks, concurrency and tick order.
+- [Isolation](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/concepts/fixtures-and-isolation.md): Coordinates and shared state.
+- [Annotations](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/reference/annotations.md): Signatures, defaults, IDs and parameter sources.
+- [Core helper API](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/reference/helper-api.md): Assertions, completion and world access.
+- [Writing tests](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/guide/writing-tests.md): Success conditions, cleanup and artifacts.
+- [Parameterized tests](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/guide/parameterized-tests.md): Source rows, arguments and exact case IDs.
+- [Structures](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/guide/structures.md): Labels, JSON, sidecars and rotation.
+- [Sequences](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/guide/sequences.md): Actions, retryable waits and phase boundaries.
+- [Negative assertions](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/guide/negative-tests.md): Observe a forbidden state across ticks.
+- [GregTech](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/guide/gtnh-api.md): Machine validation, EU supply, warp and output checks.
+- [Client tests](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/guide/client-tests.md): Real GUI scenarios and cleanup.
+- [Input and rendering](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/guide/client-input.md): Live targets, gestures, screenshots and resizing.
+- [Client API](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/reference/client-api.md): Thread ownership and client method signatures.
+- [Manual labs](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/guide/manual-labs.md): Interactive setup and teardown without a verdict.
+- [Multiplayer](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/guide/multiplayer.md): Dedicated server and player-specific actions.
+
+## Run and diagnose
+
+- [Commands](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/reference/commands.md): In-game discovery, execution and structure export.
+- [CI selection](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/guide/ci.md): Preview and run exact IDs.
+- [Portable tools](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/guide/client-tools.md): Isolated launches and report verification.
+- [JVM properties](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/reference/jvm-flags.md): Runtime defaults and overrides.
+- [Reports](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/reference/reports.md): Exit codes, JSON fields, JUnit and timings.
+- [Events](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/reference/events.md): Event types and logical time.
+- [Troubleshooting](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/guide/troubleshooting.md): Discovery, setup, fixtures and missing artifacts.
+- [Debugging](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/guide/debugging.md): Diagnose and reproduce failures.
+
+## Optional
+
+- [Versioning](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/reference/versioning.md): Compatibility and version selection.
+- [Framework constraints](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/contributing/principles.md): Test design and implementation principles.
+- [Clean-room policy](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/contributing/legal.md): Restrictions on source material.
+- [Contributor guide](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/contributing/index.md): Development and verification.

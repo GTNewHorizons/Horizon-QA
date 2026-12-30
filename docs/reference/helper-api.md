@@ -26,7 +26,7 @@ Use `pos("label")` when a position must be stored or passed to another API. Use 
 | Method | Use |
 |---|---|
 | `succeed()` | Pass immediately after synchronous assertions |
-| `succeedWhen(BooleanSupplier)` | Poll a positive condition once per test tick |
+| `succeedWhen(BooleanSupplier)` | Poll at END. A predicate still false at the deadline fails the case |
 | `succeedAtTimeout()` | Pass only after the full timeout window, usually for negative invariants |
 | `assumeTrue(boolean, String)` | Skip immediately when a runtime precondition is false |
 | `assumeFalse(boolean, String)` | Skip immediately when a runtime precondition is true |
@@ -48,7 +48,7 @@ See [Sequences and timing](../guide/sequences.md) for phase ordering and bounded
 
 A failed assumption aborts the current method or callback and records its message as the skip reason. Cleanup registered with `afterTest` still runs. Use holder-level `requiredMods` for optional class dependencies that must be checked before class loading; use assumptions for runtime state such as configuration, registrations, or capabilities that discovery cannot know.
 
-Both methods require a non-blank diagnostic name. Callback failures retain their original throwable and
+`onEachTick` and `onEachTickDisabled` require a non-blank diagnostic name. Callback failures retain their original throwable and
 position while reports identify the named callback. Call `disable()` to pause the callback, `enable()` to
 resume it, or `remove()` to unregister it permanently. These operations are idempotent; enabling or
 disabling a removed handle has no effect. Actual registration and state changes appear in the test event
@@ -106,11 +106,11 @@ All coordinates in these methods are test-local.
 
 `countItems` and `assertInventoryCount` sum matching item, damage, and NBT across every slot while ignoring the template stack size. Exact counts may be zero. `setSlot` and `clearSlot` bypass normal sided insertion and extraction rules for fixture setup and mark the inventory dirty after mutation.
 
-On a mismatch, `assertInventoryCount` attaches a `FailureDiagnostic` to the `GameTestAssertException`. Pass the label directly to preserve it in [the JSON report](../guide/ci.md#exact-inventory-counts). The `TestPos` and coordinate overloads report the test-local position. A bounded sequence wait that times out exposes the last assertion's diagnostic. `GameTestAssertException.diagnostic()` and `CaseResult.diagnostic()` return `null` when the reported failure supplied no structured facts.
+On a mismatch, `assertInventoryCount` attaches a `FailureDiagnostic` to the `GameTestAssertException`. Pass the label directly to preserve it in [the JSON report](reports.md#exact-inventory-counts). The `TestPos` and coordinate overloads report the test-local position. A bounded sequence wait that times out exposes the last assertion's diagnostic. `GameTestAssertException.diagnostic()` and `CaseResult.diagnostic()` return `null` when the reported failure supplied no structured facts.
 
 When a test already has an `IInventory`, the corresponding low-level operations are `InventoryHelper.count`, `InventoryHelper.setSlot`, and `InventoryHelper.clearSlot`.
 
-`assertInventoryContains` honors the expected `ItemStack` size as a minimum. The fluent GregTech `Bus.assertContains(ItemStack)` API matches item identity and metadata but ignores stack size; use `ItemMatcher.count(...)` there when quantity matters.
+`assertInventoryContains` honors the expected `ItemStack` size as a minimum. The fluent GregTech `Bus.assertContains(ItemStack)` API matches item, damage and NBT while ignoring the template size. Use `ItemMatcher.of(stack).count(n)` for a minimum in one matching slot or `assertInventoryCount` for an exact inventory total.
 
 ## Entities and players
 
@@ -136,7 +136,7 @@ When using `getWorld()`, convert a local position exactly once with `helper.abso
 
 ## Diagnostics and GTNH
 
-Elapsed time is measured automatically by the runner and sequence. No per-test stopwatch is needed. `GameTestInstance.timing()` returns immutable total/execution/cleanup observations, and `stepResults()` returns structured step measurements. The same data reaches JSON and JUnit through `CaseResult` and `RunResult`. The client scenario records each operation and execution side automatically. See [timing reports](../guide/ci.md#wall-time-measurement-and-progress).
+Elapsed time is measured automatically by the runner and sequence. No per-test stopwatch is needed. The JSON report includes total, execution, cleanup and step measurements. JUnit reports elapsed suite and case times. The client scenario records each operation and execution side automatically. See [timing reports](reports.md#wall-time-measurement-and-progress).
 
 `getRecorder()` returns the typed per-test event log. Use it when an assertion naturally depends on history, such as the number of completed recipes.
 

@@ -1,102 +1,47 @@
 ---
-title: Learn Horizon-QA
-description: A concise mental model of Horizon-QA, with focused explanations of its lifecycle, execution, fixtures, coordinates, and isolation boundaries.
+title: How Horizon-QA works
+description: Follow a Java test from discovery to a result and choose the runtime that can observe the behavior.
 ---
 
-# Learn Horizon-QA
+# How Horizon-QA works
 
-Horizon-QA turns a Forge development server into an end-to-end test environment. Test code stays in the mod being tested. The framework discovers that code, prepares a world fixture, runs the test on the server thread, cleans up, and exposes the result for local inspection or CI.
+A **GameTest** is an annotated Java method. A **holder** groups methods under a namespace. A **fixture** is the initial world state. HQA places it in a cleared region called a **cell**, then calls the method on the server thread. A **case** is one execution of that method, or one row of a parameterized method.
 
-## The mental model
+## From a method to a result
 
-<div class="grid cards horizon-flow" markdown>
+Take [the stone test](../getting-started/first-test.md). Its holder supplies the namespace `mymod`. Discovery creates the ID `mymod:StructureTests.singleStonePresent`. When selected, the test loads `mymod:single_stone`, resolves its `stone` label and checks the block in the world. It can pass before the first counted tick.
 
--   :material-magnify:{ .lg .middle } **Discover**
-
-    ---
-
-    Find and validate annotated test methods.
-
--   :material-filter-variant:{ .lg .middle } **Select**
-
-    ---
-
-    Choose tests through commands or CI selectors.
-
--   :material-cube-outline:{ .lg .middle } **Prepare**
-
-    ---
-
-    Allocate a cell and place its fixture.
-
--   :material-play-circle-outline:{ .lg .middle } **Run**
-
-    ---
-
-    Execute the test body, callbacks, and sequences.
-
--   :material-broom:{ .lg .middle } **Clean**
-
-    ---
-
-    Run registered cleanup on every outcome.
-
--   :material-file-chart-outline:{ .lg .middle } **Report**
-
-    ---
-
-    Keep visual evidence or write CI reports.
-
-</div>
-
-The same lifecycle serves local investigation and automated reporting; the path only branches when Horizon-QA exposes the outcome.
+A machine test can take longer. The method sets up inputs and schedules work, then returns control to Minecraft. HQA observes each tick until the test succeeds, fails, skips or runs out of time. Cleanup can still change the result if shared state cannot be restored.
 
 ```mermaid
-flowchart LR
-    accTitle: End-to-end test lifecycle
-    accDescr: Flow from discovery through shared execution to interactive overlays or reported artifacts.
-    Discover["Discover and validate"] --> Select["Select tests"]
-    Select --> Prepare["Prepare fixtures"]
-    Prepare --> Run["Run on the server thread"]
-    Run --> Clean["Clean owned state"]
-    Clean --> Classify["Classify the result"]
-    Classify --> Outcome{"Expose the outcome"}
-    Outcome --> Interactive["Interactive cells and overlays"]
-    Outcome --> Reported["JUnit XML and status JSON"]
+flowchart TD
+    accTitle: How command and reported runs differ
+    accDescr: Discovery produces a catalog. Interactive commands launch cells directly. Reported runs group cases and invoke batch hooks. Both paths use the same test and cleanup model.
+    Catalog["Discover and validate cases"] --> Select{"Run type?"}
+    Select -->|Interactive| Direct["Launch cells"]
+    Select -->|Reported| Batch["Start batch<br/>and run setup"]
+    Direct --> A["Place fixture,<br/>run and clean up"]
+    Batch --> B["Place fixture,<br/>run and clean up"]
+    A --> Inspect["Inspect cells<br/>and logs"]
+    B --> Hooks["Run teardown<br/>and finish batches"]
+    Hooks --> Reports["Write JUnit XML<br/>and status JSON"]
 ```
 
-*The execution path is shared through cleanup and classification, whether the result is inspected in-game or consumed by CI.*
+An interactive command starts the selected cases directly. A reported run groups them into batches, calls the setup and teardown hooks and writes results. Both paths use the same fixture placement and case cleanup.
 
-Three boundaries explain most framework behavior:
+## Which runtime can see the behavior?
 
-- **Lifecycle:** every test moves through discovery, preparation, execution, cleanup, and a final result.
-- **Execution:** normal interactive commands launch tests directly, while automatic and manually reported runs use ordered batches.
-- **Fixture boundary:** cells provide spatial separation, but world rules, registries, recipe maps, and other global state remain shared.
+| Question | Runtime | What you can observe |
+|---|---|---|
+| Did a real recipe run and route output? | [Dedicated server](../guide/gtnh-api.md) | Machine state, inventories and events |
+| Where did this fixture fail? | [Interactive server](../getting-started/enable-and-run.md#inspect-and-rerun-a-failure) | Placed cells, labels and overlays |
+| Did the GUI respond to the click? | [Automated client](../guide/client-tests.md) | A client and its integrated server, including rendered frames |
+| Did the second player see the update? | [Multiplayer](../guide/multiplayer.md) | A dedicated server and multiple independent clients |
+| How does this setup feel to a player? | [Manual lab](../guide/manual-labs.md) | A prepared world under human control, with no automatic verdict |
 
-## Read in order
+## Explore the model
 
-[Runtime lifecycle](runtime-lifecycle.md)
-: Follow a test from Forge discovery through cleanup, failure classification, and reporting.
-
-[Execution model](execution-model.md)
-: Understand interactive and reported execution, batches, concurrency, server tick phases, and GregTech time-warp.
-
-[Fixtures, coordinates, and isolation](fixtures-and-isolation.md)
-: See what the framework controls, what remains real, how coordinate spaces work, and where isolation stops.
-
-## Keep these rules in mind
-
-1. Most helper methods expect **test-local** coordinates. Convert to world coordinates only for APIs that explicitly need them.
-2. Controlled setup may supply a state, but GregTech and Minecraft still perform the behavior being validated.
-3. Cleanup is part of the test contract because grid cells cannot isolate global state.
-4. The event trace explains history; final-state assertions explain the outcome. Useful tests usually need both.
-
-## Failure and cleanup
-
-Cleanup timing belongs to the [runtime lifecycle](runtime-lifecycle.md#5-complete-and-clean). The resources and states that require cleanup depend on the framework's [isolation boundaries](fixtures-and-isolation.md#cleanup-ownership).
-
-## Choose your next step
-
-- New to Horizon-QA: [Getting started](../getting-started/index.md).
-- Ready to write tests: [Writing tests](../guide/writing-tests.md).
-- Looking for exact methods or settings: [Reference](../reference/index.md).
+- [Runtime lifecycle](runtime-lifecycle.md) explains how discovery, selection, placement and cleanup affect a case.
+- [Execution model](execution-model.md) explains batch ordering, START and END phases and the clocks used by GregTech.
+- [Fixtures and isolation](fixtures-and-isolation.md) explains what the grid protects, what remains shared and how coordinates change.
+- [Design principles](../contributing/principles.md) explains why tests supply preconditions while the real game decides the outcome.

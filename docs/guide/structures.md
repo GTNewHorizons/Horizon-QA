@@ -5,87 +5,70 @@ description: Export, format, placement, and rotation of GameTest structure templ
 
 # Structure templates
 
-Structures are compact JSON layouts plus optional structure data for tile entities and entities. They are versioned alongside your mod jar and referenced by name from `@GameTest`.
+A fixture is the world state a test starts from. Use Java setup for a few simple blocks. Export a template when the layout, orientation, labels or stored state matter. A template consists of JSON and an optional companion data file (a **sidecar**).
 
-## On-disk layout
+## Choosing between `setBlock` and an exported template
 
-After export or hand-authoring:
-
-```text
-src/main/resources/assets/<namespace>/horizonqastructures/
-  my_cell.json
-  my_cell.snbt   (optional; tile entity and entity data, when text-safe)
-  my_cell.nbt    (optional fallback; tile entity and entity data)
-```
-
-Runtime resolution is by classpath:
-
-```text
-/assets/<namespace>/horizonqastructures/<path>.json
-/assets/<namespace>/horizonqastructures/<path>.snbt   (optional)
-/assets/<namespace>/horizonqastructures/<path>.nbt    (optional fallback)
-```
-
-Reference from tests:
-
-```java
-@GameTestHolder("mymod")
-public class MyTests {
-    @GameTest(template = "multiblock/ebf") // resolves to mymod:multiblock/ebf
-    public static void forms(GameTestHelper helper) {
-        helper.gtnh().multiblock(helper.pos("controller")).assertFormed();
-        helper.succeed();
-    }
-}
-```
+| Starting state | Use |
+|---|---|
+| A few blocks the test creates and owns | Omit `template` and call `helper.setBlock` |
+| One labeled block with no stored state | A [minimal JSON fixture](../getting-started/first-test.md#1-create-a-one-block-fixture) |
+| Machines, covers, wiring, entities or inventory contents | Export from the target pack with the Horizon Wand |
+| A reusable layout that must work after rotation | Export once and vary `@GameTest(rotation = ...)` |
 
 ## Export workflow
 
-<div class="grid cards horizon-flow" markdown>
+This walkthrough creates `mymod:multiblock/ebf`. Use an interactive development world and a client with HQA installed. You need permission level 2 and a Horizon Wand.
 
--   :material-selection-drag:{ .lg .middle } **Select**
+1. Build the furnace, including hatches, facings and any state the test needs.
+2. Hold the wand. Left-click one corner and right-click the opposite corner. Include the complete machine and any entities you want to keep.
+3. Aim at the controller and press ++l++ to name it `controller`. Repeat for the positions your test uses, such as `input_bus` and `energy_hatch`.
+4. Run `/qa labels list`. Check each label and fix any outside the selection.
+5. Run `/qa export multiblock/ebf`. The path omits the namespace and extension. Find the output under `horizonqastructures/multiblock/` in the server's working directory.
+6. Copy `ebf.json` and its generated `ebf.snbt` or `ebf.nbt`, if present, into `src/main/resources/assets/mymod/horizonqastructures/multiblock/`.
+7. [Validate the export](#inspect-and-validate-offline), rebuild resources, restart the game and run a test that uses the fixture. The test should reach the controller by label.
 
-    ---
+!!! warning "Replace the layout and its state together"
 
-    Build the fixture, then set both corners with the Horizon Wand.
+    Check the destination for older files belonging to this template, including legacy sidecars. A stale `.snbt` takes precedence over a fresh `.nbt`. Keep only the data from the new export, even when it produced JSON alone. Commit the layout and state together.
 
--   :material-label-outline:{ .lg .middle } **Label**
+### Adjust the selection in the editor
 
-    ---
+Press ++f10++ with the wand held. The world stays live. Use movement keys to fly, ++space++ and ++shift++ to move vertically and sprint to move faster. Hold the right mouse button to look around.
 
-    Name controllers, hatches, buses, sensors, and other positions used by Java.
+| Control | Effect |
+|---|---|
+| **Move selection** | Drag a colored arrow to move the bounds and labels together along that axis. |
+| **Resize selection** | Drag a cube handle to move one face. Labels stay at their world positions. Check the panel for labels left outside. |
+| **Add label** | Click a block and enter a name. Hold ++shift++ to target adjacent air. |
+| **Move label**, **Rename**, **Delete** | Select a label row, then drag its arrows or choose an action. |
 
--   :material-export-variant:{ .lg .middle } **Export**
+The tools snap to whole blocks. Press ++f10++ again or ++esc++ to leave the editor. If you are placing a label, the first ++esc++ cancels placement.
 
-    ---
+### Revise a packaged template
 
-    Run `/horizonqa export name` to write JSON and optional structure data.
+Aim at a free area and run `/qa load mymod:multiblock/ebf`. This places the classpath fixture, restores its labels to the wand and remembers the path. Make your changes, check `/qa labels list`, then run `/qa export`. Repeat the copy and verification steps above. See [command syntax](../reference/commands.md#template-edit-loop) for rotation and targeting.
 
--   :material-package-variant-closed:{ .lg .middle } **Package**
+## On-disk layout
 
-    ---
+The loader reads classpath resources. Exporting into the game directory alone does not update them.
 
-    Move the files into your mod's `assets/<modid>/horizonqastructures/` directory.
+```text
+src/main/resources/assets/mymod/horizonqastructures/multiblock/
+  ebf.json
+  ebf.snbt     # only if the export chose text data
+  ebf.nbt      # only if it chose binary data
+```
 
-</div>
+Inside a `@GameTestHolder("mymod")` class, use a relative template name. This method checks formation with the real GregTech controller.
 
-1. Build the structure in a dev world with Horizon-QA enabled.
-2. Select bounds with the **Horizon Wand**: ++left-button++ for pos1, ++right-button++ for pos2.
-3. With the wand still held, press ++f10++ to open the Horizon Editor. The world stays live in the center viewport while the side panels show transform tools, selection bounds, and labels. Fly with the normal movement keys, use ++space++ and ++shift++ to move vertically, and hold the sprint key to move faster. Choose **Move selection** and drag a red, green, or blue arrow to translate the complete selection along that world axis. Choose **Resize selection** and drag one of the six cube handles to move that side inward or outward. Both tools follow the projected cursor position and snap to whole blocks. Hold the right mouse button for normal Minecraft camera look. Press ++f6++ or ++esc++ to return to the player.
-4. Manage labels directly from the editor's right panel. Click **Add label**, then click a block in the viewport and enter a name such as `controller`, `input_bus`, or `energy_hatch`; hold ++shift++ while clicking to target the adjacent air coordinate. Select a label row to activate **Move label** arrows, or use **Rename** and **Delete** below the list. Outside the editor, the existing ++l++ shortcut still creates or edits the label at the crosshair. Moving a selection translates its labels with it; resizing leaves labels at their world coordinates so the labels panel can identify any that are now outside the selection.
-5. Run `/horizonqa labels list` and fix any labels outside the selection.
-6. Run `/horizonqa export <name>`. Template path segments may use letters, digits, `_`, `-`, and `.` with `/` between segments.
-7. The server writes to `<serverDir>/horizonqastructures/`:
-   - `<name>.json` with the block palette and layers.
-   - `<name>.snbt` with tile entity and non-player entity data, if the generated text round-trips losslessly.
-   - `<name>.nbt` instead of `.snbt` when the NBT contains data that Minecraft 1.7.10's SNBT parser cannot represent safely, such as compound keys containing `:`.
-8. Move the exported files into your mod's `assets/<modid>/horizonqastructures/`.
-
-To revise an existing template, target the coordinate where the template should start and run `/horizonqa load <modid:path/to/template>`. Horizon-QA places the structure, restores labels onto the wand, and remembers `path/to/template` as the export path. After editing, `/horizonqa export` writes the updated files under `<serverDir>/horizonqastructures/path/to/template.*`.
-
-!!! tip "Label the coordinates the Java code will name"
-
-    If a test will refer to a controller, hatch, bus, button, sensor, or expected output block, put that name in the template. Use `/horizonqa pos` as a temporary debugging aid, not as the usual way to author long-lived test coordinates.
+```java
+@GameTest(template = "multiblock/ebf")
+public static void forms(GameTestHelper helper) {
+    helper.gtnh().multiblock(helper.pos("controller")).assertFormed();
+    helper.succeed();
+}
+```
 
 ## Inspect and validate offline
 
@@ -116,6 +99,8 @@ The checker reads exported SNBT and gzip-compressed NBT, checks tile and entity 
 A passing layout can still describe a broken machine. For example, `ebf_no_coils.json` passes offline even though the furnace cannot form. Run the corresponding [GameTest](ci.md) in the pack to check behavior.
 
 ## Format
+
+`size` is `[width, height, depth]` in X, Y, Z order. In `layers[y][z]`, each character is a block along X. The symbol `.` denotes air. Palette entries identify blocks by registry name and metadata. A palette entry’s display `label` is separate from the position names in `annotations.labels`.
 
 New exports use `format_version: 2`, a palette keyed by single-character symbols, and a `layers` array in Y-major order. Versions other than 1 and 2 are rejected; a missing version is treated as version 1 for backward compatibility. The loader throws `IOException` with explicit messages for missing layers and unknown palette keys; on a load failure the server log identifies the file and the offending key.
 
@@ -169,8 +154,8 @@ Use labels from Java:
 
 ```java
 helper.assertBlockPresent(Blocks.stone, "stone");
-TestPos controller = helper.pos("controller");
-TestPos controllerWorld = helper.absolute("controller");
+TestPos local = helper.pos("stone");
+TestPos world = helper.absolute("stone");
 ```
 
 Coordinate-based helpers accept raw test-local coordinates, a test-local `TestPos`, or a structure label directly. `helper.pos("name")` remains useful when a position must be stored or passed to another API. It returns test-relative coordinates with `@GameTest(rotation = ...)` applied; `helper.absolute("name")` returns world coordinates after the same rotation. Asking for an undefined label fails the test as an infrastructure error with type `LABEL_ERROR`.
@@ -187,93 +172,32 @@ the server log contains the complete error. Other fixtures in the same launch co
 Set `rotation` on `@GameTest` (values `0-3`) to validate that labels, facings, and GregTech hatch lists still behave after 90° steps. Blocks, tile entities, exported entities, and labels are rotated together. If a test only passes at `rotation = 0`, check for raw coordinates or facing assumptions before documenting the limitation.
 
 ```mermaid
-flowchart LR
+flowchart TD
     accTitle: Template rotation pipeline
     accDescr: Quarter-turn rotation transforms extents, coordinates, block and tile facings, and entities before adding the cell origin and placing the fixture.
-    Local["Template-local fixture data"] --> Rotation{"rotation = 0, 1, 2, or 3"}
-    Rotation --> Geometry["Rotate extents and coordinates"]
-    Rotation --> State["Rotate block, tile, and entity state"]
-    Geometry --> World["Add the test-cell origin"]
-    State --> Fixture["Place one consistent fixture"]
-    World --> Fixture
+    Local["Read the fixture and rotation<br/>0, 1, 2 or 3 quarter turns"] --> Geometry["Rotate dimensions,<br/>positions and labels"]
+    Local --> State["Rotate blocks,<br/>tiles and entities"]
+    Geometry --> World["Add the cell origin"]
+    State --> World
+    World --> Fixture["Place the fixture"]
 ```
 
 ## Empty templates
 
-Omit `template` (or use `template = ""`) for tests that only need void space: block-placement smoke tests, helper API checks, and the like.
-
-## Choosing between `setBlock` and an exported template
-
-Every test falls into one of two categories, and the right template strategy follows from which one you are writing.
-
-### Logic tests: empty template + `setBlock`
-
-A **logic test** verifies behavior that does not depend on a specific world layout. The test builds exactly the state it needs via `setBlock`, runs the logic under test, and asserts the outcome. No template file exists on disk.
+Omit `template` or use `template = ""` to start with a cleared cell. This example places its own chest at the test origin, waits for the tile entity and checks the total across all slots. Add the method to the [first test holder](../getting-started/first-test.md#2-add-a-test-holder) and import `net.minecraft.init.Items` and `net.minecraft.item.ItemStack`.
 
 ```java
 @GameTest(timeoutTicks = 20)
-public static void chestInsertAndAssert(GameTestHelper helper) {
+public static void chestKeepsFiveDiamonds(GameTestHelper helper) {
     helper.setBlock(0, 0, 0, Blocks.chest);
+    ItemStack diamonds = new ItemStack(Items.diamond, 5);
     helper.startSequence()
-        .thenIdle(1)
-        .thenExecute(() -> {
-            helper.insertItem(0, 0, 0, new ItemStack(Items.diamond, 5));
-            helper.assertInventoryContains(0, 0, 0, new ItemStack(Items.diamond, 5));
-        })
+        .thenWaitUntil(() -> helper.assertTileEntityPresent(0, 0, 0))
+        .thenExecute(() -> helper.insertItem(0, 0, 0, diamonds.copy()))
+        .thenExecute(() -> helper.assertInventoryCount(0, 0, 0, diamonds, 5))
         .thenSucceed();
 }
 ```
-
-The test owns every block it places. When the system under test changes, the test changes with it; there is no template to re-export.
-
-Typical subjects:
-
-- Helper API correctness (`setBlock`, `destroyBlock`, `assertBlockPresent`).
-- Single-block tile-entity interactions (chest insertion, furnace smelting).
-- Redstone or signal propagation with a handful of blocks.
-- Any scenario where the interesting part is the *sequence of actions*, not the structure they act on.
-
-### Structure tests: exported template
-
-A **structure test** validates behavior that emerges from a pre-built world layout: formed multiblocks, multi-tile wiring, spatial relationships between hatches. The template is exported once with `/horizonqa export` and loaded at test time.
-
-```java
-@GameTest(template = "ebf", timeoutTicks = 1500, batch = "gtnh")
-public static void testTitaniumSmelting(GameTestHelper helper) {
-    Multiblock ebf = helper.gtnh().multiblock(helper.pos("controller"));
-    ebf.assertFormed();
-    ebf.fixMaintenance();
-    ebf.inputBus(0)
-        .insert(Materials.Nickel.getDust(1), Materials.Aluminium.getDust(3))
-        .programmedCircuit(0);
-    ebf.energyHatch(0).supply(TierEU.EV, 1, 900);
-    ebf.runRecipe();
-    ebf.outputs().assertContains(
-        ItemMatcher.of(Materials.NickelAluminide.getIngots(4)).count(4));
-    helper.succeed();
-}
-```
-
-The test assumes the structure is already correct and focuses on what happens *inside* it. Rebuilding an EBF block-by-block with `setBlock` would duplicate the template's information, couple the test to layout coordinates, and break whenever a block id or metadata changes.
-
-Typical subjects:
-
-- Multiblock formation and recipe processing.
-- Hatch roles, maintenance, and energy supply across a formed machine.
-- Negative-formation tests (e.g. `ebf_no_coils`) that assert a machine *does not* form.
-- Any scenario where the interesting part is the *structure itself* or how a machine behaves within it.
-
-### Decision guide
-
-| Signal                                       | Strategy              |
-|----------------------------------------------|-----------------------|
-| Fewer than ~5 blocks, simple arrangement     | `setBlock`            |
-| Testing API helpers, not world state         | `setBlock`            |
-| Multiblock or complex tile-entity wiring     | Exported template     |
-| Layout accuracy is *part of* the assertion   | Exported template     |
-| Rotation coverage is required                | Exported template     |
-
-When in doubt, ask: *"If the layout changed tomorrow, should this test break?"* If yes, the layout is load-bearing: export a template so the test guards it. If no, build the state inline so the test stays decoupled.
 
 ## Examples in this repo
 
@@ -286,4 +210,4 @@ When in doubt, ask: *"If the layout changed tomorrow, should this test break?"* 
 | `horizonqaexamples:distillation_tower_4`      | Multi-output hatch routing         |
 | `horizonqaexamples:cleanroom`                 | Cleanroom efficiency over time     |
 
-Source: `examples/src/main/resources/assets/horizonqaexamples/horizonqastructures/`.
+Browse the [fixture files](https://github.com/GTNewHorizons/Horizon-QA/tree/master/examples/src/main/resources/assets/horizonqaexamples/horizonqastructures) and [runnable examples](../contributing/examples-mod.md).

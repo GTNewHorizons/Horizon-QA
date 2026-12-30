@@ -1,136 +1,98 @@
 ---
 title: Run tests
-description: Run Horizon-QA interactively for local development or as a reported batch in CI.
+description: Run a single GameTest by exact ID, verify the result, reproduce a failure and choose between interactive and reported execution.
 ---
 
 # Run tests
 
-Horizon-QA starts in `interactive` mode when `horizonqa.mode` is not set. This is the normal choice while authoring tests.
+Use the `mymod:StructureTests.singleStonePresent` test from [the previous step](first-test.md). Substitute your namespace if you changed it. For the HQA checkout, use the [bundled example command](index.md#try-it-in-the-horizon-qa-repository).
 
-## Start a development server
+## 1. Run one case
 
-Run your mod's server task:
+Run this command from your mod root in a disposable development world.
 
-```bash
-./gradlew runServer
+=== "Bash"
+
+    ```bash
+    ./gradlew runServer \
+      --mcJvmArgs=-Dhorizonqa.mode=ci \
+      --mcJvmArgs=-Dhorizonqa.selectionMode=exact \
+      --mcJvmArgs=-Dhorizonqa.tests=mymod:StructureTests.singleStonePresent \
+      --mcJvmArgs="-Dhorizonqa.reportDir=$PWD/build/horizonqa/stone"
+    ```
+
+=== "PowerShell"
+
+    ```powershell
+    .\gradlew.bat runServer `
+      --mcJvmArgs="-Dhorizonqa.mode=ci" `
+      --mcJvmArgs="-Dhorizonqa.selectionMode=exact" `
+      --mcJvmArgs="-Dhorizonqa.tests=mymod:StructureTests.singleStonePresent" `
+      --mcJvmArgs="-Dhorizonqa.reportDir=$PWD/build/horizonqa/stone"
+    ```
+
+The `ci` preset also works locally. It runs the selection after startup, writes reports and stops the server. `exact` prevents a longer test ID with the same prefix from joining the run. Repeat `--mcJvmArgs` for every Minecraft JVM property. A bare `-D` goes to Gradle.
+
+## 2. Check both reports
+
+Open the new files in `build/horizonqa/stone/`. Confirm that their timestamps match this launch.
+
+- In `horizonqa-result.json`, expect `exitCode` of `0`, one entry in `tests` with the requested `id` and `status` of `passed`, and no fatal issue.
+- In `TEST-horizonqa.xml`, find the same case by `classname="mymod:StructureTests"` and `name="singleStonePresent"`. It should have no `<failure>`, `<error>` or `<skipped>` child.
+
+If either file is missing, check [setup troubleshooting](../guide/troubleshooting.md). A successful run can include skipped cases or optional failures. Always check the individual case you meant to exercise.
+
+## 3. See a failure and recover
+
+Change just the **expected** block in the assertion to `Blocks.dirt`, leaving the JSON unchanged. Rerun the same command with a fresh report directory such as `build/horizonqa/wrong-block`.
+
+Expect a failed Gradle task. Check the JUnit `<failure>` message against this example.
+
+```text title="Expected failure"
+Expected minecraft:dirt at (0,0,0) but found minecraft:stone
 ```
 
-For the repository examples:
-
-```bash
-./gradlew :examples:runServer
-```
-
-After joining with an operator account, run one test or a suite:
-
-```text
-/horizonqa run mymod:SmokeTests.emptyCellPasses
-/horizonqa runall mymod
-/horizonqa runall SmokeTests
-/horizonqa runall mymod:SmokeTests.emptyCell
-```
-
-`/qa` is an alias for `/horizonqa`. Commands require permission level 2.
+Look for `exitCode: 1` in the status JSON. If the code is `2`, check the [report issues and case errors](../reference/reports.md) before changing the assertion. Restore `Blocks.stone` and rerun to confirm the case passes.
 
 ## Inspect and rerun a failure
 
-Interactive runs keep failed cells available for inspection.
+To see the fixture, start `./gradlew runServer` (PowerShell `.\gradlew.bat runServer`) without any HQA flags. Join with a matching development client and permission level 2. In chat, run the test and visit its cell.
 
-| Command | Purpose |
-|---|---|
-| `/horizonqa tp <testId>` | Teleport to a placed test cell |
-| `/horizonqa runthis` | Rerun the cell you are standing inside |
-| `/horizonqa runthat` | Rerun the cell in your line of sight |
-| `/horizonqa runfailed` | Rerun the tests that are currently failed in the interactive session |
-| `/horizonqa pos` | Show world and test-local coordinates for the nearest cell |
-| `/horizonqa clearall` | Remove placed cells and overlays |
-
-A connected client can render status beacons, floating labels, highlight boxes, and block-difference markers. See [Debugging failed tests](../guide/debugging.md) for the full triage loop.
-
-Interactive commands launch selected tests directly. They do not apply `batch` ordering or call `@BeforeBatch` and `@AfterBatch`. Use a [manually reported batch](#start-reported-batches-manually) when you need to reproduce that lifecycle locally.
-
-## Run automatically in CI
-
-Set the mode on the **Minecraft server JVM**:
-
-```bash
-./gradlew runServer \
-  --mcJvmArgs=-Dhorizonqa.mode=ci \
-  --mcJvmArgs="-Dhorizonqa.reportDir=${PWD}/build/horizonqa"
+```text
+/qa run mymod:StructureTests.singleStonePresent
+/qa tp mymod:StructureTests.singleStonePresent
+/qa pos
 ```
 
-RetroFuturaGradle forwards `--mcJvmArgs` to Minecraft. Repeat the option for each JVM argument; RFG does not split a quoted value on spaces. Passing `-Dhorizonqa.mode=ci` directly to Gradle sets it on the Gradle daemon, where Horizon-QA cannot read it.
-
-The CI preset:
-
-- uses Horizon-QA's void world by default,
-- discovers and selects tests after server startup,
-- runs the selection automatically,
-- writes `TEST-horizonqa.xml` and `horizonqa-result.json`,
-- requests process exit with code `0`, `1`, or `2`.
-
-Use `horizonqa.tests` to select a namespace, holder class, or test-ID prefix:
-
-```bash
-./gradlew runServer \
-  --mcJvmArgs=-Dhorizonqa.mode=ci \
-  --mcJvmArgs=-Dhorizonqa.tests=mymod \
-  --mcJvmArgs="-Dhorizonqa.reportDir=${PWD}/build/horizonqa"
-```
-
-See [CI and JUnit reports](../guide/ci.md) for selectors, report schemas, optional tests, exit codes, and a GitHub Actions example.
+`/qa` is short for `/horizonqa`. Use `/qa runthis` while standing in a cell, `/qa runfailed` to retry failures in this session, and `/qa clearall` to clear the grid. Restart the server after changing the test or fixture so it reloads both. See [Commands](../reference/commands.md) for all options.
 
 ## Start reported batches manually
 
-Use CI mode with automatic startup execution disabled when you want reports but need to choose the batch in-game:
+Default interactive commands leave cells for inspection and bypass batch hooks. If the test depends on `@BeforeBatch` or `@AfterBatch`, start a server that waits for a command and writes reports.
 
-```bash
-./gradlew runServer \
-  --mcJvmArgs=-Dhorizonqa.mode=ci \
-  --mcJvmArgs=-Dhorizonqa.autoRun=false \
-  --mcJvmArgs="-Dhorizonqa.reportDir=${PWD}/build/horizonqa"
-```
+=== "Bash"
 
-Then run `/horizonqa run`, `/horizonqa runall`, or `/horizonqa runfailed`. These commands write reports when the batch completes. In this mode, `runfailed` uses failures remembered from the most recent reported batch.
+    ```bash
+    ./gradlew runServer \
+      --mcJvmArgs=-Dhorizonqa.mode=ci \
+      --mcJvmArgs=-Dhorizonqa.autoRun=false \
+      --mcJvmArgs="-Dhorizonqa.reportDir=$PWD/build/horizonqa/manual"
+    ```
 
-Interactive-only commands, including cell inspection and template editing, are unavailable in this configuration.
+=== "PowerShell"
 
-## Mode summary
+    ```powershell
+    .\gradlew.bat runServer `
+      --mcJvmArgs="-Dhorizonqa.mode=ci" `
+      --mcJvmArgs="-Dhorizonqa.autoRun=false" `
+      --mcJvmArgs="-Dhorizonqa.reportDir=$PWD/build/horizonqa/manual"
+    ```
 
-| Mode | Default behavior |
-|---|---|
-| `interactive` | Commands and discovery enabled, no startup autorun, normal world policy |
-| `ci` | Startup autorun, void world policy, reports, and process exit |
-| `off` | Commands, discovery, runners, and test visuals inactive |
+Run `/qa run mymod:StructureTests.singleStonePresent` or `/qa runall mymod`. The server stays up by default. Each run writes to the configured paths, so save any reports you need before the next run.
 
-```mermaid
-stateDiagram-v2
-    accTitle: Runtime mode outcomes
-    accDescr: Resolved mode and overrides select interactive, automatic CI, manual reported, or off paths and determine server shutdown.
-    Resolved --> Interactive: mode unset or interactive
-    Resolved --> AutomaticCI: mode ci, effective autoRun true
-    Resolved --> ManualReported: mode ci, effective autoRun false
-    Resolved --> Off: mode off
-    Interactive --> Cells: commands create inspectable cells
-    AutomaticCI --> Reports: automatic batch completes
-    ManualReported --> Reports: command-started batch completes
-    Reports --> Exit: stopServer true
-    Reports --> Available: stopServer false
-```
+## Next steps
 
-Modes are presets. Override individual choices when needed:
-
-```text
--Dhorizonqa.world=normal
--Dhorizonqa.autoRun=false
--Dhorizonqa.stopServer=false
--Dhorizonqa.gridOrigin=0,128,0
-```
-
-The complete property table is in [JVM properties](../reference/jvm-flags.md).
-
-## Create or edit a structure
-
-Use the Horizon Wand and `/horizonqa export` when a test needs a reusable world fixture. `/horizonqa load` restores an existing template for editing. Both workflows are covered in [Structure templates](../guide/structures.md).
-
-Event recording is enabled by default. Keep it enabled unless you are measuring recorder overhead, because the trace is the primary CI diagnostic. See [Test event log](../reference/events.md).
+- [Write a test that waits for a state change](../guide/sequences.md).
+- [Check that an invalid machine never forms](../guide/negative-tests.md).
+- [Preview more tests and run them in CI](../guide/ci.md).
+- [Compare the runtime modes and overrides](../reference/jvm-flags.md).

@@ -1,5 +1,7 @@
 # Horizon-QA agent guide
 
+For a consumer test, start with the [AI assistant guide](docs/guide/ai-assistants.md). For edits to the site, examples or Markdown index, use the [documentation guide](docs/contributing/documentation.md).
+
 ## Non-negotiable constraints
 
 - Treat [the design principles](docs/contributing/principles.md) and [clean-room policy](docs/contributing/legal.md) as hard constraints. Tests exercise the real server/GT behavior: mock supply, not validation; address fixtures by labels, wait on state rather than fixed ticks, and clean every global mutation. Never consult or copy decompiled modern Minecraft code.
