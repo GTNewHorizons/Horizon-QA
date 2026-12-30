@@ -45,6 +45,7 @@ public class StatusJsonReporterTest {
             "  \"counts\": {",
             "    \"selectedTests\": 1",
             "    \"requiredFailures\": 1",
+            "    \"optionalFailures\": 0",
             "    \"junitFailures\": 1",
             "  \"reports\": {",
             "    \"junit\": \"reports/TEST.xml\"",

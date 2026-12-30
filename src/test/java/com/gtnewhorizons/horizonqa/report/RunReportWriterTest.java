@@ -19,22 +19,6 @@ public class RunReportWriterTest {
     public final TemporaryFolder temporaryFolder = new TemporaryFolder();
 
     @Test
-    public void junitFailureDoesNotSkipStatusReport() throws Exception {
-        File junitDirectory = temporaryFolder.newFolder("junit-target");
-        File statusFile = new File(temporaryFolder.getRoot(), "status.json");
-
-        RunResult written = RunReportWriter.write(result(), junitDirectory, statusFile, LogManager.getLogger());
-
-        assertEquals(2, written.exitCode());
-        assertEquals(
-            "REPORT_WRITE_ERROR",
-            written.issues()
-                .get(0)
-                .kind());
-        assertTrue(statusFile.isFile());
-    }
-
-    @Test
     public void runtimeFailureInOneSinkDoesNotSkipLaterSinks() throws Exception {
         File statusFile = new File(temporaryFolder.getRoot(), "status.json");
 

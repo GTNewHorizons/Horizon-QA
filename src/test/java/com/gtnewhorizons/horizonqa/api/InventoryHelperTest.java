@@ -3,7 +3,6 @@ package com.gtnewhorizons.horizonqa.api;
 import static org.junit.Assert.*;
 
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.inventory.IInventory;
 import net.minecraft.inventory.ISidedInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -14,49 +13,35 @@ import org.junit.function.ThrowingRunnable;
 
 public class InventoryHelperTest {
 
-    private static final IInventory EMPTY_INVENTORY = new EmptyInventory();
-
     @Test
-    public void insertRejectsNullArguments() {
-        assertIllegalArgument("inventory must not be null", () -> InventoryHelper.insert(null, null));
-        assertIllegalArgument("stack must not be null", () -> InventoryHelper.insert(EMPTY_INVENTORY, null));
-    }
-
-    @Test
-    public void extractRejectsNullArguments() {
-        assertIllegalArgument("inventory must not be null", () -> InventoryHelper.extract(null, null, 1));
-        assertIllegalArgument("template must not be null", () -> InventoryHelper.extract(EMPTY_INVENTORY, null, 1));
-    }
-
-    @Test
-    public void containsRejectsNullArguments() {
-        assertIllegalArgument("inventory must not be null", () -> InventoryHelper.contains(null, null));
-        assertIllegalArgument("stack must not be null", () -> InventoryHelper.contains(EMPTY_INVENTORY, null));
-    }
-
-    @Test
-    public void countRejectsNullArguments() {
-        assertIllegalArgument("inventory must not be null", () -> InventoryHelper.count(null, null));
-        assertIllegalArgument("template must not be null", () -> InventoryHelper.count(EMPTY_INVENTORY, null));
-    }
-
-    @Test
-    public void inventoryQueriesRejectNullInventory() {
-        assertIllegalArgument("inventory must not be null", () -> InventoryHelper.isEmpty(null));
-        assertIllegalArgument("inventory must not be null", () -> InventoryHelper.getSlot(null, 0));
-    }
-
-    @Test(expected = IndexOutOfBoundsException.class)
-    public void getSlotRejectsSlotOutsideInventory() {
-        InventoryHelper.getSlot(EMPTY_INVENTORY, EMPTY_INVENTORY.getSizeInventory());
-    }
-
-    @Test
-    public void directSlotMutationRejectsNullArguments() {
+    public void nullArgumentsAreRejectedByName() {
+        SidedInventory inventory = new SidedInventory();
         ItemStack stack = new ItemStack(new Item());
-        assertIllegalArgument("inventory must not be null", () -> InventoryHelper.setSlot(null, 0, stack));
-        assertIllegalArgument("stack must not be null", () -> InventoryHelper.setSlot(EMPTY_INVENTORY, 0, null));
-        assertIllegalArgument("inventory must not be null", () -> InventoryHelper.clearSlot(null, 0));
+        String noInventory = "inventory must not be null";
+        String noStack = "stack must not be null";
+        String noTemplate = "template must not be null";
+
+        assertIllegalArgument(noInventory, () -> InventoryHelper.insert(null, stack));
+        assertIllegalArgument(noStack, () -> InventoryHelper.insert(inventory, null));
+        assertIllegalArgument(noInventory, () -> InventoryHelper.extract(null, stack, 1));
+        assertIllegalArgument(noTemplate, () -> InventoryHelper.extract(inventory, null, 1));
+        assertIllegalArgument(noInventory, () -> InventoryHelper.contains(null, stack));
+        assertIllegalArgument(noStack, () -> InventoryHelper.contains(inventory, null));
+        assertIllegalArgument(noInventory, () -> InventoryHelper.count(null, stack));
+        assertIllegalArgument(noTemplate, () -> InventoryHelper.count(inventory, null));
+        assertIllegalArgument(noInventory, () -> InventoryHelper.isEmpty(null));
+        assertIllegalArgument(noInventory, () -> InventoryHelper.getSlot(null, 0));
+        assertIllegalArgument(noInventory, () -> InventoryHelper.setSlot(null, 0, stack));
+        assertIllegalArgument(noStack, () -> InventoryHelper.setSlot(inventory, 0, null));
+        assertIllegalArgument(noInventory, () -> InventoryHelper.clearSlot(null, 0));
+    }
+
+    @Test
+    public void getSlotRejectsSlotOutsideInventory() {
+        IndexOutOfBoundsException exception = assertThrows(
+            IndexOutOfBoundsException.class,
+            () -> InventoryHelper.getSlot(new SidedInventory(), 0));
+        assertEquals("slot must be in range [0, 0), got 0", exception.getMessage());
     }
 
     @Test
@@ -114,66 +99,6 @@ public class InventoryHelperTest {
         nbt.setString("marker", marker);
         stack.setTagCompound(nbt);
         return stack;
-    }
-
-    private static final class EmptyInventory implements IInventory {
-
-        @Override
-        public int getSizeInventory() {
-            return 0;
-        }
-
-        @Override
-        public ItemStack getStackInSlot(int slot) {
-            return null;
-        }
-
-        @Override
-        public ItemStack decrStackSize(int slot, int amount) {
-            return null;
-        }
-
-        @Override
-        public ItemStack getStackInSlotOnClosing(int slot) {
-            return null;
-        }
-
-        @Override
-        public void setInventorySlotContents(int slot, ItemStack stack) {}
-
-        @Override
-        public String getInventoryName() {
-            return "empty";
-        }
-
-        @Override
-        public boolean hasCustomInventoryName() {
-            return false;
-        }
-
-        @Override
-        public int getInventoryStackLimit() {
-            return 64;
-        }
-
-        @Override
-        public void markDirty() {}
-
-        @Override
-        public boolean isUseableByPlayer(EntityPlayer player) {
-            return false;
-        }
-
-        @Override
-        public void openInventory() {}
-
-        @Override
-        public void closeInventory() {}
-
-        @Override
-        public boolean isItemValidForSlot(int slot, ItemStack stack) {
-            return false;
-        }
     }
 
     private static final class SidedInventory implements ISidedInventory {

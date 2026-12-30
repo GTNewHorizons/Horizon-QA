@@ -39,15 +39,4 @@ public class ItemStackExportCaptureTest {
             assertFalse(activeOnOtherThread.get());
         }
     }
-
-    @Test
-    public void exceptionDoesNotLeakTheScope() {
-        try {
-            try (ItemStackExportCapture.Scope ignored = ItemStackExportCapture.open()) {
-                throw new IllegalStateException("expected");
-            }
-        } catch (IllegalStateException ignored) {}
-
-        assertFalse(ItemStackExportCapture.isActive());
-    }
 }

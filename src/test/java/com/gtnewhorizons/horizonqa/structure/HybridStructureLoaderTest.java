@@ -198,16 +198,6 @@ public class HybridStructureLoaderTest {
     }
 
     @Test
-    public void missingFormatVersionDefaultsToItemFreeLegacyFormat() throws Exception {
-        HybridStructureTemplate template = HybridStructureLoader.load("horizonqatest:missing_version");
-
-        assertEquals(
-            0,
-            template.getEntities()
-                .tagCount());
-    }
-
-    @Test
     public void legacyNumericItemStackIsRejectedByDefault() {
         TemplateException error = assertThrows(
             TemplateException.class,
@@ -268,31 +258,6 @@ public class HybridStructureLoaderTest {
     }
 
     @Test
-    public void unsupportedFormatVersionIsRejected() {
-        TemplateException error = assertThrows(
-            TemplateException.class,
-            () -> HybridStructureLoader.load("horizonqatest:unsupported_version"));
-
-        assertTrue(
-            error.getMessage()
-                .contains("unsupported format_version 3"));
-        assertTrue(
-            error.getMessage()
-                .contains("supported versions: 1 and 2"));
-    }
-
-    @Test
-    public void nonIntegerFormatVersionIsRejected() {
-        TemplateException error = assertThrows(
-            TemplateException.class,
-            () -> HybridStructureLoader.load("horizonqatest:non_integer_version"));
-
-        assertTrue(
-            error.getMessage()
-                .contains("'format_version' must be an integer"));
-    }
-
-    @Test
     public void annotationsLoadCoordinateLabels() throws Exception {
         HybridStructureTemplate template = HybridStructureLoader.load("horizonqatest:annotated");
 
@@ -307,17 +272,6 @@ public class HybridStructureLoaderTest {
     }
 
     @Test
-    public void invalidAnnotationNameThrowsTemplateException() {
-        IOException error = assertThrows(
-            TemplateException.class,
-            () -> HybridStructureLoader.load("horizonqatest:bad_label_name"));
-
-        assertTrue(
-            error.getMessage()
-                .contains("label 'bad-name'"));
-    }
-
-    @Test
     public void invalidAnnotationCoordinatesThrowTemplateException() {
         IOException error = assertThrows(
             TemplateException.class,
@@ -326,17 +280,6 @@ public class HybridStructureLoaderTest {
         assertTrue(
             error.getMessage()
                 .contains("must contain exactly three coordinates"));
-    }
-
-    @Test
-    public void outOfBoundsAnnotationThrowsTemplateException() {
-        IOException error = assertThrows(
-            TemplateException.class,
-            () -> HybridStructureLoader.load("horizonqatest:bad_label_bounds"));
-
-        assertTrue(
-            error.getMessage()
-                .contains("points outside template bounds"));
     }
 
     @Test

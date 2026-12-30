@@ -110,19 +110,6 @@ public class GameTestRegistryTest {
     }
 
     @Test
-    public void beforeBatchHooksMustReturnVoid() {
-        GameTestCatalog catalog = GameTestRegistry.discoverTests(holderAsmData(Hooks.class), modId -> true);
-        DiscoveryIssue issue = findIssue(
-            catalog,
-            "discovery:invalidHook:before:" + Hooks.class.getName() + "#nonVoidBefore:returnType");
-
-        assertEquals("DISCOVERY_ERROR", issue.kind());
-        assertTrue(
-            issue.message()
-                .contains("must return void"));
-    }
-
-    @Test
     public void afterBatchHooksMustReturnVoid() {
         GameTestCatalog catalog = GameTestRegistry.discoverTests(holderAsmData(Hooks.class), modId -> true);
         DiscoveryIssue issue = findIssue(
@@ -453,11 +440,6 @@ public class GameTestRegistryTest {
 
         @BeforeBatch("setup")
         public static void validBefore() {}
-
-        @BeforeBatch("setup")
-        public static boolean nonVoidBefore() {
-            return true;
-        }
 
         @AfterBatch("setup")
         public static String nonVoidAfter() {

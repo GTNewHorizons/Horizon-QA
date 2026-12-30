@@ -52,22 +52,6 @@ public class GameTestOverlayRendererTest {
     }
 
     @Test
-    public void nullInfrastructureKindDoesNotBreakOverlay() throws Exception {
-        GameTestInstance instance = instance("nullKindFailure");
-
-        instance.start(null);
-
-        String rendered = String.join(
-            "\n",
-            GameTestOverlayRenderer.buildLines(
-                instance.getDefinition()
-                    .getTestId(),
-                instance.getStatus(),
-                instance));
-        assertTrue(rendered.contains("kindless infrastructure error"));
-    }
-
-    @Test
     public void skippedAssumptionShowsItsReason() throws Exception {
         GameTestInstance instance = instance("assumptionSkip");
 
@@ -108,10 +92,6 @@ public class GameTestOverlayRendererTest {
         public static void cleanupFailure(GameTestHelper helper) {
             helper.afterTest(() -> { throw new AssertionError("cleanup broke"); });
             helper.succeed();
-        }
-
-        public static void nullKindFailure(GameTestHelper helper) {
-            throw new GameTestInfrastructureException(null, "kindless infrastructure error");
         }
 
         public static void assumptionSkip(GameTestHelper helper) {

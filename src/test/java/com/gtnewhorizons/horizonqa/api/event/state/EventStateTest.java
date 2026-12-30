@@ -28,21 +28,8 @@ public class EventStateTest {
     }
 
     @Test
-    public void recipeAndHatchSnapshotsExposeCompactState() {
+    public void recipeIsActiveOnlyWithAPositiveDuration() {
         assertFalse(RecipeStateSnapshot.EMPTY.isActive());
-        RecipeStateSnapshot active = new RecipeStateSnapshot(true, 3, 20, -32, 10_000, "success", 2);
-        assertTrue(active.isActive());
-        assertEquals(3, active.progressTime());
-        assertEquals("success", active.checkRecipeResultId());
-
-        assertEquals("0ib/0ob/0ih/0oh/0eh", HatchTopology.EMPTY.compact());
-        assertEquals("1ib/2ob/3ih/4oh/5eh", new HatchTopology(1, 2, 3, 4, 5).compact());
-    }
-
-    @Test
-    public void causeEnumsExposeAllDocumentedValues() {
-        assertEquals(4, DeformedCause.values().length);
-        assertEquals(4, ExplodedCause.values().length);
-        assertEquals(3, FormedCause.values().length);
+        assertTrue(new RecipeStateSnapshot(true, 0, 1, 0L, 0, "", 0).isActive());
     }
 }

@@ -97,7 +97,7 @@ failure tail.
 
 Schema 5 reports may include `tests[].failure.diagnostic` alongside `message`, `type` and `stackTrace`. Check for the object before reading its `code`. Earlier schema 5 reports and failures without structured facts omit it. Successful cases have no `failure`. The diagnostic does not change the case status, JUnit outcome or exit code.
 
-Select `--mcJvmArgs=-Dhorizonqa.tests=horizonqaexamples:FailureDiagnosticTests` in the examples project to check the captured facts and distinguish final-tick completion from power loss. The holder includes four intentional optional failures. In a Gradle launch, pass each property through its own `--mcJvmArgs`.
+Select `--mcJvmArgs=-Dhorizonqa.tests=horizonqaexamples:FailureDiagnosticTests` in the examples project to check the captured facts. The holder includes four intentional optional failures. In a Gradle launch, pass each property through its own `--mcJvmArgs`.
 
 ### Exact inventory counts
 

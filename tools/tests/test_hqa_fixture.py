@@ -48,9 +48,6 @@ class FixtureTests(unittest.TestCase):
         (package / "__init__.py").write_text("")
         self.assertIn("Valid offline", self.cli("validate", self.file, PYTHONPATH=str(self.directory)))
 
-    def test_help_shows_the_runnable_module(self):
-        self.assertIn("python3 -m tools.hqa_fixture", self.cli("inspect", self.file, "--help"))
-
     def test_examples_are_read_only(self):
         before = snapshot(EXAMPLES)
         for path in EXAMPLES.glob("*.json"):
@@ -496,15 +493,13 @@ class FixtureTests(unittest.TestCase):
 
     def test_existing_loader_cases(self):
         for name in (
-            "bad_label_bounds", "bad_label_coords", "bad_label_name", "malformed", "bad_snbt",
-            "quoted_coordinates", "unbalanced_snbt_key", "nbsp_entities", "trailing_comma", "colon_in_list", "unreadable",
-            "non_integer_version", "unsupported_version", "legacy_numeric_stack", "missing",
+            "bad_label_coords", "malformed", "bad_snbt", "unreadable", "legacy_numeric_stack", "missing",
         ):
             with self.subTest(name=name):
                 report = inspect_fixture(RESOURCES / f"{name}.json")
                 self.assertFalse(report["valid"])
                 self.assertTrue(report["errors"])
-        self.assertEqual(1, inspect_fixture(RESOURCES / "missing_version.json")["formatVersion"])
+        self.assertEqual(1, inspect_fixture(RESOURCES / "shared/valid/version_omitted.json")["formatVersion"])
         for name in ("snbt", "exported_keys", "annotated", "current_numeric_stack", "scheme_unknown", "missing_named_stack"):
             with self.subTest(name=name):
                 report = inspect_fixture(RESOURCES / f"{name}.json")

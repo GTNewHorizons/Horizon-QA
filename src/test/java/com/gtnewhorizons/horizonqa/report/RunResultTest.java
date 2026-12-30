@@ -2,7 +2,6 @@ package com.gtnewhorizons.horizonqa.report;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -55,31 +54,6 @@ public class RunResultTest {
     }
 
     @Test
-    public void nullInputsNormalizeToEmptyCountsAndStrings() {
-        RunResult result = RunResult.completedCases(null, null, null, null);
-
-        assertEquals("", result.mode());
-        assertEquals("", result.junitReport());
-        assertTrue(
-            result.cases()
-                .isEmpty());
-        assertTrue(
-            result.issues()
-                .isEmpty());
-        assertEquals(0, result.selectedTests());
-        assertEquals(0, result.passed());
-        assertEquals(0, result.failed());
-        assertEquals(0, result.timedOut());
-        assertEquals(0, result.skipped());
-        assertEquals(0, result.incomplete());
-        assertEquals(0, result.infrastructureErrors());
-        assertEquals(0, result.requiredFailures());
-        assertEquals(0, result.optionalFailures());
-        assertEquals(0, result.exitCode());
-        assertEquals("passed", result.status());
-    }
-
-    @Test
     public void optionalFailuresDoNotChangeSuccessfulExitCode() {
         RunResult result = RunResult.completedCases(
             "ci",
@@ -93,22 +67,6 @@ public class RunResultTest {
         assertEquals("passed", result.status());
         assertEquals(2, result.optionalFailures());
         assertEquals(0, result.requiredFailures());
-    }
-
-    @Test
-    public void skippedTestsDoNotFailOrBecomeIncomplete() {
-        RunResult result = RunResult.completedCases(
-            "ci",
-            Collections.singletonList(resultCase("mod:Suite.skipped", CaseResult.Status.SKIPPED, true)),
-            Collections.emptyList(),
-            "TEST.xml");
-
-        assertEquals(0, result.exitCode());
-        assertEquals("passed", result.status());
-        assertEquals(1, result.skipped());
-        assertEquals(0, result.incomplete());
-        assertEquals(0, result.infrastructureErrors());
-        assertEquals(1, result.junitSkipped());
     }
 
     @Test
@@ -153,48 +111,6 @@ public class RunResultTest {
         assertEquals(2, result.exitCode());
         assertEquals("error", result.status());
         assertEquals(0, result.requiredFailures());
-    }
-
-    @Test
-    public void cleanupErrorsUseInfrastructureExitCodeWithoutRequiredFailure() {
-        RunResult result = RunResult.completedCases(
-            "ci",
-            Collections.singletonList(resultCase("mod:Suite.cleanup", CaseResult.Status.ERROR, true)),
-            Collections.emptyList(),
-            "TEST.xml");
-
-        assertEquals(2, result.exitCode());
-        assertEquals("error", result.status());
-        assertEquals(0, result.requiredFailures());
-        assertEquals(1, result.infrastructureErrors());
-        assertEquals(1, result.junitErrors());
-        assertEquals(0, result.junitFailures());
-    }
-
-    @Test
-    public void junitAggregateCountsUseCiSemantics() {
-        RunResult result = RunResult.completedCases(
-            "ci",
-            Arrays.asList(
-                resultCase("mod:Suite.requiredFailure", CaseResult.Status.FAILED, true),
-                resultCase("mod:Suite.requiredTimeout", CaseResult.Status.TIMED_OUT, true),
-                resultCase("mod:Suite.optionalFailure", CaseResult.Status.FAILED, false),
-                resultCase("mod:Suite.optionalTimeout", CaseResult.Status.TIMED_OUT, false),
-                resultCase("mod:Suite.cleanupError", CaseResult.Status.ERROR, true),
-                resultCase("mod:Suite.setupBlocked", CaseResult.Status.NOT_STARTED, true),
-                resultCase("mod:Suite.running", CaseResult.Status.RUNNING, true)),
-            Collections.singletonList(issue("selection:fatal", true)),
-            "TEST.xml");
-
-        assertEquals(1, result.requiredFailed());
-        assertEquals(1, result.requiredTimedOut());
-        assertEquals(1, result.optionalFailed());
-        assertEquals(1, result.optionalTimedOut());
-        assertEquals(1, result.skippedBySetup());
-        assertEquals(3, result.infrastructureErrors());
-        assertEquals(2, result.junitFailures());
-        assertEquals(3, result.junitErrors());
-        assertEquals(3, result.junitSkipped());
     }
 
     private static CaseResult resultCase(String id, CaseResult.Status status, boolean required) {

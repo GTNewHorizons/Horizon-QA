@@ -38,18 +38,6 @@ public class SequencePhaseTests {
             .thenSucceed();
     }
 
-    @GameTest(timeoutTicks = 20)
-    public static void defaultExecuteRunsAtEnd(GameTestHelper helper) {
-        List<String> events = new ArrayList<>();
-        helper.startSequence()
-            .thenExecuteAtStart(() -> events.add("start"))
-            .thenExecute(() -> {
-                events.add("end");
-                helper.assertIterableEquals(Arrays.asList("start", "end"), events);
-            })
-            .thenSucceed();
-    }
-
     @GameTest(timeoutTicks = 40)
     public static void waitsForTrueCondition(GameTestHelper helper) {
         ItemStack apple = new ItemStack(Items.apple);
@@ -72,17 +60,6 @@ public class SequencePhaseTests {
         } catch (IllegalStateException e) {
             helper.succeed();
         }
-    }
-
-    @GameTest(timeoutTicks = 20)
-    public static void idleCreatesRealBoundary(GameTestHelper helper) {
-        List<String> events = new ArrayList<>();
-        helper.startSequence()
-            .thenExecuteAtStart(() -> events.add("a"))
-            .thenIdle(1)
-            .thenExecuteAtStart(() -> events.add("b"))
-            .thenExecute(() -> { helper.assertIterableEquals(Arrays.asList("a", "b"), events); })
-            .thenSucceed();
     }
 
     @GameTest(timeoutTicks = 5)

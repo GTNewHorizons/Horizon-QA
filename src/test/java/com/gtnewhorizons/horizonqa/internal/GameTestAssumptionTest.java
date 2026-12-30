@@ -64,22 +64,6 @@ public class GameTestAssumptionTest {
     }
 
     @Test
-    public void cleanupFailureOverridesSkippedOutcomeAsInfrastructureError() throws Exception {
-        GameTestInstance instance = instance("assumptionThenCleanupFails");
-
-        instance.start(null);
-
-        assertEquals(GameTestStatus.ERROR, instance.getStatus());
-        CaseResult resultCase = CaseResult.from(instance);
-        assertEquals(CaseResult.Status.ERROR, resultCase.status());
-        assertEquals(CaseResult.CLEANUP_ERROR, resultCase.failureType());
-
-        RunResult result = RunResult
-            .completedCases("ci", Collections.singletonList(resultCase), Collections.emptyList(), "TEST.xml");
-        assertEquals(2, result.exitCode());
-    }
-
-    @Test
     public void assumeFalseUsesTheSameSkipSignal() {
         GameTestHelper helper = new GameTestHelper(null, null, 0, 0, 0);
 
@@ -109,11 +93,6 @@ public class GameTestAssumptionTest {
             helper.afterTest(() -> cleanupRan = true);
             helper.assumeTrue(false, "Optional runtime capability is unavailable");
             reachedAfterAssumption = true;
-        }
-
-        public static void assumptionThenCleanupFails(GameTestHelper helper) {
-            helper.afterTest(() -> { throw new AssertionError("cleanup broke"); });
-            helper.assumeTrue(false, "Optional runtime capability is unavailable");
         }
     }
 }

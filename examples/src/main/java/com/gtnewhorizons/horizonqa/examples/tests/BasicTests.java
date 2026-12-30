@@ -33,11 +33,6 @@ public class BasicTests {
     }
 
     @GameTest(timeoutTicks = 20)
-    public static void immediatePass(GameTestHelper helper) {
-        helper.succeed();
-    }
-
-    @GameTest(timeoutTicks = 20)
     public static void runtimeAssumptionSkip(GameTestHelper helper) {
         helper.assumeTrue(false, "Example-only runtime capability is unavailable");
         throw new AssertionError("A failed assumption must abort the test method");

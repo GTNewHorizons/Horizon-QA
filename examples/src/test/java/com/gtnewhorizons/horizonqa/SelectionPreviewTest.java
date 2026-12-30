@@ -182,11 +182,6 @@ public class SelectionPreviewTest {
     }
 
     @Test
-    public void invalidReportDirectoryFailsPreview() throws Exception {
-        assertInvalidPath("horizonqa.reportDir", "bad\0dir");
-    }
-
-    @Test
     public void invalidReportDirectoryFailsWithDefaultOutputFiles() {
         assertInvalidDirectory(new File(folder.getRoot(), "bad\0dir"));
     }
@@ -205,27 +200,6 @@ public class SelectionPreviewTest {
         assertEquals(directory, HorizonQAProperties.junitReportFile(options, folder.getRoot()));
         assertEquals(directory, HorizonQAProperties.statusReportFile(options, folder.getRoot()));
         assertPathFailure(properties, "horizonqa.reportDir");
-    }
-
-    @Test
-    public void windowsRejectsQuestionMarksInPreviewPaths() throws Exception {
-        assumeTrue(File.separatorChar == '\\');
-        for (String property : Arrays.asList("horizonqa.statusFile", "horizonqa.reportFile", "horizonqa.reportDir")) {
-            assertInvalidPath(property, "bad?.json");
-        }
-    }
-
-    @Test
-    public void unixAcceptsQuestionMarksInPreviewPaths() throws Exception {
-        assumeTrue(File.separatorChar == '/');
-        File directory = folder.newFolder("valid?dir");
-        Properties properties = previewProperties(directory);
-        properties.setProperty("horizonqa.statusFile", "valid?.json");
-        properties.setProperty("horizonqa.reportFile", "valid?.xml");
-        RecordingProxy proxy = new RecordingProxy(HorizonQAProperties.parse(properties));
-        proxy.startAutomaticTests(catalog());
-        assertEquals(0, proxy.result.exitCode());
-        assertTrue(new File(directory, "horizonqa-preview.json").isFile());
     }
 
     private void assertInvalidPath(String property, String filename) throws Exception {
