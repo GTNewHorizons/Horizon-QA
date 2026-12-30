@@ -14,6 +14,7 @@ Use an HQA checkout with the [portable tool prerequisites](client-tools.md#launc
 ```sh
 ./gradlew -p scripts/client-tests runMultiplayerTests \
     --project-root "$PWD" --accept-eula --players Alice,Bob \
+    --server-task :examples:runServer --client-task :examples:runClient \
     --selection-mode exact \
     --tests horizonqaexamples:MultiplayerChestTests.chestUpdateReachesSecondClient
 ```

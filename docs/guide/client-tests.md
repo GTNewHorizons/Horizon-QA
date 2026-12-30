@@ -60,7 +60,7 @@ From the Horizon-QA repository root, run the bundled example.
 
 ```sh
 ./gradlew -p scripts/client-tests runClientTests \
-    --project-root "$PWD" --selection-mode exact \
+    --project-root "$PWD" --client-task :examples:runClient --selection-mode exact \
     --tests horizonqaexamples:InventoryClientTests.opensAndClosesInventory
 ```
 
