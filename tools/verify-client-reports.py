@@ -13,7 +13,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--tests", default="")
-    parser.add_argument("--selection-mode", choices=("prefix", "exact"), help="requested selector policy (default prefix)")
+    parser.add_argument("--selection-mode", choices=("prefix", "exact", "manual"),
+                        help="selector policy (default prefix). For manual batches supply the full case IDs with --tests")
     parser.add_argument("--earliest", type=float, default=0)
     parser.add_argument("--launch-id", help="expected supervisor launch ID")
     parser.add_argument("--supervised", action="store_true", help=argparse.SUPPRESS)

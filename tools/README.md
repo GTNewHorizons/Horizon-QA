@@ -91,6 +91,7 @@ python3 /path/to/unpacked/tools/verify-client-reports.py /path/to/reports \
 ```
 
 For an exact run, also pass `--selection-mode exact` and the original full IDs to the verifier.
+For a manual reported batch, pass `--selection-mode manual --tests` with the expected full case IDs. Verify at the original paths, then move both files aside before the next command. A launch ID can be shared by multiple commands on the same server.
 Pass `--launch-id <id>` to bind both reports to a particular supervised launch. The supervisor separately checks process termination.
 
 The verifier checks current schema-5 JSON and JUnit, selected IDs including parameter rows, class and method names, counts, paths and freshness. It rejects exit codes inconsistent with the cases or fatal issues.

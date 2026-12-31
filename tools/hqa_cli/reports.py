@@ -84,17 +84,20 @@ def verify(directory, selectors, earliest=0, launch_id=None, selection_mode=None
     require(mode in ("prefix", "exact", "manual"), "invalid selection mode")
     if selectors or selection_mode is not None:
         require(mode == (selection_mode or "prefix"), "report used a different selection mode")
-    require(mode != "exact" or selectors, "exact verification requires --tests")
+    if mode == "exact" or selection_mode == "manual":
+        require(selectors, f"{mode} verification requires --tests")
     if all_tests:
         require(not selectors and configuration.get("selectsAllTests") is True
                 and not configuration.get("tests"), "expected all tests")
     allow_empty = configuration.get("allowNoTests") is True and configuration.get("selectsAllTests") is True
     require(tests or code == 2 or allow_empty, "empty execution cannot establish success")
     if selectors:
-        require(configuration.get("tests") == selectors, "report used a different selector")
+        # A command selects its own cases. configuration.tests still describes the JVM's startup flags.
+        if mode != "manual":
+            require(configuration.get("tests") == selectors, "report used a different selector")
         tokens = [token.strip() for token in selectors.split(",")]
         require(all(token and "*" not in token for token in tokens), "invalid requested selector")
-        if mode == "exact":
+        if mode in ("exact", "manual"):
             requested = set(tokens)
             require(len(requested) == len(tokens), "duplicate exact selector")
             require(set(ids) <= requested, "unexpected exact case")

@@ -163,7 +163,7 @@ By default HQA writes `TEST-horizonqa.xml` and `horizonqa-result.json` in the ga
 |------------------------|-----------------------------------------------------------|
 | `horizonqa.reportFile` | Exact JUnit XML output path                               |
 | `horizonqa.reportDir`  | Directory containing `TEST-horizonqa.xml`                 |
-| `horizonqa.launchId`   | Supervisor-supplied ID identifying both reports from one launch |
+| `horizonqa.launchId`   | Optional ID shared by both reports. The supervisor supplies it automatically. All [manual batches](../guide/repeating-tests.md#verify-each-command) on the same JVM share this ID. |
 | `horizonqa.statusFile` | Exact status JSON output path                             |
 
 `horizonqa.reportFile` wins over `horizonqa.reportDir` for the JUnit XML path. When `horizonqa.reportDir` is set and `horizonqa.statusFile` is not set, status JSON defaults to `horizonqa-result.json` in that same directory.

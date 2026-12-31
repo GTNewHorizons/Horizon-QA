@@ -155,6 +155,7 @@ nav:
       - Portable test tools: guide/client-tools.md
       - Setup troubleshooting: guide/troubleshooting.md
       - Debugging failed tests: guide/debugging.md
+      - Repeat a local test: guide/repeating-tests.md
   - Reference:
     - reference/index.md
     - Author API:

@@ -38,15 +38,17 @@ public class SequencePhaseTests {
             .thenSucceed();
     }
 
-    @GameTest(timeoutTicks = 40)
+    @GameTest(template = "multiplayer_chest", timeoutTicks = 40)
     public static void waitsForTrueCondition(GameTestHelper helper) {
+        helper.assertBlockPresent(Blocks.air, "hopper");
+        helper.assertInventoryEmpty("chest");
+
         ItemStack apple = new ItemStack(Items.apple);
-        helper.setBlock(1, 1, 1, Blocks.chest);
-        helper.setBlock(1, 2, 1, Blocks.hopper);
-        helper.insertItem(1, 2, 1, apple);
+        helper.setBlock("hopper", Blocks.hopper);
+        helper.insertItem("hopper", apple);
         helper.startSequence()
-            .thenWaitUntil("hopper empties into chest", 20, () -> helper.countItems(1, 1, 1, apple) == 1)
-            .thenExecute(() -> helper.assertInventoryContains(1, 1, 1, apple))
+            .thenWaitUntil("hopper empties", 20, () -> helper.countItems("hopper", apple) == 0)
+            .thenExecute(() -> helper.assertInventoryCount("chest", apple, 1))
             .thenSucceed();
     }
 

@@ -76,6 +76,7 @@ Default interactive commands leave cells for inspection and bypass batch hooks. 
     ./gradlew runServer \
       --mcJvmArgs=-Dhorizonqa.mode=ci \
       --mcJvmArgs=-Dhorizonqa.autoRun=false \
+      --mcJvmArgs=-Dhorizonqa.stopServer=false \
       --mcJvmArgs="-Dhorizonqa.reportDir=$PWD/build/horizonqa/manual"
     ```
 
@@ -85,10 +86,11 @@ Default interactive commands leave cells for inspection and bypass batch hooks. 
     .\gradlew.bat runServer `
       --mcJvmArgs="-Dhorizonqa.mode=ci" `
       --mcJvmArgs="-Dhorizonqa.autoRun=false" `
+      --mcJvmArgs="-Dhorizonqa.stopServer=false" `
       --mcJvmArgs="-Dhorizonqa.reportDir=$PWD/build/horizonqa/manual"
     ```
 
-Run `/qa run mymod:StructureTests.singleStonePresent` or `/qa runall mymod`. The server stays up by default. Each run writes to the configured paths, so save any reports you need before the next run.
+Run `/qa run mymod:StructureTests.singleStonePresent` or `/qa runall mymod`. Omit the leading slash in the server console. Each command writes to the same paths. [Verify and move both reports before repeating a test](../guide/repeating-tests.md#verify-each-command).
 
 ## Next steps
 

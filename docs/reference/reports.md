@@ -65,7 +65,7 @@ A JUnit skip alone cannot tell you whether the test executed. Check the JSON sta
 
 | Field | Contents |
 |---|---|
-| `launchId` | Present when supplied by the supervisor. Match it across the launch and reports. |
+| `launchId` | Present when `horizonqa.launchId` is set. Match it across the launch and reports. [Manual batches](../guide/repeating-tests.md#verify-each-command) share one launch ID per JVM. |
 | `configuration` | Resolved mode, world, auto-run, shutdown, turbo, grid origin, raw overrides, selection, event and path settings |
 | `counts` | `selectedTests`, `passed`, `failed`, `timedOut`, `skipped`, `incomplete`, `requiredFailures`, `optionalFailures`, `issues`, `diagnosticErrors`, `junitFailures`, `junitErrors` and `junitSkipped` |
 | `reports` | Paths in `junit` and `status` |
@@ -83,7 +83,7 @@ While server ticks remain available, cancellation retains runner ownership until
 
 ## JUnit XML
 
-The `horizonqa` suite splits each test ID at the class/method boundary. For example, `mymod:MachineTests.acceptsVoltage[lv]` becomes `classname="mymod:MachineTests"` and `name="acceptsVoltage[lv]"`. The suite properties include `horizonqa.selectionMode` and, for supervised launches, `horizonqa.launchId`.
+The `horizonqa` suite splits each test ID at the class/method boundary. For example, `mymod:MachineTests.acceptsVoltage[lv]` becomes `classname="mymod:MachineTests"` and `name="acceptsVoltage[lv]"`. The suite properties include `horizonqa.selectionMode` and, when supplied, `horizonqa.launchId`.
 
 Horizon-QA writes the console and JUnit reports before publishing the final status JSON. If JUnit cannot be written, the JSON records the reporting error and exit code 2. If the final JSON cannot be written, HQA records that error in the surviving JUnit report and requests exit code 2.
 

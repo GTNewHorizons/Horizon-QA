@@ -1,5 +1,5 @@
 {
-  "size": [5, 2, 3],
+  "size": [5, 3, 3],
   "format_version": 1,
   "palette": {
     "S": {"name": "minecraft:stone", "meta": 0},
@@ -7,7 +7,8 @@
   },
   "layers": [
     ["SSSSS", "SSSSS", "SSSSS"],
-    [".....", "..C..", "....."]
+    [".....", "..C..", "....."],
+    [".....", ".....", "....."]
   ],
-  "annotations": {"labels": {"chest": [2, 1, 1]}}
+  "annotations": {"labels": {"chest": [2, 1, 1], "hopper": [2, 2, 1]}}
 }

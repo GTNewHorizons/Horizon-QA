@@ -50,6 +50,8 @@ Choose [one success condition](writing-tests.md#choose-one-success-condition). D
 
 If a run fails, distinguish a [required failure or timeout](../reference/reports.md#case-outcomes) from [setup or reporting problems](troubleshooting.md). Include the first failing step, expected and observed state, or blocking issue. After a fix, rerun the same selection before widening it.
 
+For a short local investigation, [repeat a manual reported batch](repeating-tests.md). Verify and archive each pair of reports before the next command. Use a fresh launch to confirm a fix.
+
 ## Where to look inside HQA
 
 Start with the class closest to the symptom in [the framework source](https://github.com/GTNewHorizons/Horizon-QA/tree/master/src/main/java/com/gtnewhorizons/horizonqa).
