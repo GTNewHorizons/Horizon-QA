@@ -39,6 +39,7 @@ Replace the selector with `horizonqaexamples:Holder.method`, including `[row]` f
 | [`FailureDiagnosticTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/FailureDiagnosticTests.java) | [Structured failure data](../reference/reports.md#failure-diagnostics) and four optional failures |
 | [`MissingModGatedTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/MissingModGatedTests.java) | Skips when a dependency is absent, including an unresolved parameter family |
 | [`ReportedRunLifecycleTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/ReportedRunLifecycleTests.java) | Cleanup after a failed batch setup and a blocked test |
+| [`ConstructionIsolationTests`](https://github.com/GTNewHorizons/Horizon-QA/blob/master/examples/src/main/java/com/gtnewhorizons/horizonqa/examples/tests/ConstructionIsolationTests.java) | Blocked writes outside a construction cell and the reported position of a stall |
 
 ## Generate and replay GregTech fixtures
 

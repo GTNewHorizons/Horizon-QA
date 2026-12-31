@@ -64,7 +64,7 @@ public static void generateTower(GameTestHelper helper) {
 }
 ```
 
-For a controller that needs no options, use `helper.gtnh().construct(MetaTileEntityIDs.EBF_CONTROLLER).export("ebf")`. Construction advances at END until GT reports completion. An unresolved stall, unsupported construction environment, failed formation check or timeout fails the case. `export` finishes the test after writing the files. Calling `helper.succeed()` in the test body would end the test too early.
+For a controller that needs no options, use `helper.gtnh().construct(MetaTileEntityIDs.EBF_CONTROLLER).export("ebf")`. Construction advances at END until GT reports completion. An unresolved stall, unsupported construction environment, failed formation check or timeout fails the case. A stall failure names the blocked world position and the block there. `export` finishes the test after writing the files. Calling `helper.succeed()` in the test body would end the test too early.
 
 | API | Behavior |
 |---|---|

@@ -7,22 +7,30 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.world.World;
 import net.minecraftforge.common.MinecraftForge;
 
+import com.github.bsideup.jabel.Desugar;
 import com.gtnewhorizon.structurelib.StructureEvent.StructureElementVisitedEvent;
 import com.gtnewhorizon.structurelib.StructureLibAPI;
 import com.gtnewhorizon.structurelib.structure.IItemSource;
+import com.gtnewhorizon.structurelib.structure.IStructureElement;
 import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
+import com.gtnewhorizons.horizonqa.api.GameTestAssertException;
 import com.gtnewhorizons.horizonqa.api.GameTestHelper;
+import com.gtnewhorizons.horizonqa.api.TestPos;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 
 /** A later piece can require a hatch where an earlier piece already placed a solid casing. */
 public final class OverlappingPieceRetry implements ISurvivalBuildEnvironment {
 
+    /** StructureLib forbids keeping its events after the callback. */
+    @Desugar
+    private record Visit(TestPos pos, IStructureElement<?> element) {}
+
     private final GameTestHelper helper;
     private final ISurvivalBuildEnvironment environment;
-    private StructureElementVisitedEvent visit;
-    private StructureElementVisitedEvent lastPlacement;
-    private StructureElementVisitedEvent target;
+    private Visit visit;
+    private Visit lastPlacement;
+    private Visit target;
     private boolean overlapped;
 
     private OverlappingPieceRetry(GameTestHelper helper, ISurvivalBuildEnvironment environment) {
@@ -30,7 +38,10 @@ public final class OverlappingPieceRetry implements ISurvivalBuildEnvironment {
         this.environment = environment;
     }
 
-    /** Run under the construction guard. On a stall, trace the blocked element and retry it at most once. */
+    /**
+     * Run under the construction guard. On a stall, trace the blocked element and retry it at most once.
+     * An unresolved stall fails at the blocked position.
+     */
     public static int build(GameTestHelper helper, ISurvivalBuildEnvironment environment,
         ToIntFunction<ISurvivalBuildEnvironment> build) {
         int placed = build.applyAsInt(environment);
@@ -41,10 +52,13 @@ public final class OverlappingPieceRetry implements ISurvivalBuildEnvironment {
             StructureLibAPI.enableInstrument(retry);
             try {
                 int result = build.applyAsInt(retry);
-                if (result != 0 || retry.lastPlacement == null || !canReplace(retry.lastPlacement)) return result;
-                retry.target = retry.lastPlacement;
-                retry.visit = null;
-                return build.applyAsInt(retry);
+                if (result == 0 && retry.lastPlacement != null && retry.canReplace(retry.lastPlacement.pos())) {
+                    retry.target = retry.lastPlacement;
+                    retry.visit = null;
+                    result = build.applyAsInt(retry);
+                }
+                if (result == 0 && retry.lastPlacement != null) throw retry.stalled();
+                return result;
             } finally {
                 StructureLibAPI.disableInstrument();
             }
@@ -55,7 +69,9 @@ public final class OverlappingPieceRetry implements ISurvivalBuildEnvironment {
 
     @SubscribeEvent
     public void onVisit(StructureElementVisitedEvent event) {
-        if (event.getInstrumentIdentifier() == this && event.getWorld() == helper.getWorld()) visit = event;
+        if (event.getInstrumentIdentifier() == this && event.getWorld() == helper.getWorld()) {
+            visit = new Visit(TestPos.at(event.getX(), event.getY(), event.getZ()), event.getElement());
+        }
     }
 
     @Override
@@ -74,32 +90,48 @@ public final class OverlappingPieceRetry implements ISurvivalBuildEnvironment {
         return environment.getSource();
     }
 
-    private static boolean canReplace(StructureElementVisitedEvent event) {
-        World world = event.getWorld();
-        int x = event.getX();
-        int y = event.getY();
-        int z = event.getZ();
-        Block block = world.getBlock(x, y, z);
-        return !block.isAir(world, x, y, z) && !block.hasTileEntity(world.getBlockMetadata(x, y, z))
-            && world.getTileEntity(x, y, z) == null;
+    private boolean canReplace(TestPos pos) {
+        World world = helper.getWorld();
+        Block block = world.getBlock(pos.x(), pos.y(), pos.z());
+        return !block.isAir(world, pos.x(), pos.y(), pos.z())
+            && !block.hasTileEntity(world.getBlockMetadata(pos.x(), pos.y(), pos.z()))
+            && world.getTileEntity(pos.x(), pos.y(), pos.z()) == null;
     }
 
-    private void checkOverlap(StructureElementVisitedEvent current) {
-        int x = target.getX();
-        int y = target.getY();
-        int z = target.getZ();
-        if (current.getX() != x || current.getY() != y || current.getZ() != z) return;
-        if (current.getElement() != target.getElement()) {
+    private void checkOverlap(Visit current) {
+        TestPos pos = target.pos();
+        if (!current.pos()
+            .equals(pos)) return;
+        if (current.element() != target.element()) {
             overlapped = true;
             return;
         }
-        if (!overlapped || !canReplace(current)) return;
+        if (!overlapped || !canReplace(pos)) return;
         target = null;
-        World world = current.getWorld();
-        String block = world.getBlock(x, y, z)
-            .getUnlocalizedName();
-        if (world.setBlockToAir(x, y, z)) {
-            helper.recordDiagnostic("Cleared " + block + " for an overlapping piece at " + x + ", " + y + ", " + z);
+        String block = blockName(pos);
+        if (helper.getWorld()
+            .setBlockToAir(pos.x(), pos.y(), pos.z())) {
+            helper.recordDiagnostic("Cleared " + block + " for an overlapping piece at " + describe(pos));
         }
+    }
+
+    private GameTestAssertException stalled() {
+        TestPos pos = lastPlacement.pos();
+        return new GameTestAssertException(
+            "Construction stalled at " + describe(pos)
+                + ", which holds "
+                + blockName(pos)
+                + ". Check the component choices and channels",
+            pos);
+    }
+
+    private String blockName(TestPos pos) {
+        return helper.getWorld()
+            .getBlock(pos.x(), pos.y(), pos.z())
+            .getUnlocalizedName();
+    }
+
+    private static String describe(TestPos pos) {
+        return pos.x() + ", " + pos.y() + ", " + pos.z();
     }
 }
