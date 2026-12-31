@@ -90,7 +90,11 @@ Default interactive commands leave cells for inspection and bypass batch hooks. 
       --mcJvmArgs="-Dhorizonqa.reportDir=$PWD/build/horizonqa/manual"
     ```
 
-Run `/qa run mymod:StructureTests.singleStonePresent` or `/qa runall mymod`. Omit the leading slash in the server console. Each command writes to the same paths. [Verify and move both reports before repeating a test](../guide/repeating-tests.md#verify-each-command).
+Run `/qa run mymod:StructureTests.singleStonePresent` or `/qa runall mymod`. Omit the leading slash in the server console.
+
+Each batch overwrites the same JSON and JUnit files. [Verify both reports](../guide/client-tools.md#verify-a-completed-run) in place, then move them aside before the next command, even after a failure. A command that runs no tests, such as `/qa runfailed` with no failures, can leave old reports untouched.
+
+HQA clears each cell before placing the next fixture. World state outside the cell and static fields can persist. Use a fresh server to confirm the fix.
 
 ## Next steps
 

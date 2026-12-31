@@ -44,8 +44,6 @@ Start with the changed area and run the complete build before submitting Java or
 
 Gradle worker limits apply per build. They do not cap Minecraft or JVM garbage collection. On a busy machine, try a command-scoped processor count with supported JDKs, for example `JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 ./gradlew --no-daemon --max-workers=2 build` in Bash. This affects the JVM's thread sizing and can increase elapsed time.
 
-For repeated checks of one server case, [compare fresh and reused servers](../guide/repeating-tests.md). Stop the game when you finish to release its memory. Keep the final check isolated.
-
 ## Before opening a pull request
 
 - Describe the behavior, the selected case IDs and the observed results. Distinguish deliberate optional failures from new regressions.

@@ -64,7 +64,7 @@ Interactive cells stay on the grid for inspection.
 - Block-level assertion failures place a **red ghost block** with a label at the offending position.
 - `/qa pos` prints world and test-local coordinates. Use local coordinates with HQA helpers and world coordinates for direct Minecraft calls.
 
-For an assertion edit, recompile with `./gradlew classes` and reload the changed class through your debugger. Compiling alone leaves the running JVM unchanged. See [repeating a local test](repeating-tests.md) for a HotSwap check, when to restart and how to keep a separate report for every attempt.
+For an assertion edit, recompile with `./gradlew classes` and reload the changed class with your debugger’s HotSwap action. Compiling alone leaves the running JVM unchanged. Restart after changing fixtures, configuration or test discovery, or if HotSwap rejects the edit.
 
 Use `/qa runthis` inside a cell or `/qa runthat` while looking at one within 64 blocks. Clear the grid with `/qa clearall` when you finish. See the [command reference](../reference/commands.md) for targeting details.
 

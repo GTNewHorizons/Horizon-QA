@@ -63,8 +63,6 @@ Use `--workers 2` to limit workers in each Gradle build and `--offline` once all
 
 For small example selections, try `--game-heap 2g` to limit the Java heap of **each** game process. The CLI and the three Gradle launchers accept a positive size ending in `m` or `g`. A retry preserves this setting. By default the RFG task controls heap size. Leave room for its initial heap, native memory, graphics and Gradle. A two-player run starts three game JVMs. A smaller heap can increase garbage collection or exhaust memory in a larger modpack. See [local checks](../contributing/index.md#keep-local-checks-small) for ways to avoid game launches.
 
-On the [development machine used for the repeat measurements](repeating-tests.md#reproduce-the-full-pack-run), one isolated Java 17 server running seven examples peaked at 2.8 GiB with this limit. The [two-player chest example](multiplayer.md) with direct Java 8 clients and software rendering peaked at 10.2 GiB with the same limit. These are sampled sums of resident memory across all processes, including Gradle. Shared pages may count more than once.
-
 ### Machine-readable output
 
 Add `--json` to any command for one JSON object on stdout. Gradle logs go to stderr. CLI schema 1 always includes `schemaVersion` and `exitCode`. The CLI's `runId` is the supervisor's `launchId`. Results include `reportDir`, `runtime` and, when available, `selectedIds`, `tests`, `issues`, `firstFailure` and `artifacts`. A dry run describes the requested selection in `request`. Only the game confirms which IDs exist.
@@ -261,7 +259,8 @@ python3 /path/to/unpacked/tools/verify-client-reports.py /path/to/reports \
 
 For a supervised run, pass `--launch-id <id>` from `launch-result.json` to require both reports to identify that run. Their recorded exit codes must also agree.
 
-For a [manual reported batch](repeating-tests.md#verify-each-command), pass `--selection-mode manual --tests` with the full case IDs you expect. The verifier checks the cases independently of the server's startup selectors. Omitting both options leaves the selection unchecked.
+For a [manual reported batch](../getting-started/enable-and-run.md#start-reported-batches-manually), pass `--selection-mode manual` and the expected full case IDs with `--tests`. The verifier checks those IDs independently of the server's startup selectors. For `--earliest`, use the Unix timestamp in seconds just before each command.
+
 For an exact run, supply `--selection-mode exact` and the original `--tests` value to the verifier.
 Both reports must confirm the mode. Older schema-5 reports that omit it in both files use prefix matching.
 Exact runs require distinct IDs, reject unexpected cases and unresolved groups, and must account for

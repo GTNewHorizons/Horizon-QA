@@ -32,6 +32,5 @@ If you have never run a test, start with the [one-block tutorial](../getting-sta
 - [Launch isolated games and verify the reports](client-tools.md).
 - [Fix missing tests, commands, fixtures or reports](troubleshooting.md).
 - [Trace a failure and reproduce it in the world](debugging.md).
-- [Repeat a local server test and check which state carries over](repeating-tests.md).
 
 See the [reference](../reference/index.md) for method signatures, flags and result fields.

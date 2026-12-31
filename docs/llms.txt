@@ -41,7 +41,6 @@ These Markdown sources track master. For a pinned dependency, use the matching G
 - [Events](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/reference/events.md): Event types and logical time.
 - [Troubleshooting](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/guide/troubleshooting.md): Discovery, setup, fixtures and missing artifacts.
 - [Debugging](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/guide/debugging.md): Diagnose and reproduce failures.
-- [Repeat a local test](https://raw.githubusercontent.com/GTNewHorizons/Horizon-QA/master/docs/guide/repeating-tests.md) covers manual batches, report freshness, HotSwap and when to restart.
 
 ## Optional
 

@@ -65,7 +65,7 @@ A JUnit skip alone cannot tell you whether the test executed. Check the JSON sta
 
 | Field | Contents |
 |---|---|
-| `launchId` | Present when `horizonqa.launchId` is set. Match it across the launch and reports. [Manual batches](../guide/repeating-tests.md#verify-each-command) share one launch ID per JVM. |
+| `launchId` | Present when `horizonqa.launchId` is set. Match it across the launch and reports. Manual batches share one launch ID per JVM. |
 | `configuration` | Resolved mode, world, auto-run, shutdown, turbo, grid origin, raw overrides, selection, event and path settings |
 | `counts` | `selectedTests`, `passed`, `failed`, `timedOut`, `skipped`, `incomplete`, `requiredFailures`, `optionalFailures`, `issues`, `diagnosticErrors`, `junitFailures`, `junitErrors` and `junitSkipped` |
 | `reports` | Paths in `junit` and `status` |
