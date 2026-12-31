@@ -71,8 +71,9 @@ jobs:
           "$hqa" rerun --failed build/portable/server --dry-run --json | \
             python3 -c 'import json,sys; assert json.load(sys.stdin)["request"]["tests"] == "horizonqaexamples:BasicTests.simpleFail"'
           chicken=horizonqaexamples:HelperApiTests.testChicken
-          xvfb-run -a -s "-screen 0 1280x1024x24" "$hqa" run "$chicken" --exact \
-            --runtime client --client-task :examples:runClient --json > build/portable/chicken.json
+          # Ubuntu 24.04's xvfb-run merges stderr into stdout. Capture JSON inside it so Gradle logs stay in the job log.
+          xvfb-run -a -s "-screen 0 1280x1024x24" sh -c 'exec "$@" > build/portable/chicken.json' sh \
+            "$hqa" run "$chicken" --exact --runtime client --client-task :examples:runClient --json
           "$hqa" describe "$chicken" --runtime client --json | python3 -c '
           import json, sys
           run, catalog = json.load(open("build/portable/chicken.json")), json.load(sys.stdin)
