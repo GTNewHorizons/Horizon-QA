@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -82,12 +83,16 @@ public final class GTStructureBuilder {
         return channel(channel.get(), value);
     }
 
-    /** Sets a named StructureLib trigger channel. The controller interprets the value. */
+    /** Sets a StructureLib trigger channel by its lowercase name. The controller interprets the value. */
     public GTStructureBuilder channel(String channel, int value) {
         checkMutable();
         if (channel == null || channel.trim()
             .isEmpty() || value < 1) {
             throw new IllegalArgumentException("Expected a channel name and a positive value");
+        }
+        // StructureLib silently ignores other names outside its debug mode.
+        if (!channel.equals(channel.toLowerCase(Locale.ROOT))) {
+            throw new IllegalArgumentException("Channel names are lowercase: " + channel);
         }
         channels.put(channel, value);
         return this;

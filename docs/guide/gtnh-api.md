@@ -69,7 +69,7 @@ For a controller that needs no options, use `helper.gtnh().construct(MetaTileEnt
 | API | Behavior |
 |---|---|
 | `construct(controller)` | Accepts a `MetaTileEntityIDs` value or a registered GT machine ID. The controller must support survival construction and the standard GT multiblock check. |
-| `channel(channel, value)` | Set a positive trigger value by GT channel or StructureLib channel name. The hatch channel defaults to 1. |
+| `channel(channel, value)` | Set a positive trigger value by GT channel or lowercase StructureLib channel name. The hatch channel defaults to 1. |
 | `components(choices)` | Replace the candidate list with a map of GT machine IDs to label stems. Use a `LinkedHashMap` in preference order. GT picks the first compatible item. HQA supplies exact stack requests separately. |
 | `rename(part, label)` | Assign a name to a generated part. Missing sources and duplicate final labels fail the test. The `controller` label is reserved. |
 | `export(name[, verify])` | Crop to occupied blocks, run optional assertions on `Layout`, then write the JSON and sidecar to the test's [artifact directory](../reference/helper-api.md). Use a simple name without a path or extension. |
