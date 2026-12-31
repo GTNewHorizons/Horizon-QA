@@ -288,7 +288,8 @@ public class GameTestInstance {
         String detail = failureMessage(cause);
         if (status == GameTestStatus.FAILED && !definition.isRequired()) detail = "(optional) " + detail;
         LOG.error("{}   {} - {}", status == GameTestStatus.ERROR ? "ERROR " : "FAILED", definition.getTestId(), detail);
-        if (cause != null && !(cause instanceof GameTestAssertException)) {
+        boolean stoppedOnRequest = isExecutionAborted() && cause.getCause() == null;
+        if (cause != null && !(cause instanceof GameTestAssertException) && !stoppedOnRequest) {
             // Log4j's extended stack formatter can load mod classes through the wrong classloader
             LOG.error("Caused by:\n{}", ExceptionUtils.getStackTrace(cause));
         }

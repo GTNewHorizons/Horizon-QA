@@ -122,6 +122,8 @@ public class InteractiveTestSession {
 
     public void clearAll() {
         if (isBatchRunnerActive()) return;
+        lastInstances.values()
+            .forEach(InteractiveTestSession::stop);
         WorldServer world = getOverworld();
         int cleared = 0;
         if (world != null) {
@@ -193,7 +195,7 @@ public class InteractiveTestSession {
                 .getTestId());
     }
 
-    private int launchPrepared(WorldServer world, List<FixturePreparation.Result> results) {
+    int launchPrepared(WorldServer world, List<FixturePreparation.Result> results) {
         List<FixturePreparation.Result> ready = new ArrayList<>(results.size());
         for (FixturePreparation.Result result : results) {
             if (!result.isReady()) {
@@ -241,12 +243,20 @@ public class InteractiveTestSession {
     }
 
     private void clearRetainedFixture(WorldServer world, String testId) {
+        stop(lastInstances.remove(testId));
         TestCell previous = knownCells.remove(testId);
         if (previous != null && worldOwnedCellIds.remove(testId)) {
             clearCell(world, previous);
         }
-        lastInstances.remove(testId);
         failedIds.remove(testId);
+    }
+
+    /** Otherwise the runner keeps ticking the test in a cell that is cleared or reused. */
+    private static void stop(GameTestInstance instance) {
+        if (instance == null) return;
+        String reason = "Stopped because its cell was cleared";
+        instance.abortExecution(reason, null);
+        instance.interruptCleanup(reason);
     }
 
     private static List<GameTestDefinition> runnableDefinitions(List<GameTestDefinition> definitions) {
