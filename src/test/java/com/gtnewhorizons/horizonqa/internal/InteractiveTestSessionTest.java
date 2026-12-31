@@ -10,16 +10,21 @@ import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
 import java.lang.reflect.Field;
+import java.util.Collections;
 import java.util.Set;
 
 import org.junit.After;
 import org.junit.Test;
 
+import com.gtnewhorizons.horizonqa.api.GameTestHelper;
 import com.gtnewhorizons.horizonqa.api.GameTestInfrastructureException;
 import com.gtnewhorizons.horizonqa.report.CaseResult;
 import com.gtnewhorizons.horizonqa.structure.HybridStructureLoader;
 
 public class InteractiveTestSessionTest {
+
+    private static int ticks;
+    private static int cleanups;
 
     @After
     public void tearDown() {
@@ -93,6 +98,44 @@ public class InteractiveTestSessionTest {
             InteractiveTestSession.get()
                 .launchTest(definition));
         assertTrue(GameTestRunner.isBatchActive());
+    }
+
+    @Test
+    public void clearAllStopsRunningTests() throws Exception {
+        ticks = 0;
+        cleanups = 0;
+        GameTestDefinition definition = new GameTestDefinition(
+            "horizonqatest:Interactive.running",
+            InteractiveTestSessionTest.class.getMethod("runningTest", GameTestHelper.class),
+            "",
+            20,
+            "default",
+            true,
+            0);
+        GameTestInstance instance = new GameTestInstance(definition, 0, 64, 0);
+        InteractiveTestSession session = InteractiveTestSession.get();
+        session.launchPrepared(
+            null,
+            Collections.singletonList(FixturePreparation.Result.ready(definition, instance.getCell(), instance)));
+        tick();
+
+        session.clearAll();
+        tick();
+
+        assertEquals(1, ticks);
+        assertEquals(1, cleanups);
+        assertTrue(instance.isDone());
+        assertTrue(new GameTestRunner().tryStart(GameTestRunner.Kind.BATCH, () -> {}));
+    }
+
+    public static void runningTest(GameTestHelper helper) {
+        helper.onEachTick("count", () -> ticks++);
+        helper.afterTest(() -> cleanups++);
+    }
+
+    private static void tick() {
+        GameTestRunner.handleTickStart();
+        GameTestRunner.handleTickEnd();
     }
 
     @SuppressWarnings("unchecked")

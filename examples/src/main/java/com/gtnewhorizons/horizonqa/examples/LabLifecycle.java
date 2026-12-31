@@ -27,6 +27,7 @@ import com.gtnewhorizons.horizonqa.internal.ScratchWorldMobs;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
+import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 
 /** End-to-end checks for the example lab in a disposable client directory. */
 public final class LabLifecycle {
@@ -84,6 +85,13 @@ public final class LabLifecycle {
                 throw new AssertionError("player from a different dimension admitted");
             } catch (IllegalArgumentException expected) {
                 check(!GameTestRunner.isManualActive(), "world mismatch acquired the runner");
+            }
+            // Directly placed GT controllers may have no owner when the grid is cleared.
+            try (ManualSession session = ManualSession.open(world, player, s -> {})) {
+                var pos = session.placeStructure("horizonqaexamples:ebf")
+                    .absolute("controller");
+                var controller = (IGregTechTileEntity) world.getTileEntity(pos.x(), pos.y(), pos.z());
+                controller.setOwnerUuid(null);
             }
             List<Integer> order = new ArrayList<>();
             try {

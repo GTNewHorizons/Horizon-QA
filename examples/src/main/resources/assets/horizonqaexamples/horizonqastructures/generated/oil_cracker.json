@@ -1,0 +1,38 @@
+{
+  "format_version": 2,
+  "size": [5, 3, 3],
+  "palette": {
+    "A": {"name": "gregtech:gt.blockcasings4", "meta": 1, "label": "Clean Stainless Steel Machine Casing"},
+    "B": {"name": "gregtech:gt.blockcasings5", "meta": 0, "label": "Cupronickel Coil Block"},
+    "C": {"name": "gregtech:gt.blockmachines", "meta": 1, "label": "Bronze Hull"},
+    "D": {"name": "gregtech:gt.blockmachines", "meta": 2, "label": "Bricked Bronze Hull"}
+  },
+  "layers": [
+    [
+      "ABCBA",
+      "ABABA",
+      "ABABA"
+    ],
+    [
+      "ABDBC",
+      "A...A",
+      "ABABA"
+    ],
+    [
+      "CBCBC",
+      "ABCBA",
+      "ABABA"
+    ]
+  ],
+  "annotations": {
+    "labels": {
+      "catalyst": [2, 2, 1],
+      "controller": [2, 1, 0],
+      "energy_hatch": [4, 2, 0],
+      "feedstock": [4, 1, 0],
+      "input_bus": [2, 0, 0],
+      "maintenance": [2, 2, 0],
+      "output_hatch": [0, 2, 0]
+    }
+  }
+}

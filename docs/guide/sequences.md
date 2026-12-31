@@ -102,7 +102,7 @@ helper.startSequence()
 
 ## Setup code and `startSequence`
 
-The test body runs immediately when the test starts, before the first counted tick. A leading `thenExecuteAtStart` runs at START of tick 1, and a leading `thenExecute` runs at END of tick 1. Structural setup usually belongs before `startSequence()` so the sequence can focus on stimulus and assertions:
+The test body runs immediately when the test starts, before the first counted tick. If an interactive command starts the test midway through a server tick, callbacks and sequences wait for the next full tick. A leading `thenExecuteAtStart` runs at START of tick 1, and a leading `thenExecute` runs at END of tick 1. Structural setup usually belongs before `startSequence()` so the sequence can focus on stimulus and assertions:
 
 ```java
 @GameTest(template = "stone_platform")

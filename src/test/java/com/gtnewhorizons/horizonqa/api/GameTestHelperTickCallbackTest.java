@@ -35,6 +35,18 @@ public class GameTestHelperTickCallbackTest {
     }
 
     @Test
+    public void midTickStartWaitsForFirstFullTick() throws Exception {
+        GameTestInstance instance = instance("controllableCallback");
+        instance.start(null);
+
+        instance.tickEnd();
+        assertTrue(EVENTS.isEmpty());
+
+        tick(instance);
+        assertEquals(Arrays.asList("callback"), EVENTS);
+    }
+
+    @Test
     public void callbackCanBeDisabledReenabledAndRemoved() throws Exception {
         GameTestInstance instance = instance("controllableCallback");
         instance.start(null);

@@ -142,4 +142,4 @@ Elapsed time is measured automatically by the runner and sequence. No per-test s
 
 `getRecorder()` returns the typed per-test event log. Use it when an assertion naturally depends on history, such as the number of completed recipes.
 
-`gtnh()` returns `GTNHGameTestHelper`, which adds multiblock, hatch, EU supply, time-warp, maintenance, and temporary recipe helpers. See [GTNH multiblock API](../guide/gtnh-api.md).
+`gtnh()` returns `GTNHGameTestHelper`, which adds multiblock, hatch, EU supply, time-warp, maintenance, and temporary recipe helpers. See [GTNH multiblock API](../guide/gtnh-api.md). Use `gtnh().construct(controller)` to [generate a GT fixture](../guide/gtnh-api.md#generate-a-gt-fixture) in an empty authoring test.

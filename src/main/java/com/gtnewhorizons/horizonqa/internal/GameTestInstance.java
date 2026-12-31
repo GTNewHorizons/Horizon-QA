@@ -190,7 +190,8 @@ public class GameTestInstance {
             pollCleanup();
             return;
         }
-        if (status != GameTestStatus.RUNNING) return;
+        // An interactive command can start a test after the server's START phase.
+        if (status != GameTestStatus.RUNNING || tickCount == 0) return;
 
         if (!eachTickCallbacks.isEmpty()) {
             EachTickCallback[] callbacks = eachTickCallbacks.toArray(new EachTickCallback[0]);
@@ -285,8 +286,10 @@ public class GameTestInstance {
                 pos);
         });
         String detail = failureMessage(cause);
+        if (status == GameTestStatus.FAILED && !definition.isRequired()) detail = "(optional) " + detail;
         LOG.error("{}   {} - {}", status == GameTestStatus.ERROR ? "ERROR " : "FAILED", definition.getTestId(), detail);
-        if (cause != null && !(cause instanceof GameTestAssertException)) {
+        boolean stoppedOnRequest = isExecutionAborted() && cause.getCause() == null;
+        if (cause != null && !(cause instanceof GameTestAssertException) && !stoppedOnRequest) {
             // Log4j's extended stack formatter can load mod classes through the wrong classloader
             LOG.error("Caused by:\n{}", ExceptionUtils.getStackTrace(cause));
         }
@@ -313,7 +316,7 @@ public class GameTestInstance {
         }
         failureCause = new GameTestTimeoutException(message, lastAssertion);
         status = GameTestStatus.TIMED_OUT;
-        LOG.warn("TIMEOUT  {} - {}", definition.getTestId(), message);
+        LOG.warn("TIMEOUT  {} - {}{}", definition.getTestId(), definition.isRequired() ? "" : "(optional) ", message);
         runCleanup();
     }
 

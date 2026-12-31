@@ -26,6 +26,7 @@ import com.gtnewhorizons.horizonqa.internal.TestCell;
 import com.gtnewhorizons.horizonqa.internal.TestEventRecorder;
 
 import cpw.mods.fml.common.Loader;
+import gregtech.api.enums.MetaTileEntityIDs;
 import gregtech.api.interfaces.IConfigurationCircuitSupport;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
@@ -51,6 +52,7 @@ public class GTNHGameTestHelper {
 
     private final GameTestHelper base;
     private final WorldServer world;
+    private final TestCell cell;
     private final int originX;
     private final int originY;
     private final int originZ;
@@ -64,6 +66,7 @@ public class GTNHGameTestHelper {
     public GTNHGameTestHelper(GameTestHelper base, WorldServer world, TestCell cell) {
         this.base = base;
         this.world = world;
+        this.cell = cell;
         this.originX = cell.originX();
         this.originY = cell.originY();
         this.originZ = cell.originZ();
@@ -79,6 +82,19 @@ public class GTNHGameTestHelper {
 
     GameTestHelper base() {
         return base;
+    }
+
+    /**
+     * Configures a north-facing survival build for fixture export in an empty test cell.
+     * Use {@link GTStructureBuilder#AREA} or an empty template with a {@code controller} label.
+     */
+    public GTStructureBuilder construct(MetaTileEntityIDs controller) {
+        return construct(controller.ID);
+    }
+
+    /** As {@link #construct(MetaTileEntityIDs)}, accepting a registered GT machine ID from an addon. */
+    public GTStructureBuilder construct(int controllerId) {
+        return new GTStructureBuilder(this, cell, controllerId);
     }
 
     /** Adapter used to read GT-internal state through one quarantined seam. */

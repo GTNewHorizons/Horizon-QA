@@ -27,7 +27,7 @@ Use `/horizonqa` or its alias `/qa` with permission level **2** (operator). The 
 | `runthis`   | `/horizonqa runthis`            | Re-run the test cell you are standing inside                              |
 | `runthat`   | `/horizonqa runthat`            | Re-run the test cell in your line of sight (<= 64 blocks)                 |
 | `pos`       | `/horizonqa pos`                | Print world and test-local coordinates; offer an absolute-position snippet |
-| `clearall`  | `/horizonqa clearall`           | Clear all placed test cells and overlays                                  |
+| `clearall`  | `/horizonqa clearall`           | Stop running tests and clear all placed test cells and overlays           |
 | `load`      | `/horizonqa load <namespace:path> [rotation]` | Place a template for editing and arm the wand for re-export     |
 | `clear`     | `/horizonqa clear`              | Clear Horizon Wand's selected positions and labels                        |
 | `export`    | `/horizonqa export [name]`      | Export the wand selection to `horizonqastructures/`                       |
@@ -53,6 +53,10 @@ When the server starts in a non-interactive reported configuration, such as
 plus status JSON after it completes. Both reports record `manual` as the selection mode. The server stays running unless `-Dhorizonqa.stopServer=true` is set.
 
 In normal interactive mode, those commands launch the selected tests directly for inspection. Interactive launches do not order tests by `GameTest.batch()` and do not invoke `@BeforeBatch` or `@AfterBatch`.
+
+Interactive `runall` clears all retained cells in the current session before placing the selected fixtures. Clearing or relaunching a test that is still running stops it first and runs its cleanup. If a GregTech multiblock controller has no owner UUID, HQA supplies the `HqaBuilder` identity during removal so GregTech can look up the team for power failure cleanup. Existing owners are preserved.
+
+The in-world label and log mark failures and timeouts from `required = false` tests as `(optional)`. They remain visible and can be rerun with `/qa runfailed`. The [examples mod](../contributing/examples-mod.md#run-a-server-example) includes seven deliberate optional failures and timeouts.
 
 `runfailed` is mode-sensitive:
 

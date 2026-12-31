@@ -45,6 +45,47 @@ public static void smeltsNickelAluminide(GameTestHelper helper) {
 
 Hatch and bus indices are positions in GregTech's live typed lists, such as `mInputBusses` and `mEnergyHatches`. They are not template labels. Use labels to find important world positions, and use the facade when the controller's standard lists describe the machine correctly.
 
+## Generate a GT fixture
+
+When a controller implements StructureLib survival construction, let GT build a candidate layout in a dedicated authoring test. HQA supplies the items, places a north-facing controller, and asks GT to check the finished structure. Save the reviewed export for separate regression tests. They can then catch changes that break existing machines even if GT can still build a new working layout.
+
+Use `com.gtnewhorizons.horizonqa.api.gt.GTStructureBuilder`, `gregtech.api.enums.MetaTileEntityIDs` and `gregtech.common.misc.GTStructureChannels` with the [usual test imports](../getting-started/first-test.md).
+
+```java
+@GameTest(template = GTStructureBuilder.AREA)
+public static void generateTower(GameTestHelper helper) {
+    helper.gtnh()
+        .construct(MetaTileEntityIDs.DISTILLATION_TOWER_CONTROLLER)
+        .channel(GTStructureChannels.STRUCTURE_HEIGHT, 12)
+        .export("tower_12", layout -> {
+            helper.assertEquals(12, layout.sizeY(), "Tower height");
+            helper.assertEquals(11, layout.labels().get("output_hatch_11").y(), "Top output");
+        });
+}
+```
+
+For a controller that needs no options, use `helper.gtnh().construct(MetaTileEntityIDs.EBF_CONTROLLER).export("ebf")`. Construction advances at END until GT reports completion. An unresolved stall, unsupported construction environment, failed formation check or timeout fails the case. A stall failure names the blocked world position and the block there. `export` finishes the test after writing the files. Calling `helper.succeed()` in the test body would end the test too early.
+
+| API | Behavior |
+|---|---|
+| `construct(controller)` | Accepts a `MetaTileEntityIDs` value or a registered GT machine ID. The controller must support survival construction and the standard GT multiblock check. |
+| `channel(channel, value)` | Set a positive trigger value by GT channel or lowercase StructureLib channel name. The hatch channel defaults to 1. |
+| `components(choices)` | Replace the candidate list with a map of GT machine IDs to label stems. Use a `LinkedHashMap` in preference order. GT picks the first compatible item. HQA supplies exact stack requests separately. |
+| `rename(part, label)` | Assign a name to a generated part. Missing sources and duplicate final labels fail the test. The `controller` label is reserved. |
+| `export(name[, verify])` | Crop to occupied blocks, run optional assertions on `Layout`, then write the JSON and sidecar to the test's [artifact directory](../reference/helper-api.md). Use a simple name without a path or extension. |
+
+The default candidates are EV energy, maintenance, EV input and output buses, EV input and output hatches, then an EV muffler. Their labels are `energy_hatch`, `maintenance`, `input_bus`, `output_bus`, `input_hatch`, `output_hatch` and `muffler`. Other GT parts use `mte_<id>`. Repeated stems receive suffixes starting at `_1`, ordered by increasing Y, then Z, then X. `Layout.sizeX()`, `sizeY()` and `sizeZ()` describe the export. The read-only `labels()` map contains `TestPos` values relative to its minimum corner. Check the positions before assigning roles such as feedstock and catalyst.
+
+### Construction area and isolation
+
+`GTStructureBuilder.AREA` selects `horizonqa:construction_area`, an empty 9 × 16 × 9 template with `controller` at (4, 2, 4). For larger machines, supply your own all-air template with a `controller` label and enough room around it. HQA reserves the cell before the test starts. Changing the time-warp range has no effect on construction.
+
+Some controllers build overlapping pieces. For example, the Assembly Line first places a casing where its last slice needs an output bus. If construction stalls, HQA traces a repeat pass with StructureLib. It can clear one ordinary block when two different elements visit the blocked position on a retry. HQA leaves tile entities in place and lets GT choose and place the replacement. The run records the cleared block and position. GT must still pass a fresh formation check before export.
+
+During controller placement, survival construction and the final check, HQA rejects synchronous block, metadata and tile entity writes through the standard world methods outside the reserved cell. The guard ends after each call, including on failure. It does not intercept direct chunk edits or work a mod schedules for later. Use the [wand workflow](structures.md#export-workflow) for custom builds, stored contents or controllers without a suitable survival implementation.
+
+Run the authoring test in the target pack. Review the labels and copy both files from the case's artifacts into your mod's structure resources. Load that template in a separate test and exercise the real recipe. The [generation and replay examples](../contributing/examples-mod.md#generate-and-replay-gregtech-fixtures) cover an oil cracker, a 12-block tower and a 16-slice Assembly Line.
+
 ## Time-warp
 
 Time-warp force-ticks GregTech tile entities without waiting at 20 TPS.
