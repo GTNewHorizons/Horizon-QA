@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.List;
 
 import org.apache.logging.log4j.LogManager;
@@ -34,20 +35,50 @@ public final class SelectionPreviewReporter {
     private final File target;
     private final File junit;
     private final File status;
-    private final JsonObject out = new JsonObject();
+    private final JsonObject out;
 
     public SelectionPreviewReporter(String selectionMode, boolean client, File target, File junit, File status) {
         this.target = target;
         this.junit = junit;
         this.status = status;
+        out = header(selectionMode, client, false);
+    }
+
+    private static JsonObject header(String selectionMode, boolean client, boolean provisional) {
+        JsonObject out = new JsonObject();
         out.addProperty("schemaVersion", 1);
+        if (HorizonQAProperties.LAUNCH_ID != null) out.addProperty("launchId", HorizonQAProperties.LAUNCH_ID);
         out.addProperty("runtime", client ? "client" : "server");
-        out.addProperty("provisional", false);
+        out.addProperty("provisional", provisional);
         out.addProperty("selectionMode", selectionMode);
         out.add("selectedIds", new JsonArray());
         out.add("tests", new JsonArray());
         out.add("unavailable", new JsonArray());
         out.add("discoveryIssues", new JsonArray());
+        return out;
+    }
+
+    /** Save discovery from a supervised execution for offline lookup, without running providers a second time. */
+    public static void saveCatalog(GameTestCatalog catalog, boolean client, File directory, File junit, File status) {
+        File target = new File(directory, "horizonqa-catalog.json");
+        try {
+            IssueResult conflict = ReportPathPreflight.checkPreview(target.toPath(), junit.toPath(), status.toPath());
+            if (conflict != null) {
+                LOG.warn("Skipping offline catalog: {}", conflict.message());
+                return;
+            }
+            JsonObject snapshot = header("prefix", client, true);
+            describe(snapshot, catalog, catalog.select(true, Collections.emptyList()), false);
+            AtomicReportWriter.write(
+                target,
+                path -> Files.write(
+                    path,
+                    GSON.toJson(snapshot)
+                        .getBytes(StandardCharsets.UTF_8)));
+        } catch (IOException | RuntimeException e) {
+            // A missing optional cache must not change the execution verdict.
+            LOG.warn("Could not save offline catalog {}", target, e);
+        }
     }
 
     /** Retain the discovered metadata if client shutdown adds a failure after the initial preview. */
@@ -58,23 +89,29 @@ public final class SelectionPreviewReporter {
                 .getAsString(),
             out.get("selectionMode")
                 .getAsString());
+        describe(out, catalog, selection, true);
+    }
+
+    private static void describe(JsonObject out, GameTestCatalog catalog, GameTestSelection selection, boolean log) {
         JsonArray ids = new JsonArray();
         JsonArray tests = new JsonArray();
         for (GameTestDefinition test : selection.selectedTests()) {
             ids.add(new JsonPrimitive(test.getTestId()));
-            tests
-                .add(describe(test, catalog.requirements(test), test.isSkippedAtDiscovery() ? "skipped" : "available"));
+            tests.add(
+                describe(test, catalog.requirements(test), test.isSkippedAtDiscovery() ? "skipped" : "available", log));
         }
         out.add("selectedIds", ids);
         out.add("tests", tests);
         JsonArray unavailable = new JsonArray();
         for (GameTestDefinition test : selection.unavailableTests()) {
-            unavailable.add(describe(test, catalog.requirements(test), "unavailable"));
+            unavailable.add(describe(test, catalog.requirements(test), "unavailable", log));
         }
         out.add("unavailable", unavailable);
         List<DiscoveryIssue> discovery = catalog.diagnostics()
             .issues();
-        for (DiscoveryIssue issue : discovery) LOG.warn("[{}] {} - {}", issue.kind(), issue.id(), issue.message());
+        if (log) {
+            for (DiscoveryIssue issue : discovery) LOG.warn("[{}] {} - {}", issue.kind(), issue.id(), issue.message());
+        }
         out.add("discoveryIssues", GSON.toJsonTree(discovery));
     }
 
@@ -122,7 +159,8 @@ public final class SelectionPreviewReporter {
         }
     }
 
-    private static JsonObject describe(GameTestDefinition test, HolderRequirements requirements, String availability) {
+    private static JsonObject describe(GameTestDefinition test, HolderRequirements requirements, String availability,
+        boolean log) {
         JsonObject out = new JsonObject();
         out.addProperty("id", test.getTestId());
         out.addProperty("holder", test.getHolderClassName());
@@ -134,6 +172,7 @@ public final class SelectionPreviewReporter {
         out.addProperty("availability", availability);
         out.addProperty("unresolvedCaseFamily", test.isUnresolvedCaseFamily());
         if (test.isSkippedAtDiscovery()) out.addProperty("reason", test.getDiscoverySkipReason());
+        if (!log) return out;
         LOG.info(
             "[{}] {} holder={} template={} timeoutTicks={} required={} requiredMods={} clientOnly={}{}{}",
             availability,

@@ -45,7 +45,8 @@ jobs:
           sudo apt-get install -y xvfb xauth x11-xserver-utils libgl1 libegl1 libglx-mesa0 libgl1-mesa-dri
           ./gradlew :hqaTools :examples:classes
           unzip -q build/libs/*-tools.zip -d build/unpacked
-          HQA_VERIFIER="$PWD/build/unpacked/tools/verify-client-reports.py" python3 -B tools/test_verify_client_reports.py
+          HQA_VERIFIER="$PWD/build/unpacked/tools/verify-client-reports.py" \
+            python3 -B -m unittest tools.test_verify_client_reports tools.tests.test_hqa_cli
           fixture="$PWD/examples/src/main/resources/assets/horizonqaexamples/horizonqastructures/ebf.json"
           (cd build/unpacked && python3 -B -m tools.hqa_fixture validate "$fixture")
       - name: Run both launchers in parallel and check retention
@@ -65,9 +66,20 @@ jobs:
             --tests horizonqaexamples:ClientMobTests,horizonqaexamples:HelperApiTests.testChicken,horizonqaexamples:HelperApiTests.rejectManualSessionOutsideLab || status=$?
           wait "$server" || status=$?
           if (( status )); then exit "$status"; fi
-          xvfb-run -a -s "-screen 0 1280x1024x24" ./gradlew -p build/unpacked/scripts/client-tests runClientTests \
-            --project-root "$PWD" --client-task :examples:runClient --report-dir "$PWD/build/portable/chicken" \
-            --tests horizonqaexamples:HelperApiTests.testChicken
+          hqa="$PWD/build/unpacked/tools/hqa"
+          "$hqa" result build/portable/server --json
+          "$hqa" rerun --failed build/portable/server --dry-run --json | \
+            python3 -c 'import json,sys; assert json.load(sys.stdin)["request"]["tests"] == "horizonqaexamples:BasicTests.simpleFail"'
+          chicken=horizonqaexamples:HelperApiTests.testChicken
+          # Ubuntu 24.04's xvfb-run merges stderr into stdout. Capture JSON inside it so Gradle logs stay in the job log.
+          xvfb-run -a -s "-screen 0 1280x1024x24" sh -c 'exec "$@" > build/portable/chicken.json' sh \
+            "$hqa" run "$chicken" --exact --runtime client --client-task :examples:runClient --json
+          "$hqa" describe "$chicken" --runtime client --json | python3 -c '
+          import json, sys
+          run, catalog = json.load(open("build/portable/chicken.json")), json.load(sys.stdin)
+          assert catalog["provisional"] and catalog["runId"] == run["runId"]
+          assert catalog["selectedIds"] == run["selectedIds"] == [sys.argv[1]]
+          assert run["tests"][0]["status"] == "passed"' "$chicken"
           if launch runServerTests negative/missing horizonqaexamples:Missing.case \
               --server-task :examples:runServer --accept-eula; then
             exit 1
@@ -89,7 +101,6 @@ jobs:
           PY
           grep -q '^Horizon-QA failed exit=1 ' "$required/verification.log"
           test ! -d build/portable/negative/missing
-          test -f build/portable/chicken/verification.log
           test -f build/portable/server/verification.log
           test -f build/portable/client/verification.log
       - name: Check that a server crash exits with 2
@@ -167,6 +178,10 @@ jobs:
             build/portable/**/horizonqa-result.json
             build/portable/**/*.xml
             build/portable/**/*.log
+            build/portable/chicken.json
+            build/horizonqa/*/*.log
+            build/horizonqa/*/*.xml
+            build/horizonqa/*/*.json
             build/portable/**/multiplayer/player-*/artifacts/**/*.png
             build/lab/launch.log
 

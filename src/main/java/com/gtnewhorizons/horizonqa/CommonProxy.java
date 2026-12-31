@@ -236,6 +236,16 @@ public class CommonProxy {
             return;
         }
 
+        if (HorizonQAProperties.LAUNCH_ID != null && options.reportDir() != null && issues.isEmpty()) {
+            File workingDirectory = new File(System.getProperty("user.dir", "."));
+            SelectionPreviewReporter.saveCatalog(
+                catalog,
+                options.clientTests(),
+                new File(options.reportDir()),
+                HorizonQAProperties.junitReportFile(options, workingDirectory),
+                HorizonQAProperties.statusReportFile(options, workingDirectory));
+        }
+
         if (selection.selectedTests()
             .isEmpty()) {
             if (issues.isEmpty()) {

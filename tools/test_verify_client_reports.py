@@ -1,26 +1,36 @@
 """Paired reports with matching XML and JSON, including internally contradictory verdicts."""
-import importlib.util
 import json
 import os
 from pathlib import Path
+import runpy
+import subprocess
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 
-path = os.environ.get("HQA_VERIFIER", Path(__file__).with_name("verify-client-reports.py"))
-spec = importlib.util.spec_from_file_location("verifier", path)
-verifier = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(verifier)
+VERIFIER = Path(os.environ.get("HQA_VERIFIER", Path(__file__).with_name("verify-client-reports.py"))).resolve()
 
 
-class EvidenceTest(unittest.TestCase):
-    def evidence(self, state="passed", required=True, code=0, name="run[row.2]", fatal=None, classname="mod:Suite",
+def load_tool(script):
+    """Use the script's own modules, including when CI supplies an unpacked tools ZIP."""
+    with patch.object(sys, "path", [str(script.parent), *sys.path]):
+        return runpy.run_path(str(script))
+
+
+verify = load_tool(VERIFIER)["verify"]
+
+
+class ReportFixture(unittest.TestCase):
+    def reports(self, state="passed", required=True, code=0, name="run[row.2]", fatal=None, classname="mod:Suite",
                  test_id="mod:Suite.run[row.2]", selectors=None, mode=None,
-                 requested_mode=None, junit_mode=None, unresolved=False):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        directory = Path(tmp.name).resolve()
+                 junit_mode=None, unresolved=False, directory=None):
+        if directory is None:
+            tmp = tempfile.TemporaryDirectory()
+            self.addCleanup(tmp.cleanup)
+            directory = Path(tmp.name).resolve()
         junit = directory / "TEST-horizonqa.xml"
         status = directory / "horizonqa-result.json"
         case = dict(id=test_id, classname=classname, name=name, status=state, required=required,
@@ -62,7 +72,14 @@ class EvidenceTest(unittest.TestCase):
             launchId="abc", status=["passed", "failed", "error"][code], exitCode=code,
             configuration=configuration, reports=dict(junit=str(junit), status=str(status)))),
             encoding="utf-8")
-        return verifier.verify(directory, selectors, launch_id="abc", selection_mode=requested_mode)["exitCode"]
+        return directory, selectors
+
+
+class EvidenceTest(ReportFixture):
+    def evidence(self, state="passed", requested_mode=None, requested_tests=None, **kwargs):
+        directory, selectors = self.reports(state=state, **kwargs)
+        requested = selectors if requested_tests is None else requested_tests
+        return verify(directory, requested, launch_id="abc", selection_mode=requested_mode)["exitCode"]
 
     def test_selection_mode_must_agree_with_request_and_both_reports(self):
         self.assertEqual(self.evidence(mode="exact", requested_mode="exact"), 0)
@@ -83,6 +100,33 @@ class EvidenceTest(unittest.TestCase):
             self.evidence(**family, selectors=case, mode="exact", requested_mode="exact")
         with self.assertRaises(ValueError):
             self.evidence(**family, mode="exact", requested_mode="exact")
+
+    def test_manual_selection_checks_command_ids_independently_of_startup_selectors(self):
+        case = "mod:Suite.run[row.2]"
+        manual = dict(mode="manual", requested_mode="manual", selectors="")
+        self.assertEqual(self.evidence(**manual, requested_tests=case), 0)
+        self.assertEqual(self.evidence(**manual, requested_tests=case, state="failed", code=1), 1)
+        self.assertEqual(self.evidence(mode="manual", requested_mode="manual", selectors="mod:Other",
+                                       requested_tests=case), 0)
+        for requested in ("", "mod:Suite.run", "mod:Suite.run[row.1]", case + "," + case, case + ",mod:Other.test"):
+            with self.subTest(requested=requested), self.assertRaises(ValueError):
+                self.evidence(**manual, requested_tests=requested)
+        with self.assertRaises(ValueError):
+            self.evidence(**manual, requested_tests=case, junit_mode="exact")
+        with self.assertRaises(ValueError):
+            self.evidence(mode="manual", requested_mode="exact", requested_tests=case)
+
+    def test_manual_repeat_rejects_either_stale_file_even_with_the_same_id_and_launch(self):
+        directory, case = self.reports(mode="manual")
+        command = [sys.executable, VERIFIER, directory, "--selection-mode", "manual",
+                   "--tests", case, "--launch-id", "abc", "--earliest", "100"]
+        for name in ("TEST-horizonqa.xml", "horizonqa-result.json"):
+            with self.subTest(name=name):
+                os.utime(directory / name, (90, 90))
+                result = subprocess.run(command, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("Stale report", result.stderr)
+                os.utime(directory / name, (110, 110))
 
     def test_consistent_verdicts(self):
         for state in ("failed", "timedOut"):

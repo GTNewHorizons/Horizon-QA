@@ -9,7 +9,7 @@ plugins {
 
 val hqaTools = tasks.register<Zip>("hqaTools") {
     group = "build"
-    description = "Package the portable client/server supervisor, report verifier and offline structure checker"
+    description = "Package the hqa CLI, client/server supervisor, report verifier and offline structure checker"
     archiveBaseName.set("horizonqa")
     archiveVersion.set(project.version.toString())
     archiveClassifier.set("tools")
@@ -21,7 +21,8 @@ val hqaTools = tasks.register<Zip>("hqaTools") {
         into("scripts")
     }
     from("tools") {
-        include("verify-client-reports.py", "README.md", "__init__.py", "hqa_fixture/*.py")
+        include("hqa", "verify-client-reports.py", "README.md", "__init__.py", "hqa_fixture/*.py", "hqa_cli/*.py")
+        filesMatching("hqa") { permissions { unix("rwxr-xr-x") } }
         into("tools")
     }
     from("LICENSE")

@@ -32,7 +32,21 @@ if (launchReport) {
 }
 
 class HorizonQaRuntime {
-    static void check(Collection<File> entries, File expected = null) {
+    static boolean supportsIsolation(Task task) {
+        task.hasProperty('cmdlineJvmArgs') && task.hasProperty('assetsDirectory')
+    }
+
+    static String role(Task task) {
+        if (!supportsIsolation(task) || !task.hasProperty('side') ||
+                task.name in ['runVanillaServer', 'runVanillaClient']) return null
+        switch (task.side.name()) {
+            case 'CLIENT': return 'client'
+            case 'DEDICATED_SERVER': return 'server'
+            default: return null
+        }
+    }
+
+    static void check(Collection<File> entries, File expected = null, List<String> arguments = []) {
         def urls = entries.collect { it.toURI().toURL() } as URL[]
         // Inspect resources without loading the consumer's classes into Gradle
         new URLClassLoader(urls, (ClassLoader) null).withCloseable { loader ->
@@ -43,10 +57,62 @@ class HorizonQaRuntime {
                 throw new GradleException("The selected task did not use --horizon-qa-jar ${expected}: ${reporters}")
             def schemas = Collections.list(loader.getResources('META-INF/horizonqa/status-schema'))
             def reporter = reporters.first()
+            // Older schema-5 builds silently interpret exact IDs as prefixes. Exact and preview shipped together.
+            if (arguments.contains('-Dhorizonqa.selectionMode=exact') &&
+                    !loader.getResource('com/gtnewhorizons/horizonqa/report/SelectionPreviewReporter.class'))
+                throw new GradleException('This Horizon-QA runtime cannot select exact IDs. Use a matching --horizon-qa-jar or --runtime-mod.')
+            if (arguments.contains('-Dhorizonqa.preview=true') &&
+                    loader.getResourceAsStream('META-INF/horizonqa/catalog-schema')?.getText('UTF-8')?.trim() != '1')
+                throw new GradleException('This Horizon-QA runtime cannot identify supervised previews. Use a matching --horizon-qa-jar or --runtime-mod.')
             if (schemas.size() != 1 || (reporter.protocol == 'jar' && schemas.first() != new URL(reporter, '/META-INF/horizonqa/status-schema')) ||
                     loader.getResourceAsStream('META-INF/horizonqa/status-schema').getText('UTF-8').trim() != '5')
                 throw new GradleException("Missing or incompatible Horizon-QA report schema in ${reporter}. " +
                     'These tools require schema 5. Use the matching --horizon-qa-jar for development or --runtime-mod for production.')
+        }
+    }
+}
+
+// Query the consumer's configured tasks without resolving game classpaths or provisioning every JDK.
+if (launchProperties.horizonQaDoctorFile && gradle.parent == null) {
+    gradle.rootProject { root ->
+        root.tasks.register('hqaDoctor') {
+            doLast {
+                def tasksByRole = [server: [], client: []]
+                def explicitTasks = []
+                def gameJvms = [:]
+                def versions = [] as Set
+                root.allprojects.each { project ->
+                    project.tasks.withType(JavaExec).each { task ->
+                        String role = HorizonQaRuntime.role(task)
+                        if (role) {
+                            tasksByRole[role].add(task.path)
+                        } else {
+                            // A pack task can support isolation without declaring its side. Never auto-select it.
+                            if (task.hasProperty('side') || !HorizonQaRuntime.supportsIsolation(task)) return
+                            explicitTasks.add(task.path)
+                        }
+                        def jvm = [minHeap: task.minHeapSize, maxHeap: task.maxHeapSize]
+                        try {
+                            jvm.java = task.javaLauncher.get().metadata.languageVersion.asInt()
+                        } catch (GradleException missing) {
+                            jvm.error = "No local game JDK for ${task.path}. Check ./gradlew javaToolchains or enable toolchain downloads."
+                        }
+                        gameJvms[task.path] = jvm
+                    }
+                    if (project.file('src/main/resources/META-INF/horizonqa/status-schema').isFile())
+                        versions.add(project.version.toString())
+                    project.configurations.each { configuration ->
+                        configuration.dependencies.each { dependency ->
+                            if (dependency.group == 'com.github.GTNewHorizons' && dependency.name == 'Horizon-QA')
+                                versions.add(dependency.version ?: 'unversioned')
+                        }
+                    }
+                }
+                def defaults = [server: root.findProperty('horizonQaServerTask'), client: root.findProperty('horizonQaClientTask')]
+                def info = [java: System.getProperty('java.version'), gradle: root.gradle.gradleVersion,
+                    horizonQa: versions, tasks: tasksByRole, explicitTasks: explicitTasks, gameJvms: gameJvms, defaults: defaults]
+                new File(launchProperties.horizonQaDoctorFile).setText(groovy.json.JsonOutput.toJson(info), 'UTF-8')
+            }
         }
     }
 }
@@ -71,11 +137,14 @@ gradle.projectsEvaluated {
     }
     def taskPath = requestedTask.startsWith(':') ? requestedTask : ':' + requestedTask
     def clientTask = gradle.rootProject.tasks.getByPath(taskPath)
-    if (!clientTask.hasProperty('cmdlineJvmArgs') || !clientTask.hasProperty('assetsDirectory')) {
-        throw new GradleException('Client isolation requires an RFG RunMinecraftTask: ' + taskPath)
+    // Explicit pack preparation tasks can expose the isolation properties without RFG's side enum.
+    if (!HorizonQaRuntime.supportsIsolation(clientTask) ||
+            (clientTask.hasProperty('side') && HorizonQaRuntime.role(clientTask) != role.toLowerCase(Locale.ROOT))) {
+        throw new GradleException("Expected an RFG ${role} task, got ${taskPath}. Use hqa doctor to list compatible tasks.")
     }
     def gameDirectory = new File(reportPath, 'game').canonicalFile
     clientTask.workingDir = gameDirectory
+    if (properties.horizonQaGameHeap) clientTask.maxHeapSize = properties.horizonQaGameHeap
     def runtimeMods = clientTask.hasProperty('runtimeMods') ? clientTask.property('runtimeMods') : null
     def modsFile = properties['horizonQaRuntimeModsFile']
     def requestedMods = []
@@ -107,8 +176,9 @@ gradle.projectsEvaluated {
         java.nio.file.Files.createDirectories(snapshotRoot.parentFile.toPath())
         java.nio.file.Files.createDirectory(snapshotRoot.toPath())
         def originalClasspath = task.classpath.files.toList()
-        if (runtimeMods != null) HorizonQaRuntime.check(runtimeMods.files)
-        else HorizonQaRuntime.check(originalClasspath, developmentJar)
+        def arguments = task.cmdlineJvmArgs.getOrElse([])
+        if (runtimeMods != null) HorizonQaRuntime.check(runtimeMods.files, null, arguments)
+        else HorizonQaRuntime.check(originalClasspath, developmentJar, arguments)
         def isolatedClasspath = []
         int copiedEntries = 0
         originalClasspath.eachWithIndex { source, index ->

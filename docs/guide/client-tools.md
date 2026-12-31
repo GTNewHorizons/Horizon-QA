@@ -5,7 +5,7 @@ description: Launch isolated servers, integrated clients and multiplayer tests, 
 
 # Portable test tools
 
-The `tools` ZIP contains the Gradle supervisor and Python report verifier. The supervisor creates an isolated game directory, limits launch time and checks both process exits and reports.
+The `tools` ZIP contains the `hqa` command, Gradle supervisor and Python report verifier. The supervisor creates an isolated game directory, limits launch time and checks both process exits and reports.
 
 | What you need | Task | Consumer task options |
 |---|---|---|
@@ -18,6 +18,56 @@ The `tools` ZIP contains the Gradle supervisor and Python report verifier. The s
 Download a pinned Maven artifact `com.github.GTNewHorizons:Horizon-QA:<version>:tools@zip` and unpack it.
 No Horizon-QA source checkout is needed.
 The consumer still supplies its Gradle wrapper, RFG runtime task, Horizon-QA dependency and test classes.
+
+## Use the hqa command
+
+Use the CLI and runtime from the same build. Run `python3 /path/to/unpacked/tools/hqa` from the consumer root, or put the unpacked `tools` directory on your PATH. On Windows use `python path\to\tools\hqa`. You need Python 3.9+, a JDK 17+ supported by the project wrapper and the game's own toolchain.
+
+In the HQA checkout, try these commands before starting Minecraft.
+
+```bash
+python3 tools/hqa doctor
+python3 tools/hqa run horizonqaexamples:StructureTests.singleStonePresent --exact --dry-run
+```
+
+`doctor` lists Python, Gradle, its JVM, declared HQA versions and the available RFG tasks. The `gameJvms` entries show each task's local Java toolchain and configured heap sizes. The probe disables automatic game JDK downloads. Run `./gradlew javaToolchains` to investigate a missing JDK.
+
+A dry run checks task choices and shows the request and proposed report directory without creating a run. Both commands configure the consumer build. The launcher checks the actual reporter, report schema and support for the requested selection before Minecraft starts. An older HQA can interpret an exact ID as a prefix even with status schema 5. Use [matching JARs](#override-dependencies-for-a-run) if the check fails.
+
+If several tasks fit, choose one with `--server-task :runServer` or `--client-task :runClient`. A project can set `horizonQaServerTask` and `horizonQaClientTask` in its root `gradle.properties`. HQA itself uses `:examples:runServer` and `:examples:runClient`. Supplying the tasks explicitly skips the separate discovery build on a real launch.
+
+Some pack tasks support isolation without declaring a client or server side. `doctor` lists them separately under `explicitTasks`. Choose their role explicitly with a task option, including `--prepare-client-task` for [shared client preparation](#prepare-a-shared-client-launch).
+
+The following example starts Minecraft once. Pass `--accept-eula` only if you accept the [Minecraft EULA](https://www.minecraft.net/eula). Expect a passed structure check and a deliberate optional failure for `simpleFail`, with exit code 0. Substitute the printed run ID for `RUN_ID`.
+
+```bash
+python3 tools/hqa run horizonqaexamples:StructureTests.singleStonePresent horizonqaexamples:BasicTests.simpleFail \
+    --exact --server-task :examples:runServer --accept-eula --workers 2
+python3 tools/hqa list
+python3 tools/hqa describe horizonqaexamples:StructureTests.singleStonePresent
+python3 tools/hqa result RUN_ID --json
+python3 tools/hqa rerun --failed RUN_ID --dry-run
+```
+
+- `run` starts a fresh game under `build/horizonqa/<run-id>/`. Provide selectors or `--all`. Prefix matching is the default. Use `--exact` with complete IDs, quoting parameter rows. Group compatible IDs to share startup. The entire examples suite includes deliberate infrastructure errors.
+- `list` and `describe <id>` read the latest matching saved catalog without Gradle. A supervised execution saves all discovered cases, even when you ran only one. Choose the same runtime, task and JAR overrides, or use `--from RUN_ID` alone for a specific saved execution or preview. Saved catalogs are provisional and never decide which tests run.
+- For the first catalog or after changing tests or mods, run `python3 tools/hqa list --refresh --accept-eula` for a dedicated server, or `python3 tools/hqa list --refresh --runtime client` for an integrated client. A [live preview](../reference/jvm-flags.md#horizonqapreview) starts Minecraft without running test bodies. Previews have a separate retention limit under `build/horizonqa/catalogs/`.
+- `result` checks the saved launch and reports again without Gradle. Use the run ID or a report directory from this project. Keep the run in its original location with its [retention metadata](#storage-and-retention).
+- `rerun --failed` selects only failed and timed-out IDs, including optional failures. It keeps the runtime, tasks, players, client preparation and JAR paths. Remove `--dry-run` and supply EULA acceptance again for a server. A clean run launches nothing. A missing ID rejects the entire exact selection. Incomplete evidence or custom Gradle arguments that cannot be replayed safely prevent automatic retries.
+
+For a client, use `--runtime client --client-task :examples:runClient`. For multiplayer, pass `--runtime multiplayer`, the server task, a client or [preparation task](#prepare-a-shared-client-launch) and optionally `--players Alice,Bob`. Discover multiplayer cases on the server. For advanced launcher options use the Gradle tasks below.
+
+### Limit resource use
+
+Use `--workers 2` to limit workers in each Gradle build and `--offline` once all Gradle dependencies are cached. These CLI options apply to the supervisor and each target build.
+
+For small example selections, try `--game-heap 2g` to limit the Java heap of **each** game process. The CLI and the three Gradle launchers accept a positive size ending in `m` or `g`. A retry preserves this setting. By default the RFG task controls heap size. Leave room for its initial heap, native memory, graphics and Gradle. A two-player run starts three game JVMs. A smaller heap can increase garbage collection or exhaust memory in a larger modpack. See [local checks](../contributing/index.md#keep-local-checks-small) for ways to avoid game launches.
+
+### Machine-readable output
+
+Add `--json` to any command for one JSON object on stdout. Gradle logs go to stderr. CLI schema 1 always includes `schemaVersion` and `exitCode`. The CLI's `runId` is the supervisor's `launchId`. Results include `reportDir`, `runtime` and, when available, `selectedIds`, `tests`, `issues`, `firstFailure` and `artifacts`. A dry run describes the requested selection in `request`. Only the game confirms which IDs exist.
+
+The [exit codes](../reference/reports.md#exit-codes) are 0 for success, 1 for required failures and 2 for setup, launch or evidence errors. Check each test's status and required flag even on exit 0. A failed client shutdown overrides a passing server verdict.
 
 ## Launch from a consumer project
 
@@ -53,7 +103,7 @@ The task creates a fresh report directory, starts the selected client task at 12
 
 ### Select tests
 
-All three launchers use prefix matching by default. To run only a complete ID or parameter row, pass
+All three launchers use prefix matching by default. Choose either `--tests` or `--all-tests`. The server and integrated client tasks also accept `--all-tests --preview` for discovery. To run only a complete ID or parameter row, pass
 `--selection-mode exact` (or `-PhorizonQaSelectionMode=exact`) with `--tests`. For example,
 `--selection-mode exact --tests 'mymod:ScreenTests.openAndReturn[small]'` selects one row.
 The launcher passes the same selection mode to the runtime and the report verifier.
@@ -209,7 +259,8 @@ python3 /path/to/unpacked/tools/verify-client-reports.py /path/to/reports \
 
 For a supervised run, pass `--launch-id <id>` from `launch-result.json` to require both reports to identify that run. Their recorded exit codes must also agree.
 
-Omit `--tests` only when verifying a run selected independently, such as a manual command.
+For a [manual reported batch](../getting-started/enable-and-run.md#start-reported-batches-manually), pass `--selection-mode manual` and the expected full case IDs with `--tests`. The verifier checks those IDs independently of the server's startup selectors. For `--earliest`, use the Unix timestamp in seconds just before each command.
+
 For an exact run, supply `--selection-mode exact` and the original `--tests` value to the verifier.
 Both reports must confirm the mode. Older schema-5 reports that omit it in both files use prefix matching.
 Exact runs require distinct IDs, reject unexpected cases and unresolved groups, and must account for
@@ -235,5 +286,5 @@ Report verification alone does not prove a clean process exit.
 ```
 
 The reproducible archive is written under `build/libs/` and is published with classifier `tools` and extension `zip`.
-It contains the supervisor Gradle build, isolation script, Python verifier, usage notes and license.
+It contains the CLI, supervisor Gradle build, task discovery and isolation scripts, Python verifier, usage notes and license.
 It does not package Minecraft, mods, dependency caches or a second process supervisor.

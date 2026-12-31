@@ -20,8 +20,12 @@ import java.util.concurrent.TimeUnit
 
 // A separate build keeps supervision independent of the target build's task and cache locks
 abstract class RunTests extends DefaultTask {
-    @Input @Option(option = 'tests', description = 'Required Horizon QA test selector')
+    @Optional @Input @Option(option = 'tests', description = 'Horizon QA test selector')
     abstract Property<String> getTests()
+    @Input @Option(option = 'all-tests', description = 'Explicitly select the entire runtime catalog')
+    abstract Property<Boolean> getAllTests()
+    @Input @Option(option = 'preview', description = 'Discover cases without executing them')
+    abstract Property<Boolean> getPreview()
     @Input @Option(option = 'selection-mode', description = 'Match test selectors by prefix (default) or exact ID')
     abstract Property<String> getSelectionMode()
     @Internal @Option(option = 'project-root', description = 'Target project directory')
@@ -32,6 +36,7 @@ abstract class RunTests extends DefaultTask {
     abstract Property<Boolean> getAcceptEula()
     @Internal @Option(option = 'report-dir', description = 'New directory for this run')
     abstract Property<String> getReportDir()
+    @Optional @Input abstract Property<String> getLaunchId()
     @Optional @Input @Option(option = 'retained-runs', description = 'Completed runs to retain per report parent, default 5')
     abstract Property<String> getRetainedRuns()
     @Optional @Input @Option(option = 'keep-runtime-files', description = 'Retain the full game directory and classpath to inspect a failure. Tests keep files with helper.artifact(...)')
@@ -42,6 +47,8 @@ abstract class RunTests extends DefaultTask {
     abstract Property<String> getShutdownSeconds()
     @Optional @Input @Option(option = 'horizon-qa-jar', description = 'Horizon QA development JAR override')
     abstract Property<String> getHorizonQaJar()
+    @Optional @Input @Option(option = 'game-heap', description = 'Maximum heap for each game JVM, e.g. 2g')
+    abstract Property<String> getGameHeap()
     @Input @Option(option = 'runtime-mod', description = 'Additional production mod JAR for a pack runtime, repeatable')
     abstract ListProperty<String> getRuntimeMods()
     @Input @Option(option = 'gradle-argument', description = 'Additional target Gradle argument, repeatable')
@@ -58,11 +65,17 @@ abstract class RunTests extends DefaultTask {
 
     @TaskAction
     void launch() {
-        if (!tests.get().trim()) throw new GradleException('A nonempty --tests selector is required')
+        String selectors = tests.getOrElse('')
+        if (allTests.get() ? tests.isPresent() || selectionMode.get() != 'prefix' : !selectors.trim())
+            throw new GradleException('Choose nonempty --tests or --all-tests without exact selection')
         if (!(selectionMode.get() in ['prefix', 'exact'])) throw new GradleException('Expected --selection-mode prefix or exact')
+        if (gameHeap.isPresent() && !(gameHeap.get() ==~ /[1-9]\d*[mMgG]/))
+            throw new GradleException('Expected --game-heap in megabytes or gigabytes, e.g. 2g')
         if (!client.get() && !acceptEula.get())
             throw new GradleException('Server tests require --accept-eula after accepting https://www.minecraft.net/eula')
         List<String> players = participants()
+        if (preview.get() && (players || !allTests.get()))
+            throw new GradleException('Discovery requires --all-tests on the server or integrated client task')
         String preparationTask = participantPreparationTask()
         long timeout = positiveSeconds(timeoutSeconds.get())
         long grace = positiveSeconds(shutdownSeconds.get())
@@ -76,14 +89,23 @@ abstract class RunTests extends DefaultTask {
         String keepDefault = storageDefaults.getProperty('horizonQaKeepRuntimeFiles', 'false')
         if (!(keepDefault in ['true', 'false'])) throw new GradleException('horizonQaKeepRuntimeFiles must be true or false')
         boolean preserveGame = keepRuntimeFiles.getOrElse(Boolean.parseBoolean(keepDefault))
-        String id = UUID.randomUUID().toString()
-        File report = new File(reportDir.getOrElse(new File(root, 'build/horizonqa/' + id).path)).canonicalFile
+        String id = (launchId.isPresent() ? UUID.fromString(launchId.get()) : UUID.randomUUID()).toString()
+        File parent = new File(root, preview.get() ? 'build/horizonqa/catalogs' : 'build/horizonqa')
+        File report = new File(reportDir.getOrElse(new File(parent, id).path)).canonicalFile
         Files.createDirectories(report.parentFile.toPath())
         Files.createDirectory(report.toPath())
         File log = new File(report, 'launch.log')
         File status = new File(report, 'horizonqa-result.json')
         File preparedReport = preparationTask == null ? null : new File(report, 'prepared-client')
         Map summary = [exitCode: 2, timedOut: false, forcedTermination: false,
+            startedAt: startedAt, preview: preview.get(), tests: selectors, selectionMode: selectionMode.get(),
+            runtime: players ? 'multiplayer' : (client.get() ? 'client' : 'server'),
+            serverTask: client.get() ? null : runtimeTask.get(),
+            clientTask: client.get() ? runtimeTask.get() : (preparationTask == null ? participantTask() : null),
+            prepareClientTask: preparationTask,
+            players: players, horizonQaJar: horizonQaJar.orNull, runtimeMods: runtimeMods.get(), gameHeap: gameHeap.orNull,
+            // Do not store or automatically replay arbitrary Gradle arguments (including credentials and init scripts).
+            customArguments: gradleArguments.get().any { it != '--offline' && !(it ==~ /--max-workers=\d+/) },
             reportDir: report.path, gameDir: new File(report, 'game').path, launchId: id,
             statusFile: status.path, launchLog: log.path]
         Map<Long, ProcessHandle> owned = [:]
@@ -115,7 +137,8 @@ abstract class RunTests extends DefaultTask {
                 '--mcJvmArgs=-Dhorizonqa.world': client.get() ? 'normal' : 'void',
                 '--mcJvmArgs=-Dhorizonqa.autoRun': 'true',
                 '--mcJvmArgs=-Dhorizonqa.stopServer': 'true',
-                '--mcJvmArgs=-Dhorizonqa.tests': tests.get(),
+                '--mcJvmArgs=-Dhorizonqa.tests': selectors,
+                '--mcJvmArgs=-Dhorizonqa.preview': preview.get().toString(),
                 '--mcJvmArgs=-Dhorizonqa.selectionMode': selectionMode.get(),
                 '--mcJvmArgs=-Dhorizonqa.reportDir': report.path,
                 '--mcJvmArgs=-Dhorizonqa.reportFile': new File(report, 'TEST-horizonqa.xml').path,
@@ -127,6 +150,7 @@ abstract class RunTests extends DefaultTask {
             if (client.get() || !players.isEmpty()) managedArguments['--mcJvmArgs=-Dhorizonqa.turbo'] = '1'
             if (!client.get()) managedArguments['-PhorizonQaAcceptEula'] = 'true'
             if (horizonQaJar.isPresent()) managedArguments['-PhorizonQaJar'] = horizonQaJar.get()
+            if (gameHeap.isPresent()) managedArguments['-PhorizonQaGameHeap'] = gameHeap.get()
             File runtimeModsFile = new File(report, 'runtime-mods.json')
             runtimeModsFile.setText(JsonOutput.toJson(runtimeMods.get()), 'UTF-8')
             managedArguments['-PhorizonQaRuntimeModsFile'] = runtimeModsFile.path
@@ -230,24 +254,26 @@ abstract class RunTests extends DefaultTask {
                 terminate(owned, summary, 'shutdown')
             }
             if (!summary.timedOut && !summary.forcedTermination && summary.clientFailure == null) {
-                Process verification = new ProcessBuilder(pythonExecutable.get(), verificationScript.get(),
-                    report.path, '--tests', tests.get(), '--selection-mode', selectionMode.get(),
-                    '--launch-id', id, '--earliest', Double.toString(startedAt))
-                    .redirectErrorStream(true).redirectOutput(new File(report, 'verification.log')).start()
-                owned.put(verification.pid(), verification.toHandle())
-                if (!verification.waitFor(30, TimeUnit.SECONDS)) {
-                    throw new GradleException('Report verification exceeded 30 seconds: ' + report)
-                }
-                int verifiedExit = verification.exitValue()
-                if (verifiedExit in [0, 1, 2]) {
-                    summary.processExitCode = worker.exitValue()
-                    int expectedWorkerExit = verifiedExit == 0 ? 0 : 1
+                summary.processExitCode = worker.exitValue()
+                if (!clients.isEmpty()) {
+                    summary.clientExitCodes = clients.collectEntries { name, process -> [(name): process.exitValue()] }
                     def failedClient = clients.find { name, process -> process.exitValue() != 0 }
                     if (failedClient != null) {
                         summary.clientFailure = failedClient.key + ' exited with code ' + failedClient.value.exitValue()
                     }
-                    summary.exitCode = summary.processExitCode == expectedWorkerExit && clients.size() == players.size()
-                        && failedClient == null ? verifiedExit : 2
+                }
+                Process verification = new ProcessBuilder(pythonExecutable.get(), verificationScript.get(),
+                    report.path, '--supervised')
+                    .redirectError(new File(report, 'verification.log')).start()
+                owned.put(verification.pid(), verification.toHandle())
+                verification.outputStream.withWriter('UTF-8') { it.write(JsonOutput.toJson(summary)) }
+                if (!verification.waitFor(30, TimeUnit.SECONDS)) {
+                    throw new GradleException('Report verification exceeded 30 seconds: ' + report)
+                }
+                int verifiedExit = verification.exitValue()
+                // A failed Python import can also exit 1. Require confirmation from the verifier for this launch.
+                if (verifiedExit in [0, 1] && verification.inputStream.getText('UTF-8').trim() == "${id}:${verifiedExit}") {
+                    summary.exitCode = verifiedExit
                 }
             }
         } catch (Exception failure) {
@@ -274,7 +300,7 @@ abstract class RunTests extends DefaultTask {
                         if (preparationLock != null) preparationLock.release()
                         if (preparationChannel != null) preparationChannel.close()
                     } finally {
-                        if (!clients.isEmpty()) {
+                        if (!clients.isEmpty() && summary.clientExitCodes == null) {
                             summary.clientExitCodes = clients.collectEntries { name, process ->
                                 [(name): process.isAlive() ? null : process.exitValue()]
                             }
@@ -727,6 +753,9 @@ tasks.withType(RunTests).configureEach {
     group = 'verification'
     description = 'Run an isolated Minecraft test runtime with a bounded process lifetime'
     tests.convention(providers.gradleProperty('horizonQaTests'))
+    launchId.convention(providers.gradleProperty('horizonQaLaunchId'))
+    allTests.convention(false)
+    preview.convention(false)
     selectionMode.convention(providers.gradleProperty('horizonQaSelectionMode').orElse('prefix'))
     projectRoot.convention(providers.gradleProperty('horizonQaProjectRoot').orElse(layout.projectDirectory.dir('../..').asFile.absolutePath))
     acceptEula.convention(false)

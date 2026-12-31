@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Check a mod project, discover Horizon-QA tests and run them in isolation."""
+import argparse
+import json
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from hqa_cli import project, runs
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise ValueError(f"{message}. See {self.prog} --help")
+
+
+def parse(argv):
+    parser = Parser(prog="hqa", description=__doc__, allow_abbrev=False)
+    output = dict(action="store_true", help="emit one JSON object and send logs to stderr")
+    parser.add_argument("--json", **output)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name, description in (
+        ("doctor", "check prerequisites and list RFG tasks"),
+        ("list", "show the saved catalog or refresh it in Minecraft"),
+        ("describe", "show metadata for one complete test ID"),
+        ("run", "run selectors or explicitly select all tests"),
+        ("result", "verify a retained launch without starting Gradle"),
+        ("rerun", "retry failed and timed-out cases using their original runtime"),
+    ):
+        cmd = commands.add_parser(name, help=description, description=description, allow_abbrev=False)
+        cmd.add_argument("--json", default=argparse.SUPPRESS, **output)
+        if name == "result":
+            cmd.add_argument("run", help="run ID or report directory")
+            continue
+        cmd.add_argument("--offline", action="store_true", help="use cached Gradle dependencies only")
+        cmd.add_argument("--workers", type=int, help="limit workers per Gradle build")
+        if name != "doctor":
+            cmd.add_argument("--accept-eula", action="store_true", help="accept https://www.minecraft.net/eula")
+        if name in ("run", "rerun"):
+            cmd.add_argument("--dry-run", action="store_true", help="show the launch request without starting Minecraft")
+        if name == "rerun":
+            cmd.add_argument("--failed", required=True, metavar="RUN", help="run ID or report directory")
+            continue
+        cmd.add_argument("--server-task", help="absolute Gradle path, e.g. :runServer")
+        client = cmd.add_mutually_exclusive_group()
+        client.add_argument("--client-task", help="absolute Gradle path, e.g. :runClient")
+        if name == "doctor":
+            continue
+        cmd.add_argument("--runtime", choices=list(project.TASKS) if name == "run" else ["server", "client"],
+                         help="defaults to server")
+        cmd.add_argument("--horizon-qa-jar", type=Path, help="replace a direct HQA development dependency")
+        cmd.add_argument("--game-heap", help="maximum heap per game JVM (e.g. 2g), defaults to the RFG task setting")
+        cmd.add_argument("--runtime-mod", type=Path, action="append", default=[], help="add a pack mod JAR (repeatable)")
+        if name == "run":
+            cmd.add_argument("selectors", nargs="*", help="one or more selectors, separated by spaces or commas")
+            cmd.add_argument("--all", action="store_true", help="select the entire runtime suite")
+            cmd.add_argument("--exact", action="store_true", help="require complete, distinct test IDs")
+            cmd.add_argument("--players", help="multiplayer usernames (default Alice,Bob)")
+            client.add_argument("--prepare-client-task", help="multiplayer task that prepares a shared client")
+        else:
+            source = cmd.add_mutually_exclusive_group()
+            source.add_argument("--from", dest="catalog", metavar="RUN", help="read one catalog offline")
+            source.add_argument("--refresh", action="store_true", help="start Minecraft to refresh discovery")
+            if name == "describe":
+                cmd.add_argument("id")
+    return parser.parse_args(argv)
+
+
+def execute(args):
+    if args.command == "doctor":
+        return dict(project.doctor(args), exitCode=0)
+    if args.command == "result":
+        return runs.read_run(runs.resolve(args.run))[1]
+    if args.command == "rerun":
+        return runs.retry(args)
+    if args.command == "run":
+        selectors = project.selection(args.selectors, args.all, args.exact)
+        request = project.runtime(args)
+        request.update(tests=selectors, selectionMode="exact" if args.exact else "prefix", preview=False)
+        return runs.start(args, request)
+    return runs.lookup(args)
+
+
+def display(result):
+    if "tasks" in result:
+        print(f"Python {result['python']}  Gradle {result['gradle']} (Java {result['java']})"
+              f"  HQA {', '.join(result['horizonQa']) or 'unknown'}")
+        for role, choices in [*result["tasks"].items(), (None, result["explicitTasks"])]:
+            if role:
+                print(f"--{role}-task", "default", result["defaults"][role] or "unset")
+            elif choices:
+                print("Pack tasks without a declared side (choose explicitly)")
+            for task in choices:
+                jvm = result["gameJvms"][task]
+                low, high = jvm.get("minHeap") or "default", jvm.get("maxHeap") or "default"
+                print(" ", task, jvm.get("error") or f"Java {jvm['java']}  initial heap {low}  max heap {high}")
+    if result.get("dryRun"):
+        request = result["request"]
+        print("Dry run", request["runtime"])
+        for key in ("serverTask", "clientTask", "prepareClientTask", "players", "gameHeap", "horizonQaJar", "runtimeMods"):
+            value = request[key]
+            if value:
+                print(key, ", ".join(value) if isinstance(value, list) else value)
+        print("Selection", request["selectionMode"], request["tests"] or "(all)")
+    if "reportDir" in result:
+        print("Reports", result["reportDir"])
+    if "runId" in result:
+        print("Run", result["runId"])
+    if result.get("provisional"):
+        print("Saved catalog (provisional). Use --refresh after changes.")
+    for case in result.get("tests", []) + result.get("unavailable", []):
+        print(" ".join(filter(None, (case.get("status", case.get("availability")), case["id"],
+                                     "" if case["required"] else "(optional)",
+                                     case.get("skipReason", case.get("reason"))))))
+        if result["command"] == "describe":
+            for key in ("holder", "template", "timeoutTicks", "requiredMods", "clientOnly", "unresolvedCaseFamily"):
+                if key in case:
+                    print(" ", key, case[key])
+    for issue in result.get("discoveryIssues", []):
+        print(issue["kind"], issue["message"])
+    if "firstFailure" in result:
+        failure = result["firstFailure"]
+        print("First failure", failure["id"], failure["message"])
+    for key in ("message", "error"):
+        if key in result:
+            print(result[key])
+    for path in result.get("artifacts", []):
+        print(path)
+    print("Exit", result["exitCode"])
+
+
+def main(argv):
+    output = dict(schemaVersion=1, exitCode=2)
+    as_json = "--json" in argv
+    try:
+        args = parse(argv)
+        as_json = args.json
+        output["command"] = args.command
+        if sys.version_info < (3, 9):
+            raise ValueError("Use Python 3.9 or newer")
+        output.update(execute(args))
+    except (ValueError, KeyError, TypeError, OSError, ET.ParseError, KeyboardInterrupt) as error:
+        output["error"] = str(error) or "Cancelled"
+    if as_json:
+        print(json.dumps(output))
+    else:
+        display(output)
+    return output["exitCode"]
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
