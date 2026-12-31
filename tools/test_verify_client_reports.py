@@ -1,26 +1,35 @@
 """Paired reports with matching XML and JSON, including internally contradictory verdicts."""
-import importlib.util
 import json
 import os
 from pathlib import Path
+import runpy
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 
-path = os.environ.get("HQA_VERIFIER", Path(__file__).with_name("verify-client-reports.py"))
-spec = importlib.util.spec_from_file_location("verifier", path)
-verifier = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(verifier)
+VERIFIER = Path(os.environ.get("HQA_VERIFIER", Path(__file__).with_name("verify-client-reports.py"))).resolve()
 
 
-class EvidenceTest(unittest.TestCase):
-    def evidence(self, state="passed", required=True, code=0, name="run[row.2]", fatal=None, classname="mod:Suite",
+def load_tool(script):
+    """Use the script's own modules, including when CI supplies an unpacked tools ZIP."""
+    with patch.object(sys, "path", [str(script.parent), *sys.path]):
+        return runpy.run_path(str(script))
+
+
+verify = load_tool(VERIFIER)["verify"]
+
+
+class ReportFixture(unittest.TestCase):
+    def reports(self, state="passed", required=True, code=0, name="run[row.2]", fatal=None, classname="mod:Suite",
                  test_id="mod:Suite.run[row.2]", selectors=None, mode=None,
-                 requested_mode=None, junit_mode=None, unresolved=False):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        directory = Path(tmp.name).resolve()
+                 junit_mode=None, unresolved=False, directory=None):
+        if directory is None:
+            tmp = tempfile.TemporaryDirectory()
+            self.addCleanup(tmp.cleanup)
+            directory = Path(tmp.name).resolve()
         junit = directory / "TEST-horizonqa.xml"
         status = directory / "horizonqa-result.json"
         case = dict(id=test_id, classname=classname, name=name, status=state, required=required,
@@ -62,7 +71,13 @@ class EvidenceTest(unittest.TestCase):
             launchId="abc", status=["passed", "failed", "error"][code], exitCode=code,
             configuration=configuration, reports=dict(junit=str(junit), status=str(status)))),
             encoding="utf-8")
-        return verifier.verify(directory, selectors, launch_id="abc", selection_mode=requested_mode)["exitCode"]
+        return directory, selectors
+
+
+class EvidenceTest(ReportFixture):
+    def evidence(self, state="passed", requested_mode=None, **kwargs):
+        directory, selectors = self.reports(state=state, **kwargs)
+        return verify(directory, selectors, launch_id="abc", selection_mode=requested_mode)["exitCode"]
 
     def test_selection_mode_must_agree_with_request_and_both_reports(self):
         self.assertEqual(self.evidence(mode="exact", requested_mode="exact"), 0)

@@ -43,8 +43,8 @@ Choose [one success condition](writing-tests.md#choose-one-success-condition). D
 
 ## 4. Prove the selected case ran
 
-1. If the ID is uncertain, [preview the selection](ci.md#preview-a-selection) on the same runtime. Copy the full `namespace:Holder.method[row]` ID, omitting brackets for a non-parameterized case. A preview executes no test bodies.
-2. Run the [exact selector](ci.md#run-one-exact-test) with a fresh report directory. Direct RFG launches need one `--mcJvmArgs` per property. The [portable launcher](client-tools.md) takes `--selection-mode exact --tests horizonqaexamples:GTNHExampleTests.doesNotFormWithoutCoils` for the furnace example. Interactive commands bypass batch hooks.
+1. If the ID is uncertain, use the [hqa CLI](client-tools.md#use-the-hqa-command) to read the last runtime catalog with `hqa list` or `hqa describe ID --from RUN_ID`. Saved catalogs are provisional. For a new or changed runtime, [preview the selection](ci.md#preview-a-selection) with `hqa list --refresh` and the appropriate launch options. Only refresh starts Minecraft. Copy the full `namespace:Holder.method[row]` ID, omitting brackets for a non-parameterized case.
+2. Run compatible [exact selectors](ci.md#run-one-exact-test) together with `hqa run ID --exact` and the runtime options. Use `hqa result RUN_ID --json` to recheck the outcome offline. Direct RFG launches need one `--mcJvmArgs` per property. The [portable launcher](client-tools.md) takes `--selection-mode exact --tests horizonqaexamples:GTNHExampleTests.doesNotFormWithoutCoils` for the furnace example. Interactive commands bypass batch hooks.
 3. Match the requested IDs to `tests[].id` in `horizonqa-result.json` and `classname` plus `name` in `TEST-horizonqa.xml`. Check each `status` and `required` value. For a supervised run also check `launch-result.json` and `verification.log`.
 4. Report the exact IDs, outcome, relevant observation and evidence paths. Separate skipped or unexecuted cases from passes. A build, preview or screenshot alone cannot establish that the behavior passed.
 

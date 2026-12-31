@@ -33,6 +33,7 @@ import com.gtnewhorizons.horizonqa.internal.GameTestCatalog;
 import com.gtnewhorizons.horizonqa.internal.GameTestRegistry;
 import com.gtnewhorizons.horizonqa.report.IssueResult;
 import com.gtnewhorizons.horizonqa.report.RunResult;
+import com.gtnewhorizons.horizonqa.report.SelectionPreviewReporter;
 
 import cpw.mods.fml.common.discovery.ASMDataTable;
 
@@ -44,6 +45,33 @@ public class SelectionPreviewTest {
 
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
+
+    @Test
+    public void savedCatalogContainsAllDiscoveredRowsAndCannotReplaceExecutionReports() throws Exception {
+        File directory = folder.newFolder();
+        File junit = new File(directory, "TEST-horizonqa.xml");
+        File status = new File(directory, "horizonqa-result.json");
+        File snapshot = new File(directory, "horizonqa-catalog.json");
+        GameTestCatalog catalog = catalog();
+        SelectionPreviewReporter.saveCatalog(catalog, false, directory, junit, status);
+        JsonObject saved = GSON
+            .fromJson(new String(Files.readAllBytes(snapshot.toPath()), StandardCharsets.UTF_8), JsonObject.class);
+        JsonObject live = preview(null, false, 0);
+        for (String field : Arrays.asList("selectedIds", "tests", "unavailable", "discoveryIssues")) {
+            assertEquals(field, live.get(field), saved.get(field));
+        }
+        assertTrue(
+            saved.get("provisional")
+                .getAsBoolean());
+        assertFalse(saved.has("exitCode"));
+        assertFalse(junit.exists());
+        assertFalse(status.exists());
+
+        byte[] previous = "execution evidence".getBytes(StandardCharsets.UTF_8);
+        Files.write(snapshot.toPath(), previous);
+        SelectionPreviewReporter.saveCatalog(catalog, false, directory, junit, snapshot);
+        assertArrayEquals(previous, Files.readAllBytes(snapshot.toPath()));
+    }
 
     @Test
     public void listingDoesNotInvokeTestBodiesOrBatchHooksAndKeepsDiscoveryIssues() throws Exception {

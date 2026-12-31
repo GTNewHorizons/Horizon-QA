@@ -29,9 +29,20 @@ Before contributing code, read the [nine design principles](principles.md) and [
 | Runtime behavior, mixins, fixtures or GregTech | Run a [focused example](examples-mod.md) in the appropriate runtime and check both reports |
 | Public Java API | `./gradlew javadoc`, the matching reference page and a runnable example |
 | Structure loader or offline fixture checker | `./gradlew test` and `python3 -m unittest tools.tests.test_hqa_fixture` with Python 3.10+. Both read the [shared fixtures](https://github.com/GTNewHorizons/Horizon-QA/tree/master/src/test/resources/assets/horizonqatest/horizonqastructures/shared), so add a valid or invalid case there when the accepted format changes |
-| Report verifier | `python3 -B tools/test_verify_client_reports.py` |
+| CLI and report verifier | `python3 -B -m unittest tools.tests.test_hqa_cli tools.test_verify_client_reports` |
 | Selection preview | With a configured, stopped examples server, `python3 examples/src/test/python/check_selection_preview.py` compares preview and execution through repeated server launches |
 | Documentation | [Install the pinned dependencies](documentation.md#build-and-review) and run `mkdocs build --strict` |
+
+## Keep local checks small
+
+Start with the changed area and run the complete build before submitting Java or build changes. Preserve Gradle outputs between edits. A clean checkout can prepare patched Minecraft classes for both the framework and examples even when no game starts.
+
+- **Python or docs** — use the corresponding checks above. Neither needs a game or Gradle daemon.
+- **Java** — run a focused test while iterating, for example `./gradlew --max-workers=2 :test --tests '*RunResultTest'`. Use `./gradlew --build-cache --max-workers=2 build` for full verification. Add `--offline` only with cached dependencies. Use `--no-daemon` for a one-off check when retaining a JVM after the build is undesirable.
+- **Game behavior** — group compatible exact IDs in [one launch](../guide/client-tools.md#use-the-hqa-command). Use a dedicated server unless the behavior needs rendering, input or real player connections. Run launches sequentially. Direct multiplayer adds a game and a separate Gradle build per player. Each isolated launch also copies project outputs. Keep the default cleanup enabled.
+- **Selection changes** — start with `./gradlew --max-workers=2 :examples:test --tests '*SelectionPreviewTest'`. The full preview comparison boots the examples server twelve times. For one parameterized row, `python3 examples/src/test/python/check_selection_preview.py SelectionPreviewTest.test_voltage` starts it twice. For an existing catalog, `tools/hqa describe ID` starts no JVM. Use `--refresh` only when you need live discovery.
+
+Gradle worker limits apply per build. They do not cap Minecraft or JVM garbage collection. On a busy machine, try a command-scoped processor count with supported JDKs, for example `JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 ./gradlew --no-daemon --max-workers=2 build` in Bash. This affects the JVM's thread sizing and can increase elapsed time.
 
 ## Before opening a pull request
 

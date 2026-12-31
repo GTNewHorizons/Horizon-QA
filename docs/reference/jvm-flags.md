@@ -110,11 +110,14 @@ See [the runnable examples](../guide/ci.md#preview-a-selection).
 | Preview schema 1 field | Meaning |
 |---|---|
 | `schemaVersion`, `runtime`, `provisional` | Version `1`, the requested test runtime (`server` or `client`), and `false` for a live runtime. A dedicated server asked for a client preview reports `client` with `CLIENT_UNAVAILABLE` and no IDs. Any offline catalog must be marked `provisional: true`. |
+| `launchId` | Present on supervised previews. Identifies the launch that produced the catalog. |
 | `selectionMode`, `selectedIds` | Matching policy and selected IDs in discovery order, including known skips. |
 | `tests` | Selected cases with `id`, fully qualified `holder`, resolved `template`, `timeoutTicks`, `required`, `requiredMods`, `clientOnly`, `availability` (`available` or `skipped`), `unresolvedCaseFamily` and a `reason` for skips. |
 | `unavailable` | Matching entries excluded from selection, with the same metadata, `availability: "unavailable"` and a reason. Includes client-only holders on the server and unresolved groups requested in exact mode. |
 | `discoveryIssues` | Catalog diagnostics with `id`, `kind` and `message`, including invalid definitions, duplicate IDs and invalid hooks. Unrelated diagnostics do not fail a valid selection. |
 | `issues`, `exitCode` | Selection and configuration issues, and code `0` for a valid preview or `2` for an infrastructure error. A file write failure also returns `2`. |
+
+After successful selection, a supervised execution with a launch ID and report directory also saves `horizonqa-catalog.json`. This optional snapshot uses the catalog fields above for the full runtime, with `selectionMode: "prefix"` and `provisional: true`. It reuses discovery without invoking providers again. It contains no `issues` or `exitCode` and cannot establish a test verdict. An unavailable snapshot does not fail execution. See [offline catalog lookup](../guide/client-tools.md#use-the-hqa-command).
 
 ## `horizonqa.allowNoTests`
 

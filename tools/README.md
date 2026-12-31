@@ -10,6 +10,22 @@ Minecraft uses the Java version selected by the consumer's RFG task: `:runClient
 Unpack the versioned Maven artifact `com.github.GTNewHorizons:Horizon-QA:<version>:tools@zip` outside the consumer's source tree.
 Run commands from the consumer root. Replace the unpacked path, task names and test IDs with the ones in your project.
 
+## Use the command line
+
+Run `python3 /path/to/unpacked/tools/hqa doctor` from the consumer root to find the runtime tasks. On Windows use `python`. Use matching versions of the tools and mod. Replace the example task and ID with your own.
+
+```sh
+python3 /path/to/unpacked/tools/hqa run mymod:StructureTests.singleStonePresent --exact --server-task :runServer --dry-run
+```
+
+To launch, remove `--dry-run` and add `--accept-eula` only if you accept the [Minecraft EULA](https://www.minecraft.net/eula). Use `--runtime client --client-task :runClient` for an integrated client, or `--runtime multiplayer` with both tasks for multiplayer. Select IDs explicitly or pass `--all`. Group exact IDs in one invocation to share startup.
+
+Use `--workers 2` to limit Gradle workers per build. Check the game JDK and configured heap for each task with `doctor`. The CLI and Gradle launchers accept `--game-heap 2g` to set the maximum Java heap per game process. Leave it unset to keep the project's normal settings, especially for larger packs.
+
+Each supervised run saves the full runtime catalog when selection succeeds. Use `list` or `describe ID` with the same runtime, task and JAR choices to read it offline, or add `--from RUN_ID` alone to select a saved launch. Saved catalogs are provisional. To discover tests before the first run or refresh after changes, use `list --refresh` with the launch options, including EULA acceptance for a server. This starts Minecraft without running tests. Previews are retained separately in `build/horizonqa/catalogs/`.
+
+Check a completed launch with `result RUN_ID --json`. Use `rerun --failed RUN_ID --dry-run` to inspect the exact retry selection. Failed and timed-out cases include optional tests. Retries reuse tasks, players and JAR paths. Repeat custom Gradle arguments manually through the original launcher. See the [CLI guide](https://www.gtnewhorizons.com/Horizon-QA/guide/client-tools/#use-the-hqa-command) for options and exit codes.
+
 ## Run an integrated client
 
 ```sh
